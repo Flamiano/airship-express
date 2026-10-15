@@ -123,6 +123,15 @@ export default function NewInterviewPage() {
     return passedPriorStage && !stageAlreadyRecorded;
   });
 
+  const eligibleApplicants = applicants.filter((applicant) => {
+    const records = stageRecords.filter((record) => record.applicant_id === applicant.id);
+    const requiredPriorStage = stage === "Assessment" ? "Initial Interview" : stage === "Final Interview" ? "Assessment" : null;
+    const passedPriorStage = !requiredPriorStage || records.some((record) => record.stage === requiredPriorStage
+      && record.status === "Completed" && record.outcome === "Passed");
+    const stageAlreadyRecorded = records.some((record) => record.stage === stage && record.status !== "Cancelled");
+    return passedPriorStage && !stageAlreadyRecorded;
+  });
+
   // ==========================================
   // SUBMIT
   // ==========================================

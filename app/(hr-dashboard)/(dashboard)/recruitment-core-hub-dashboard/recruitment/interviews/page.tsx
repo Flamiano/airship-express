@@ -371,6 +371,12 @@ export default function InterviewsPage() {
                           </span>
                         </td>
 
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="inline-flex rounded-full bg-pink-50 px-2.5 py-1 text-[11px] font-semibold text-pink-700 ring-1 ring-inset ring-pink-200">
+                            {interview.stage || "Legacy / Unspecified"}
+                          </span>
+                        </td>
+
                         {/* DATE */}
                         <td className="px-6 py-4 text-gray-600 whitespace-nowrap">
                           {formatDate(interview.scheduled_date)}

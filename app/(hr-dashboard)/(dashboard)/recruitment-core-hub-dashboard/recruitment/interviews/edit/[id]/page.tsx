@@ -56,10 +56,7 @@ export default function EditInterviewPage({ params }: EditInterviewPageProps) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
 
   const [applicantId, setApplicantId] = useState("");
-<<<<<<< HEAD
   const [stage, setStage] = useState("Legacy / Unspecified");
-=======
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
   const [interviewerId, setInterviewerId] = useState("");
   const [scheduledDate, setScheduledDate] = useState("");
   const [locationOrLink, setLocationOrLink] = useState("");
@@ -104,10 +101,7 @@ export default function EditInterviewPage({ params }: EditInterviewPageProps) {
         const interview = data as Interview;
 
         setApplicantId(interview.applicant_id);
-<<<<<<< HEAD
         setStage(interview.stage || "Legacy / Unspecified");
-=======
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
         setInterviewerId(interview.interviewer_id || "");
 
         // Convert database ISO string to local HTML datetime-local format
@@ -240,14 +234,10 @@ export default function EditInterviewPage({ params }: EditInterviewPageProps) {
         .from("hr1_interviews")
         .update({
           applicant_id: applicantId,
-<<<<<<< HEAD
           interviewer_id: interviewerId || null,
           ...(selectedProfile?.full_name
             ? { interviewer_name: selectedProfile.full_name }
             : {}),
-=======
-          interviewer_id: interviewerId,
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
           scheduled_date: new Date(scheduledDate).toISOString(),
           location_or_link: locationOrLink || null,
           status,
