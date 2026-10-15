@@ -48,6 +48,18 @@ type ApplicantDocument = {
   created_at: string;
 };
 
+type ApplicantDocument = {
+  id: string;
+  document_type: string;
+  original_filename: string;
+  mime_type: string;
+  size_bytes: number;
+  submission_status: string;
+  verification_status: string;
+  verification_remarks: string | null;
+  created_at: string;
+};
+
 export default function EmployeeDetailsPage() {
   const params = useParams();
   const supabase = createClient();
@@ -422,11 +434,11 @@ export default function EmployeeDetailsPage() {
             <div className="mt-6 border-t border-gray-100 pt-6 sm:mt-8 sm:pt-8">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                    Employee Documents / 201 File
-                  </h3>
-                  <p className="mt-1 text-xs text-gray-500">
-                    Documents linked to this employee record ({documents.length}).
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Employee Documents / 201 File
+                </h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  Documents linked to this employee record ({documents.length}).
                   </p>
                 </div>
                 {employee.applicant_id && (

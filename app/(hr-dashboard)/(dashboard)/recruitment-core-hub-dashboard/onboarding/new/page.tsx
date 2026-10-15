@@ -304,7 +304,6 @@ export default function NewOnboardingPage() {
       setSaving(false);
     }
   }
-
   // Calculate live progress for UI polish
   const requestedDocumentCount = requestedDocumentOptions.length;
   const selectedCount = requiredDocuments.length;

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -15,8 +15,18 @@ const navigation = [
   { label: "Job Offers", href: "/recruitment-core-hub-dashboard/recruitment/job-offers" },
   { label: "Employees", href: "/recruitment-core-hub-dashboard/employees" },
   { label: "Departments", href: "/recruitment-core-hub-dashboard/departments" },
-  { label: "Job Positions", href: "/recruitment-core-hub-dashboard/job-positions" },  { label: "Reports", href: "/recruitment-core-hub-dashboard/reports" },
+  { label: "Job Positions", href: "/recruitment-core-hub-dashboard/job-positions" },
+  { label: "Reports", href: "/recruitment-core-hub-dashboard/reports" },
 ];
+
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
 export default function DashboardLayout({
   children,
@@ -161,8 +171,51 @@ export default function DashboardLayout({
         </header>
 
         <main className="p-4 sm:p-6 lg:p-8">{children}</main>
+      <div className={contentPad}>
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#eaeaea] bg-white/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Open navigation"
+              onClick={() => setMobileOpen(true)}
+              className="inline-flex rounded-lg p-2 text-[#6b6b76] hover:bg-black/[0.04] hover:text-[#1c1b1f] lg:hidden"
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M3 5H17M3 10H17M3 15H17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </button>
+            <Link href="/recruitment-core-hub-dashboard/dashboard" className="flex items-center gap-2 lg:hidden">
+              <Image
+                src="/images/logo-remove-bg.png"
+                alt="Airship Express"
+                width={110}
+                height={30}
+                className="h-7 w-auto object-contain"
+              />
+            </Link>
+            <div className="hidden sm:block">
+              <p className="text-[13px] text-[#6b6b76]">Human Resource Department</p>
+              <h2 className="text-base font-bold tracking-tight text-[#1c1b1f]">Recruitment &amp; Employee Records</h2>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Link
+              href="/recruitment-core-hub-dashboard/dashboard"
+              className="hidden rounded-lg border border-[#eaeaea] bg-white px-3 py-2 text-xs font-semibold text-[#1c1b1f] shadow-sm transition hover:border-[#e5167e] hover:text-[#e5167e] sm:inline-flex"
+            >
+              ← Dashboard
+            </Link>
+            <div className="hidden text-right sm:block">
+              <p className="text-sm font-semibold text-[#1c1b1f]">Super Admin</p>
+              <p className="text-xs text-[#6b6b76]">Administrator</p>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e5167e] text-sm font-bold text-white">SA</div>
+          </div>
+        </header>
+
+        <main className="p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );
 }
-

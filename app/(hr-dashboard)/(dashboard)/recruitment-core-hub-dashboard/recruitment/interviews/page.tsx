@@ -80,7 +80,6 @@ export default function InterviewsPage() {
         .order("scheduled_date", { ascending: true });
 
       if (fetchError) throw fetchError;
-
       setInterviews((data as unknown as Interview[]) || []);
 
       const { data: profilesData } = await supabase
@@ -366,9 +365,6 @@ export default function InterviewsPage() {
                         <td className="px-6 py-4">
                           <span className="font-bold text-[#121212]" key={applicantKey}>
                             {getApplicantName(interview.applicants)}
-                          </span>
-                        </td>
-
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className="inline-flex rounded-full bg-pink-50 px-2.5 py-1 text-[11px] font-semibold text-pink-700 ring-1 ring-inset ring-pink-200">
                             {interview.stage || "Legacy / Unspecified"}

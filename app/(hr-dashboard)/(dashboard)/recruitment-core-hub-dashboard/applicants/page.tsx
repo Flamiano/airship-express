@@ -338,7 +338,6 @@ export default function ApplicantsPage() {
       case "for onboarding":
       case "hired":
       case "onboarding":
-      case "training":
         return "bg-green-100 text-green-800 ring-green-300";
 
       default:

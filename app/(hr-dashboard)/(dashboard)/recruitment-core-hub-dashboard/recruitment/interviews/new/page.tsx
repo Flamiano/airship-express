@@ -92,7 +92,6 @@ export default function NewInterviewPage() {
         "AVAILABLE APPLICANTS:",
         availableApplicants
       );
-
       setApplicants(availableApplicants);
 
       const { data: existingRecords, error: stageError } = await supabase
@@ -115,7 +114,6 @@ export default function NewInterviewPage() {
 
   loadApplicants();
 }, []);
-
   const eligibleApplicants = applicants.filter((applicant) => {
     const records = stageRecords.filter((record) => record.applicant_id === applicant.id);
     const requiredPriorStage = stage === "Assessment" ? "Initial Interview" : stage === "Final Interview" ? "Assessment" : null;

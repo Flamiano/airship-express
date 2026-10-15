@@ -76,6 +76,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const smtpUser = process.env.HR1_SMTP_USER || process.env.SMTP_USER || process.env.EMAIL_USER;
   const smtpPass = process.env.HR1_SMTP_PASS || process.env.SMTP_PASS || process.env.EMAIL_PASS;
   const smtpFrom = process.env.HR1_SMTP_FROM || process.env.SMTP_FROM || process.env.EMAIL_FROM || smtpUser;
+<<<<<<< HEAD
   const gmailConfigured = Boolean(gmailUser && gmailPass);
   const smtpConfigured = Boolean(smtpHost && smtpUser && smtpPass && smtpFrom);
   if (!isLocalDevelopmentHost && (gmailConfigured || smtpConfigured)) {
@@ -103,6 +104,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     } catch (error) {
       console.error("HR1 onboarding email could not be sent:", error instanceof Error ? error.message : "unknown email error");
     }
+  }
+
+  return NextResponse.json({ url, expires_at: expiresAt, email_sent: emailSent }, { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+}
   }
 
   return NextResponse.json({ url, expires_at: expiresAt, email_sent: emailSent }, { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });

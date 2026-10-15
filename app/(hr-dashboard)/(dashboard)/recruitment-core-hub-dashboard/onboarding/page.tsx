@@ -175,7 +175,6 @@ export default function OnboardingPage() {
     try {
       const onboardingToDelete = onboardings.find((o) => o.id === id);
       const applicantId = onboardingToDelete?.applicant_id ?? null;
-
       const { error } = await supabase
         .from("hr1_onboardings")
         .delete()

@@ -129,11 +129,16 @@ export default function EditApplicantPage() {
               last_name,
               email,
               phone,
+<<<<<<< HEAD
                 address,
                 status,
                 emergency_contact_name,
                 emergency_contact_phone,
                 resume_url,
+=======
+              address,
+              resume_url,
+>>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
               resume_text,
               job_position_id
             `
@@ -182,13 +187,19 @@ export default function EditApplicantPage() {
         email: applicant.email ?? "",
         phone: applicant.phone ?? "",
         address: applicant.address ?? "",
+<<<<<<< HEAD
         emergency_contact_name: applicant.emergency_contact_name ?? "",
         emergency_contact_phone: applicant.emergency_contact_phone ?? "",
+=======
+>>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
         resume_url: applicant.resume_url ?? "",
         resume_text: applicant.resume_text ?? "",
         job_position_id: applicant.job_position_id ?? "",
       });
+<<<<<<< HEAD
       setApplicantStatus(applicant.status ?? "");
+=======
+>>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
     } catch (err: unknown) {
       console.error("EDIT APPLICANT LOAD ERROR:", err);
       setError(getErrorMessage(err));
@@ -394,6 +405,7 @@ export default function EditApplicantPage() {
   // LOADING VIEW
   // ==========================================
 
+<<<<<<< HEAD
   async function handleStatusUpdate(nextStatus: string) {
     if (!applicantId || !nextStatus) return;
     setStatusUpdating(true);
@@ -415,6 +427,8 @@ export default function EditApplicantPage() {
     }
   }
 
+=======
+>>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8F9FA] px-4">
@@ -580,6 +594,7 @@ export default function EditApplicantPage() {
                 value={form.address}
                 onChange={handleChange}
                 rows={3}
+<<<<<<< HEAD
                   placeholder="Enter street, city, or region"
                   className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
                 />
@@ -636,6 +651,13 @@ export default function EditApplicantPage() {
                 </div>
               </div>
             </section>
+=======
+                placeholder="Enter street, city, or region"
+                className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+              />
+            </div>
+          </section>
+>>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
 
           {/* Job Position */}
           <section>
@@ -845,4 +867,7 @@ export default function EditApplicantPage() {
     </main>
   );
 }
+<<<<<<< HEAD
 
+=======
+>>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)

@@ -317,10 +317,11 @@ export default function EmployeesPage() {
                         <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
                           Department
                         </th>
-                        <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
-                          Manager
-                        </th>
-                        <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
+                          <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
+                            Manager
+                          </th>
+                          <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
+                            Date Hired
                           Date Hired
                         </th>
                         <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
@@ -506,6 +507,8 @@ export default function EmployeesPage() {
                               ? `${employee.managers.first_name} ${employee.managers.last_name}`
                               : "No Manager Assigned"}
                           </span>
+                        </div>
+                      </div>
                         </div>
                       </div>
 
