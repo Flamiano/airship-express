@@ -153,7 +153,7 @@ export async function PATCH(request: Request) {
   const id = typeof body.id === "string" ? body.id : "";
   const status = body.status;
   const remarks = typeof body.review_remarks === "string" ? body.review_remarks.trim() : "";
-  if (!id || !["Approved", "Rejected", "Revision Requested"].includes(String(status)) || !remarks) {
+  if (!id || !["Approved", "Rejected", "Revision Requested"].includes(String(status))) {
     return NextResponse.json({ error: "Request ID, valid decision, and review remarks are required" }, { status: 400 });
   }
 
