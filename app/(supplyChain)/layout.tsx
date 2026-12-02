@@ -27,7 +27,7 @@ function AIChatbotWrapper() {
     const { isOpen, closeChat } = useAI();
     const { isNavHidden } = useNavVisibility();
     const pathname = usePathname();
-    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal');
+    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal') || pathname?.startsWith('/request-portal') || pathname?.startsWith('/request-login');
     if (isNavHidden || isPortal) return null;
     return <AIChatbot isOpen={isOpen} onClose={closeChat}/>;
 }
@@ -36,7 +36,7 @@ function AnimatedTopNavbar() {
     const { isOpen: isAIOpen } = useAI();
     const { isNavHidden } = useNavVisibility();
     const pathname = usePathname();
-    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal');
+    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal') || pathname?.startsWith('/request-portal') || pathname?.startsWith('/request-login');
     if (isNavHidden || isPortal) return null;
     return (
         <motion.div
@@ -64,7 +64,7 @@ function AnimatedBottomNav() {
     const { isOpen: isAIOpen } = useAI();
     const { isNavHidden } = useNavVisibility();
     const pathname = usePathname();
-    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal');
+    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal') || pathname?.startsWith('/request-portal') || pathname?.startsWith('/request-login');
     if (isNavHidden || isPortal) return null;
     return (
         <motion.div
@@ -92,7 +92,7 @@ function AnimatedBottomNav() {
 function FooterWrapper() {
     const { isNavHidden } = useNavVisibility();
     const pathname = usePathname();
-    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal');
+    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal') || pathname?.startsWith('/request-portal') || pathname?.startsWith('/request-login');
     if (isNavHidden || isPortal) return null;
     return <SupplyChainFooter />;
 }
@@ -104,7 +104,7 @@ function LayoutContent({ children }: {
     const containerRef = useRef<HTMLDivElement>(null);
     const lenisRef = useRef<Lenis | null>(null);
     const pathname = usePathname();
-    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal');
+    const isPortal = pathname?.startsWith('/suppliers_page') || pathname?.startsWith('/supplier-portal') || pathname?.startsWith('/request-portal') || pathname?.startsWith('/request-login');
 
     // start smooth scroll on non-touch desktop and skip nested areas
     useEffect(() => {
@@ -211,7 +211,9 @@ export default function SupplyChainLayout({ children, }: {
     const isPublicRoute = 
         pathname === '/scAuth' || 
         pathname?.startsWith('/supplier-portal') || 
-        pathname?.startsWith('/suppliers_page');
+        pathname?.startsWith('/suppliers_page') ||
+        pathname?.startsWith('/request-portal') ||
+        pathname?.startsWith('/request-login');
 
     if (isPublicRoute) {
         return (

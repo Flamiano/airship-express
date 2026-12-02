@@ -94,6 +94,7 @@ export interface EmployeeAccount {
     account_created_at: string | null;
     password_hash: string | null;
     has_password: boolean;
+    can_request_items?: boolean;
 }
 
 export type ActivityTab = 'active_users' | 'sessions' | 'access_control' | 'blocked' | 'activity' | 'appeals' | 'create_account';

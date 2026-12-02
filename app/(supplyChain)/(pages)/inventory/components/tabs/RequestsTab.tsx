@@ -66,7 +66,6 @@ interface RequestsTabProps {
     onStatusChange: (value: string) => void;
     onTypeChange: (value: 'all' | 'internal' | 'external') => void;
     onPageChange: (page: number) => void;
-    onOpenInternalRequestModal: () => void;
     onOpenPOModal?: (item: any, selectedSupplier?: any) => void;
     onRefresh: () => void;
 }
@@ -88,7 +87,6 @@ export const RequestsTab = memo(function RequestsTab({
     onStatusChange,
     onTypeChange,
     onPageChange,
-    onOpenInternalRequestModal,
     onOpenPOModal,
     onRefresh,
 }: RequestsTabProps) {
@@ -226,7 +224,7 @@ export const RequestsTab = memo(function RequestsTab({
         fetchAwardedBids();
 
         const channel = supabase
-            .channel(`quotes_awarded_status_${Date.now()}`)
+            .channel(`requests_tab_realtime_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`)
             .on(
                 "postgres_changes",
                 {
@@ -236,6 +234,41 @@ export const RequestsTab = memo(function RequestsTab({
                 },
                 () => {
                     fetchAwardedBids();
+                    onRefresh();
+                }
+            )
+            .on(
+                "postgres_changes",
+                {
+                    event: "*",
+                    schema: "public",
+                    table: "purchase_orders",
+                },
+                () => {
+                    fetchAwardedBids();
+                    onRefresh();
+                }
+            )
+            .on(
+                "postgres_changes",
+                {
+                    event: "*",
+                    schema: "public",
+                    table: "purchase_requests",
+                },
+                () => {
+                    onRefresh();
+                }
+            )
+            .on(
+                "postgres_changes",
+                {
+                    event: "*",
+                    schema: "public",
+                    table: "inventory_requests",
+                },
+                () => {
+                    onRefresh();
                 }
             )
             .subscribe();
@@ -243,7 +276,7 @@ export const RequestsTab = memo(function RequestsTab({
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [fetchAwardedBids]);
+    }, [fetchAwardedBids, onRefresh]);
 
     // Sort requests by Priority (Critical -> Urgent -> Normal) and Created At (newest first)
     const sortedRequests = useMemo(() => {
@@ -691,13 +724,6 @@ export const RequestsTab = memo(function RequestsTab({
 
                     </div>
 
-                    {/* New Internal Request Action */}
-                    <div className="flex items-center gap-2">
-                        <AppButton type="button" variant="primary" size="md" onClick={onOpenInternalRequestModal}>
-                            <Plus className="w-4 h-4 mr-1.5" />
-                            <span>New Item Request</span>
-                        </AppButton>
-                    </div>
                 </div>
 
                 {/* Bulk Action Toolbar */}
@@ -848,14 +874,17 @@ export const RequestsTab = memo(function RequestsTab({
                                     const pendingItemsCount = reqItems.filter((it) => (!it.status || it.status === 'Pending') && !it.is_approved && !it.is_approve).length;
                                     const isPartiallyReviewed = hasMultipleItems && pendingItemsCount > 0 && (approvedItemsCount > 0 || rejectedItemsCount > 0);
 
-                                    const requestedQty = Number(req.quantity_requested || (reqItems.length > 0 ? reqItems.reduce((acc, it) => acc + Number(it.quantity || it.quantity_requested || 0), 0) : 1));
+                                    const isRejectedItemFlag = (it: any) => String(it?.status || '').trim().toLowerCase() === 'rejected' || it?.is_rejected === true;
+                                    const activeNonRejectedItems = reqItems.filter((it: any) => !isRejectedItemFlag(it));
+
+                                    const requestedQty = Number(activeNonRejectedItems.length > 0 ? activeNonRejectedItems.reduce((acc, it) => acc + Number(it.quantity || it.quantity_requested || 0), 0) : (req.quantity_requested || 1));
                                     const approvedQty = req.quantity_approved !== undefined ? Number(req.quantity_approved) : (rawStatus === 'approved' ? requestedQty : 0);
                                     const remainingQty = req.quantity_remaining !== undefined ? Number(req.quantity_remaining) : Math.max(0, requestedQty - approvedQty);
 
                                     const issuedQty = req.issued_quantity !== undefined 
                                         ? Number(req.issued_quantity)
-                                        : reqItems.length > 0
-                                        ? reqItems.reduce((acc, it) => {
+                                        : activeNonRejectedItems.length > 0
+                                        ? activeNonRejectedItems.reduce((acc, it) => {
                                               const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
                                               const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;
                                               return acc + qty;
@@ -864,8 +893,8 @@ export const RequestsTab = memo(function RequestsTab({
 
                                     const deficitQty = req.deficit_quantity !== undefined
                                         ? Number(req.deficit_quantity)
-                                        : reqItems.length > 0
-                                        ? reqItems.reduce((acc, it) => {
+                                        : activeNonRejectedItems.length > 0
+                                        ? activeNonRejectedItems.reduce((acc, it) => {
                                               const reqQ = Number(it.quantity || it.quantity_requested || 0);
                                               const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
                                               const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;

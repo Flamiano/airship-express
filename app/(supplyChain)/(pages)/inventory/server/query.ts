@@ -2254,8 +2254,16 @@ export async function issueRequisitionSupplies(payload: {
                 qtyToIssue = Number(reqItem.issued_quantity) || Number(reqItem.available_quantity) || Number(reqItem.approved_quantity) || Number(reqItem.quantity || reqItem.quantity_requested) || 0;
             }
 
-            // Skip unapproved items or zero quantities
-            const isItemApproved = (reqItem.status === 'Approved' || String(reqItem.status || '').toLowerCase() === 'approved' || Number(reqItem.approved_quantity) > 0) && reqItem.status !== 'Pending' && reqItem.status !== 'Rejected';
+            // Skip rejected or unapproved items
+            const isRejected = String(reqItem.status || '').trim().toLowerCase() === 'rejected' || reqItem.is_rejected === true;
+            const isItemApproved =
+                !isRejected &&
+                (reqItem.is_approved === true ||
+                    reqItem.is_approve === true ||
+                    String(reqItem.status || '').toLowerCase() === 'approved' ||
+                    String(reqItem.status || '').toLowerCase() === 'partially released' ||
+                    Number(reqItem.approved_quantity) > 0) &&
+                String(reqItem.status || '').trim().toLowerCase() !== 'pending';
             if (hasIssuedItemsMap && !isItemApproved) {
                 qtyToIssue = 0;
             }
@@ -2332,7 +2340,23 @@ export async function issueRequisitionSupplies(payload: {
             ? `[Released by ${payload.releasingOfficer} to ${payload.recipientName}]: ${payload.handoverNotes}`
             : `Released by ${payload.releasingOfficer} to ${payload.recipientName}`;
 
+        const isRejectedItem = (it: any) =>
+            String(it?.status || '').trim().toLowerCase() === 'rejected' || it?.is_rejected === true;
+
         const updatedItems = itemsList.map((it: any, idx: number) => {
+            if (isRejectedItem(it)) {
+                return {
+                    ...it,
+                    status: 'Rejected',
+                    is_rejected: true,
+                    is_released: false,
+                    is_issued: false,
+                    issued_quantity: 0,
+                    deficit_quantity: 0,
+                    remaining_quantity: 0,
+                };
+            }
+
             const key = it.id || `item-${idx}`;
             const reqQty = Number(it.quantity || it.quantity_requested || 0);
             const prevIssued = Number(it.issued_quantity) || 0;
@@ -2349,7 +2373,7 @@ export async function issueRequisitionSupplies(payload: {
             const totalIssued = Math.min(reqQty, prevIssued + Math.max(0, newlyIssued));
             const deficitQty = Math.max(0, reqQty - totalIssued);
             const isItemFullyIssued = totalIssued >= reqQty && reqQty > 0;
-            const prevItemStatus = it.status || (it.is_approved ? 'Approved' : 'Pending');
+            const prevItemStatus = it.status || (it.is_approved || it.is_approve ? 'Approved' : 'Pending');
             const itemFinalStatus = isItemFullyIssued 
                 ? 'Released' 
                 : totalIssued > 0 
@@ -2374,9 +2398,18 @@ export async function issueRequisitionSupplies(payload: {
             };
         });
 
-        const anyItemIssued = updatedItems.some((it: any) => (Number(it.issued_quantity) || 0) > 0);
-        const totalDeficitRemaining = updatedItems.reduce((acc: number, it: any) => acc + (Number(it.deficit_quantity) || 0), 0);
-        const isFullyFulfilled = totalDeficitRemaining === 0 && anyItemIssued;
+        const activeNonRejectedItems = updatedItems.filter((it: any) => !isRejectedItem(it));
+        const anyItemIssued = activeNonRejectedItems.some((it: any) => (Number(it.issued_quantity) || 0) > 0);
+        const totalDeficitRemaining = activeNonRejectedItems.reduce((acc: number, it: any) => acc + (Number(it.deficit_quantity) || 0), 0);
+        const allApprovedReleased =
+            activeNonRejectedItems.length > 0 &&
+            activeNonRejectedItems.every((it: any) => {
+                const reqQ = Number(it.quantity || it.quantity_requested || 0);
+                const isQ = Number(it.issued_quantity) || 0;
+                const st = String(it.status || '').trim().toLowerCase();
+                return st === 'released' || st === 'delivered' || it.is_released === true || (isQ >= reqQ && reqQ > 0);
+            });
+        const isFullyFulfilled = totalDeficitRemaining === 0 && anyItemIssued && allApprovedReleased;
         const finalStatus = isFullyFulfilled ? 'Completed' : anyItemIssued ? 'Partially Released' : 'Approved';
 
         // 1. Update purchase_requests

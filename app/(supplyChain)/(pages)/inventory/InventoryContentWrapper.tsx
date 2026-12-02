@@ -395,10 +395,11 @@ export default function InventoryClient() {
     }, [debouncedSearchTerm, categoryFilter, statusFilter]);
 
     // Comprehensive Realtime Supabase Subscription:
-    // Listens for live changes on purchase_requests, inventory_requests, inventory_items, and inventory
+    // Listens for live changes on purchase_requests, inventory_requests, purchase_orders, supplier_quotations, inventory_items, and inventory
     useEffect(() => {
+        const channelName = `inventory_realtime_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         const channel = supabase
-            .channel('inventory_realtime_channel')
+            .channel(channelName)
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
@@ -432,8 +433,25 @@ export default function InventoryClient() {
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
+                table: 'purchase_orders',
+            }, () => {
+                inventoryCache.invalidateAll();
+                fetchRequestsData(false, true);
+                fetchStatsData(true);
+            })
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'supplier_quotations',
+            }, () => {
+                inventoryCache.invalidateAll();
+                fetchRequestsData(false, true);
+            })
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
                 table: 'inventory_items',
-            }, (payload) => {
+            }, () => {
                 inventoryCache.invalidateAll();
                 fetchInventoryData(false, true);
                 fetchStatsData(true);
@@ -444,7 +462,7 @@ export default function InventoryClient() {
                 event: '*',
                 schema: 'public',
                 table: 'inventory',
-            }, (payload) => {
+            }, () => {
                 inventoryCache.invalidateAll();
                 fetchInventoryData(false, true);
                 fetchStatsData(true);
@@ -453,7 +471,7 @@ export default function InventoryClient() {
             .subscribe();
 
         return () => {
-            channel.unsubscribe();
+            supabase.removeChannel(channel);
         };
     }, [fetchRequestsData, fetchInventoryData, fetchStatsData]);
 
@@ -870,17 +888,19 @@ export default function InventoryClient() {
                             </AppButton>
                         )}
 
-                        {/* Standardized Departmental Requisition Request */}
-                        <AppButton 
-                            type="button" 
-                            variant="neutral" 
-                            size="md" 
-                            onClick={() => setShowInternalRequestModal(true)}
-                            title="Submit a standardized inventory request for approval"
-                        >
-                            <i className="fas fa-file-signature text-xs text-pink-500"/>
-                            <span>Request Inventory</span>
-                        </AppButton>
+                        {/* Standardized Departmental Requisition Request (hidden on Requests tab) */}
+                        {activeTab !== 'requests' && (
+                            <AppButton 
+                                type="button" 
+                                variant="neutral" 
+                                size="md" 
+                                onClick={() => setShowInternalRequestModal(true)}
+                                title="Submit a standardized inventory request for approval"
+                            >
+                                <i className="fas fa-file-signature text-xs text-pink-500"/>
+                                <span>Request Inventory</span>
+                            </AppButton>
+                        )}
 
                         {isPrivileged && (
                             <AppButton type="button" variant="primary" size="md" onClick={openAddItemModal}>
@@ -1046,7 +1066,6 @@ export default function InventoryClient() {
                                 setRequestsPage(1);
                             }}
                             onPageChange={setRequestsPage}
-                            onOpenInternalRequestModal={() => setShowInternalRequestModal(true)}
                             suppliers={suppliers}
                             onOpenPOModal={(item, selectedSupplier) => {
                                 openScopedPOModal(item, selectedSupplier);

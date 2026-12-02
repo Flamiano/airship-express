@@ -51,7 +51,6 @@ export function IssueRequestsTab({
     const [departmentFilter, setDepartmentFilter] = useState("All");
     const [statusFilter, setStatusFilter] = useState<"All" | "Approved" | "Completed">("All");
     const [sortBy, setSortBy] = useState<"approved_date" | "approver" | "department" | "priority" | "created_at">("approved_date");
-    const [expandedRequestId, setExpandedRequestId] = useState<string | null>(null);
 
     // Pagination state
     const [currentPage, setCurrentPage] = useState<number>(1);
@@ -165,13 +164,15 @@ export function IssueRequestsTab({
         return ["All", ...Array.from(set)];
     }, [requests]);
 
+    const isRejectedItem = (it: any) => String(it?.status || "").trim().toLowerCase() === "rejected" || it?.is_rejected === true;
     // Helper to evaluate if a requisition is 100% completed/released (no deficit remaining)
     const checkIsCompleted = (r: any) => {
         const rawItems = Array.isArray(r.items) ? r.items : (typeof r.items === "string" ? JSON.parse(r.items || "[]") : []);
         const st = String(r.status || "").trim().toLowerCase();
 
         if (rawItems.length > 0) {
-            const hasRemainingDeficit = rawItems.some((it: any) => {
+            const activeItems = rawItems.filter((it: any) => !isRejectedItem(it)); if (activeItems.length === 0) return false;
+            const hasRemainingDeficit = activeItems.some((it: any) => {
                 const reqQ = Number(it.quantity || it.quantity_requested || 0);
                 const isQ = Number(it.issued_quantity) || 0;
                 const defQ = it.deficit_quantity !== undefined ? Number(it.deficit_quantity) : Math.max(0, reqQ - isQ);
@@ -179,10 +180,10 @@ export function IssueRequestsTab({
             });
             if (hasRemainingDeficit) return false;
 
-            const allItemsFullyIssued = rawItems.every((it: any) => {
+            const allItemsFullyIssued = activeItems.every((it: any) => {
                 const reqQ = Number(it.quantity || it.quantity_requested || 0);
                 const isQ = Number(it.issued_quantity) || 0;
-                return (isQ >= reqQ && reqQ > 0) || it.status === "Delivered" || it.is_issued === true;
+                return (isQ >= reqQ && reqQ > 0) || String(it.status || "").toLowerCase() === "released" || it.status === "Delivered" || it.is_released === true || it.is_issued === true;
             });
             return allItemsFullyIssued;
         }
@@ -194,9 +195,9 @@ export function IssueRequestsTab({
     // Helper to check if a requisition is partially released (some units issued, deficit still remains)
     const checkIsPartiallyReleased = (r: any) => {
         const rawItems = Array.isArray(r.items) ? r.items : (typeof r.items === "string" ? JSON.parse(r.items || "[]") : []);
-        if (rawItems.length === 0) return false;
-        const totalIssued = rawItems.reduce((acc: number, it: any) => acc + (Number(it.issued_quantity) || 0), 0);
-        const totalDeficit = rawItems.reduce((acc: number, it: any) => {
+        const activePartialItems = rawItems.filter((it: any) => !isRejectedItem(it)); if (activePartialItems.length === 0) return false;
+        const totalIssued = activePartialItems.reduce((acc: number, it: any) => acc + (Number(it.issued_quantity) || 0), 0);
+        const totalDeficit = activePartialItems.reduce((acc: number, it: any) => {
             const reqQ = Number(it.quantity || it.quantity_requested || 0);
             const isQ = Number(it.issued_quantity) || 0;
             return acc + (it.deficit_quantity !== undefined ? Number(it.deficit_quantity) : Math.max(0, reqQ - isQ));
@@ -359,7 +360,7 @@ export function IssueRequestsTab({
 
         if (Array.isArray(itemsList)) {
             itemsList.forEach((item: any, idx: number) => {
-                const key = item.id || `item-${idx}`;
+                if (isRejectedItem(item)) return; const key = item.id || `item-${idx}`;
                 const stockInfo = getItemAvailableStock(item, inventoryItems);
                 const isApproved = item.is_approved === true || item.is_approve === true || String(item.status || "").toLowerCase() === "approved" || Number(item.available_quantity) > 0 || Number(item.approved_quantity) > 0 || (String(req.status || "").toLowerCase().includes("approved") && item.status !== "Rejected" && item.status !== "Pending");
                 
@@ -435,7 +436,7 @@ export function IssueRequestsTab({
                 releasingOfficer: issueForm.releasingOfficer,
                 date: new Date().toLocaleDateString(),
                 time: new Date().toLocaleTimeString(),
-                items: res.data?.items || itemsList,
+                items: (res.data?.items || itemsList).filter((it: any) => !isRejectedItem(it)),
                 issuedItemsQty: issueForm.issuedItems,
                 notes: issueForm.handoverNotes,
             });
@@ -631,7 +632,6 @@ export function IssueRequestsTab({
                                 {paginatedRequests.map((req) => {
                                     const isCompleted = checkIsCompleted(req);
                                     const isPartial = checkIsPartiallyReleased(req);
-                                    const isExpanded = expandedRequestId === req.id;
                                     const itemsList = Array.isArray(req.items) ? req.items : (typeof req.items === "string" ? JSON.parse(req.items || "[]") : []);
 
                                     // Approver info for the card
@@ -770,14 +770,6 @@ export function IssueRequestsTab({
                                                             {activeList.length} {activeList.length === 1 ? "item" : "items"}
                                                             {approvedItemsCount > 0 && approvedItemsCount < itemsList.length ? ` (${itemsList.length} req)` : ""}
                                                         </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setExpandedRequestId(isExpanded ? null : req.id)}
-                                                            className="px-2 py-0.5 rounded-lg bg-[#ebf0f7] dark:bg-[#14151c] hover:bg-[#e2e8f0] text-slate-600 dark:text-slate-300 text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 border border-slate-200/60 dark:border-white/[0.05]"
-                                                        >
-                                                            <span>{isExpanded ? "Hide" : "Details"}</span>
-                                                            {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                                                        </button>
                                                     </div>
                                                 </td>
 
@@ -910,148 +902,7 @@ export function IssueRequestsTab({
                                                 </td>
                                             </tr>
 
-                                            {/* Collapsible Line Items Sub-Row */}
-                                            {isExpanded && (
-                                                <tr>
-                                                    <td colSpan={6} className="p-0 border-b border-slate-200 dark:border-slate-800">
-                                                        <div className="p-4 bg-[#f8fafc]/70 dark:bg-[#141624]/50 border-t border-slate-200/50 dark:border-slate-800/50">
-                                                            <h5 className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
-                                                                <Boxes className="w-3.5 h-3.5 text-pink-500" />
-                                                                <span>Requisition Items &amp; Warehouse Stock Feasibility:</span>
-                                                            </h5>
-                                                            <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-white/60 dark:bg-[#1d1e28]/60">
-                                                                <table className="table-pro w-full text-left text-xs border-collapse">
-                                                                    <thead>
-                                                                        <tr className="text-[10px] uppercase font-bold text-slate-400 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
-                                                                            <th className="py-2 px-3">Item Name</th>
-                                                                            <th className="py-2 px-3">Storage Bin / Location</th>
-                                                                            <th className="py-2 px-3 text-right">Available / Requested</th>
-                                                                            <th className="py-2 px-3 text-right">Warehouse Total Stock</th>
-                                                                            <th className="py-2 px-3 text-right">Availability Status</th>
-                                                                        </tr>
-                                                                    </thead>
-                                                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                                                        {itemsList.map((item: any, idx: number) => {
-                                                                            const itemName = item.item_name || item.name;
-                                                                            const reqQty = Number(item.quantity || item.quantity_requested) || 1;
-                                                                            const itemIssued = Number(item.issued_quantity) || 0;
-                                                                            const itemDeficit = item.deficit_quantity !== undefined 
-                                                                                ? Number(item.deficit_quantity) 
-                                                                                : Math.max(0, reqQty - itemIssued);
-                                                                            const isItemFullyIssued = isCompleted || (itemIssued >= reqQty && reqQty > 0) || item.status === 'Delivered' || item.status === 'Released' || String(req.status || '').toLowerCase() === 'delivered';
-                                                                            const isItemPartialIssued = !isItemFullyIssued && itemIssued > 0;
-                                                                            const isApprovedItem = item.is_approved === true || item.is_approve === true || String(item.status || "").toLowerCase() === "approved" || (String(req.status || "").toLowerCase().includes("approved") && item.status !== "Rejected");
-                                                                            const stockInfo = getItemAvailableStock(item, inventoryItems);
-                                                                            const inStock = stockInfo.inStock;
-                                                                            const availForThis = stockInfo.availableToIssue;
-                                                                            const matchedInv = stockInfo.matchedItem;
-
-                                                                            return (
-                                                                                <tr key={idx} className="hover:bg-pink-50/20 dark:hover:bg-pink-950/10">
-                                                                                    <td data-label="Item Name" className="py-2 px-3 font-bold text-slate-800 dark:text-slate-200">
-                                                                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                                                                            <span>{itemName || "General Supplies"}</span>
-                                                                                            {isItemFullyIssued ? (
-                                                                                                <span className="text-[9px] px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-extrabold uppercase tracking-wide flex items-center gap-1 border border-emerald-300/80 dark:border-emerald-800 shadow-xs">
-                                                                                                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
-                                                                                                    Fully Issued
-                                                                                                </span>
-                                                                                            ) : isItemPartialIssued ? (
-                                                                                                <span className="text-[9px] px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-extrabold uppercase tracking-wide flex items-center gap-1 border border-amber-300/80 dark:border-amber-800 shadow-xs">
-                                                                                                    <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
-                                                                                                    Partially Issued ({itemIssued}/{reqQty})
-                                                                                                </span>
-                                                                                            ) : isApprovedItem ? (
-                                                                                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-extrabold uppercase tracking-wide">
-                                                                                                    Approved
-                                                                                                </span>
-                                                                                            ) : item.status === "Rejected" ? (
-                                                                                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-extrabold uppercase tracking-wide">
-                                                                                                    Rejected
-                                                                                                </span>
-                                                                                            ) : (
-                                                                                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-extrabold uppercase tracking-wide">
-                                                                                                    Pending
-                                                                                                </span>
-                                                                                            )}
-                                                                                            {item.is_new_item && (
-                                                                                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 font-extrabold">
-                                                                                                    New Item
-                                                                                                </span>
-                                                                                            )}
-                                                                                        </div>
-                                                                                    </td>
-
-                                                                                    <td data-label="Location" className="py-2 px-3 text-slate-500 font-mono text-[11px]">
-                                                                                        {matchedInv?.storage_location || "Unassigned"}
-                                                                                    </td>
-
-                                                                                    <td data-label="Requested" className="py-2 px-3 text-right">
-                                                                                        <div className="font-bold text-slate-800 dark:text-slate-200">
-                                                                                            {availForThis} / {reqQty} {item.unit || matchedInv?.unit || "units"}
-                                                                                        </div>
-                                                                                        {itemDeficit > 0 && availForThis > 0 && !isItemFullyIssued ? (
-                                                                                            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                                                                                                ({itemDeficit} Deficit • {availForThis} restocked in warehouse)
-                                                                                            </div>
-                                                                                        ) : itemDeficit > 0 && !isItemFullyIssued && (
-                                                                                            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                                                                                                ({itemDeficit} lacking in Procurement)
-                                                                                            </div>
-                                                                                        )}
-                                                                                    </td>
-
-                                                                                    <td data-label="Warehouse Stock" className="py-2 px-3 text-right font-black text-slate-700 dark:text-slate-300 font-mono">
-                                                                                        {inStock} {matchedInv?.unit || "units"}
-                                                                                    </td>
-
-                                                                                    <td data-label="Availability Status" className="py-2 px-3 text-right">
-                                                                                        {isItemFullyIssued ? (
-                                                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 border border-emerald-200 dark:border-emerald-800/40 inline-flex items-center gap-1">
-                                                                                                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                                                                                                Fully Handed Over
-                                                                                            </span>
-                                                                                        ) : isItemPartialIssued ? (
-                                                                                            <span
-                                                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                                                                    availForThis > 0
-                                                                                                        ? "bg-amber-500 text-white shadow-xs"
-                                                                                                        : "bg-amber-50 dark:bg-amber-950/40 text-amber-700 border border-amber-200 dark:border-amber-800/40"
-                                                                                                }`}
-                                                                                            >
-                                                                                                {availForThis > 0 
-                                                                                                    ? `${availForThis} Restocked • Ready` 
-                                                                                                    : `Awaiting (${itemDeficit} Deficit)`}
-                                                                                            </span>
-                                                                                        ) : (
-                                                                                            <span
-                                                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                                                                    availForThis >= reqQty
-                                                                                                        ? "bg-pink-50 dark:bg-pink-950/40 text-pink-600 border border-pink-200 dark:border-pink-800/40"
-                                                                                                        : availForThis > 0
-                                                                                                        ? "bg-amber-50 dark:bg-amber-950/40 text-amber-600 border border-amber-200 dark:border-amber-800/40"
-                                                                                                        : "bg-red-50 dark:bg-red-950/40 text-red-600 border border-red-200 dark:border-red-800/40"
-                                                                                                }`}
-                                                                                            >
-                                                                                                {availForThis >= reqQty 
-                                                                                                    ? "Sufficient Stock" 
-                                                                                                    : availForThis > 0 
-                                                                                                    ? `${availForThis}/${reqQty} Ready` 
-                                                                                                    : "0 in Stock"}
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </td>
-                                                                                </tr>
-                                                                            );
-                                                                        })}
-                                                                    </tbody>
-                                                                </table>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </React.Fragment>
+                                            </React.Fragment>
                                     );
                                 })}
                             </tbody>
@@ -1180,7 +1031,7 @@ export function IssueRequestsTab({
                                     </label>
                                     <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                                         {(Array.isArray(selectedRequest.items) ? selectedRequest.items : (typeof selectedRequest.items === "string" ? JSON.parse(selectedRequest.items || "[]") : [])).map((item: any, idx: number) => {
-                                            const key = item.id || `item-${idx}`;
+                                            if (isRejectedItem(item)) return; const key = item.id || `item-${idx}`;
                                             const itemName = item.item_name || item.name;
                                             const matchedInv = inventoryItems.find(
                                                 (inv) => 
@@ -1196,7 +1047,7 @@ export function IssueRequestsTab({
                                                 : Math.max(0, reqQty - prevIssued);
                                             const targetDeficit = remainingDeficit > 0 ? remainingDeficit : reqQty;
                                             const isPartialHandover = prevIssued > 0;
-                                            const isItemApproved = (item.status === "Approved" || String(item.status || "").toLowerCase() === "approved" || Number(item.approved_quantity) > 0 || (String(selectedRequest.status || "").toLowerCase().includes("approved") && item.status !== "Rejected")) && item.status !== "Pending" && item.status !== "Rejected";
+                                            const isItemApproved = (item.is_approved === true || item.is_approve === true || item.status === "Approved" || String(item.status || "").toLowerCase() === "approved" || Number(item.approved_quantity) > 0 || (String(selectedRequest.status || "").toLowerCase().includes("approved") && item.status !== "Rejected")) && item.status !== "Pending" && item.status !== "Rejected";
                                             const maxAllowedToDispense = isItemApproved ? Math.min(inStock, targetDeficit) : 0;
                                             const curVal = issueForm.issuedItems[key] ?? maxAllowedToDispense;
 
@@ -1353,7 +1204,7 @@ export function IssueRequestsTab({
                                 </h5>
                                 <div className="p-3 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3),inset_-1px_-1px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5)] space-y-1.5 text-xs">
                                     {Array.isArray(completedVoucher.items) && completedVoucher.items.map((item: any, idx: number) => {
-                                        const key = item.id || `item-${idx}`;
+                                        if (isRejectedItem(item)) return; const key = item.id || `item-${idx}`;
                                         const qty = completedVoucher.issuedItemsQty[key] ?? item.quantity;
                                         return (
                                             <div key={idx} className="flex justify-between items-center py-1 border-b last:border-b-0 border-slate-200/60 dark:border-slate-800">

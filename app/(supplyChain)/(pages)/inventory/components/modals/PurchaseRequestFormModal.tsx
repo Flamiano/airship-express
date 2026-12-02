@@ -116,26 +116,30 @@ export function PurchaseRequestFormModal({
     const releasingOfficer = itemWithRelease?.released_by || request?.fulfilled_by || 'Warehouse Releasing Custodian';
     const releaseTimestamp = itemWithRelease?.released_at || request?.completed_at || request?.fulfilled_at || null;
 
-    const totalRequestedQty = items.reduce((a: number, b: any) => a + Number(b.quantity || b.quantity_requested || 1), 0) || Number(request?.quantity_requested || 1);
-    const totalIssuedQty = items.reduce((acc: number, it: any) => {
+    const isRejectedItemFlag = (it: any) =>
+        String(it?.status || '').trim().toLowerCase() === 'rejected' || it?.is_rejected === true;
+    const activeNonRejectedItems = items.filter((it: any) => !isRejectedItemFlag(it));
+
+    const totalRequestedQty = activeNonRejectedItems.reduce((a: number, b: any) => a + Number(b.quantity || b.quantity_requested || 1), 0) || (items.length === 0 ? Number(request?.quantity_requested || 1) : 0);
+    const totalIssuedQty = activeNonRejectedItems.reduce((acc: number, it: any) => {
         const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
         const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;
         return acc + qty;
     }, 0) || (isReleased ? Number(request?.issued_quantity ?? request?.quantity_approved ?? totalRequestedQty) : 0);
-    const totalDeficitQty = items.reduce((acc: number, it: any) => {
+    const totalDeficitQty = activeNonRejectedItems.reduce((acc: number, it: any) => {
         const reqQ = Number(it.quantity || it.quantity_requested || 1);
         const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
         const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;
         const def = it.deficit_quantity !== undefined ? Number(it.deficit_quantity) : Math.max(0, reqQ - qty);
         return acc + def;
-    }, 0) || (isReleased ? Math.max(0, totalRequestedQty - totalIssuedQty) : 0);
+    }, 0);
 
     const isPartialHandover = isReleased && (totalDeficitQty > 0 || (totalIssuedQty > 0 && totalIssuedQty < totalRequestedQty));
 
     const pendingItemsCount = items.filter(it => (!it.status || it.status === 'Pending') && !it.is_approved && !it.is_approve && !it.is_released && !it.is_issued).length;
     const approvedItemsCount = items.filter(it => it.status === 'Approved' || it.is_approved === true || it.is_approve === true).length;
-    const rejectedItemsCount = items.filter(it => it.status === 'Rejected').length;
-    const isFullyApproved = items.length > 0 && items.every(it => it.status === 'Approved' || it.is_approved === true || it.is_approve === true || it.is_released || it.is_issued);
+    const rejectedItemsCount = items.filter(it => isRejectedItemFlag(it)).length;
+    const isFullyApproved = activeNonRejectedItems.length > 0 && activeNonRejectedItems.every(it => it.status === 'Approved' || it.is_approved === true || it.is_approve === true || it.is_released || it.is_issued);
     const isFullyRejected = items.length > 0 && items.every(it => it.status === 'Rejected');
     const isPartiallyReviewed = !isReleased && items.length > 1 && (approvedItemsCount > 0 || rejectedItemsCount > 0) && pendingItemsCount > 0;
 
@@ -629,8 +633,9 @@ export function PurchaseRequestFormModal({
                                                     const itemUnit = item.unit || (item as any).uom || 'units';
                                                     const itemCategory = item.category || (item as any).category_name || (request as any).category || '';
                                                     const itemRemarks = item.specs || item.specifications || item.remarks || '';
-                                                    const itemStatus = item.status || (item.is_approved === true || item.is_approve === true ? 'Approved' : 'Pending');
-                                                    const isItemReleased = isReleased || item.is_released === true || item.is_issued === true || item.status === 'Released' || item.status === 'Delivered';
+                                                    const isItemRejected = String(item.status || '').trim().toLowerCase() === 'rejected' || item.is_rejected === true;
+                                                    const itemStatus = isItemRejected ? 'Rejected' : (item.status || (item.is_approved === true || item.is_approve === true ? 'Approved' : 'Pending'));
+                                                    const isItemReleased = !isItemRejected && (item.is_released === true || item.is_issued === true || item.status === 'Released' || item.status === 'Delivered');
                                                     const itemIssuedQty = item.issued_quantity !== undefined ? Number(item.issued_quantity) : isItemReleased ? Number(item.approved_quantity ?? itemQty) : 0;
                                                     const itemDeficitQty = item.deficit_quantity !== undefined ? Number(item.deficit_quantity) : isItemReleased ? Math.max(0, itemQty - itemIssuedQty) : 0;
 
@@ -679,7 +684,12 @@ export function PurchaseRequestFormModal({
                                                                 )}
                                                             </td>
                                                             <td className="px-3 py-2.5 text-center align-top w-28">
-                                                                {isReleased ? (
+                                                                {isItemRejected ? (
+                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300/80">
+                                                                        <X className="w-3 h-3 text-rose-500" />
+                                                                        <span>Rejected</span>
+                                                                    </span>
+                                                                ) : isItemReleased ? (
                                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/80">
                                                                         <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                                                                         <span>Released</span>
@@ -688,11 +698,6 @@ export function PurchaseRequestFormModal({
                                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/80">
                                                                         <Check className="w-3 h-3 text-emerald-500" />
                                                                         <span>Approved</span>
-                                                                    </span>
-                                                                ) : itemStatus === 'Rejected' ? (
-                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300/80">
-                                                                        <X className="w-3 h-3 text-rose-500" />
-                                                                        <span>Rejected</span>
                                                                     </span>
                                                                 ) : canManageRequests ? (
                                                                     <div className="flex items-center justify-center gap-1">
