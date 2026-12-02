@@ -22,10 +22,18 @@ type Employee = {
   emergency_contact_phone: string | null;
   created_at: string;
   updated_at: string;
+  manager_id: string | null;
 
   job_positions:
     | {
         title: string;
+      }
+    | null;
+
+  managers:
+    | {
+        first_name: string;
+        last_name: string;
       }
     | null;
 };
@@ -60,10 +68,15 @@ export default function EmployeesPage() {
           status,
           emergency_contact_name,
           emergency_contact_phone,
+          manager_id,
           created_at,
           updated_at,
           job_positions:hr1_job_positions (
             title
+          ),
+          managers:hr1_employees (
+            first_name,
+            last_name
           )
         `)
         .order("created_at", { ascending: false });
@@ -305,6 +318,9 @@ export default function EmployeesPage() {
                           Department
                         </th>
                         <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
+                          Manager
+                        </th>
+                        <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
                           Date Hired
                         </th>
                         <th className="px-6 py-3.5 font-bold uppercase tracking-wider text-gray-500 text-[10px]">
@@ -362,6 +378,13 @@ export default function EmployeesPage() {
                             <span className="inline-flex items-center rounded-md bg-gray-100/80 px-2 py-1 text-[11px] font-medium text-gray-600">
                               {employee.department}
                             </span>
+                          </td>
+
+                          {/* Manager */}
+                          <td className="px-6 py-4 text-gray-600 font-medium">
+                            {employee.managers
+                              ? `${employee.managers.first_name} ${employee.managers.last_name}`
+                              : "No Manager Assigned"}
                           </td>
 
                           {/* Date Hired */}
@@ -475,6 +498,14 @@ export default function EmployeesPage() {
                         <div>
                           <span className="text-gray-400 block text-[10px] uppercase font-semibold">Department</span>
                           <span className="font-medium text-gray-700">{employee.department}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block text-[10px] uppercase font-semibold">Manager</span>
+                          <span className="font-medium text-gray-700">
+                            {employee.managers
+                              ? `${employee.managers.first_name} ${employee.managers.last_name}`
+                              : "No Manager Assigned"}
+                          </span>
                         </div>
                       </div>
 

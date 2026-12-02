@@ -41,7 +41,7 @@ type OnboardingDocument = {
 };
 
 const DOCUMENT_LABELS: Record<string, string> = {
-  government_id: "Government ID", diploma: "Diploma / Certificate of Graduation",
+  government_id: "Government ID", employment_contract: "Employment Contract", diploma: "Diploma / Certificate of Graduation",
   academic_record: "Transcript / Academic Record", sss: "SSS Document",
   philhealth: "PhilHealth Document", pagibig: "Pag-IBIG Document", tin: "TIN Document",
   clearance: "Clearance", medical: "Medical Document", other_certificate: "Other Requested Document",
@@ -280,7 +280,7 @@ export default function EditOnboardingPage() {
         const { error: applicantError } = await supabase
           .from("hr1_applicants")
           .update({
-            status: "Interview Passed",
+            status: "Hired",
           })
           .eq("id", onboarding.applicant_id);
 

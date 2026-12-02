@@ -17,6 +17,7 @@ type Applicant = {
 type Interview = {
   id: string;
   applicant_id: string;
+  interviewer_id: string | null;
   interviewer_name: string | null;
   scheduled_date: string;
   location_or_link: string | null;
@@ -37,6 +38,7 @@ export default function InterviewsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<{ id: string; full_name: string }[]>([]);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
@@ -52,13 +54,14 @@ export default function InterviewsPage() {
     setError("");
 
     try {
-      const { data, error: fetchError } = await supabase
-        .from("hr1_interviews")
-        .select(`
-          id,
-          applicant_id,
-          interviewer_name,
-          scheduled_date,
+        const { data, error: fetchError } = await supabase
+          .from("hr1_interviews")
+          .select(`
+            id,
+            applicant_id,
+            interviewer_id,
+            interviewer_name,
+            scheduled_date,
           location_or_link,
           status,
           rating,
@@ -79,6 +82,11 @@ export default function InterviewsPage() {
       if (fetchError) throw fetchError;
 
       setInterviews((data as unknown as Interview[]) || []);
+
+      const { data: profilesData } = await supabase
+        .from("profiles")
+        .select("id, full_name");
+      setProfiles((profilesData ?? []) as { id: string; full_name: string }[]);
     } catch (err: unknown) {
       console.error("INTERVIEWS LOAD ERROR (FULL):", JSON.stringify(err, null, 2));
       setError(`Unable to load interview schedules: ${err?.message || "Unexpected error"}`);
@@ -337,6 +345,7 @@ export default function InterviewsPage() {
                     <th className="px-6 py-3.5">Recruitment Stage</th>
                     <th className="px-6 py-3.5">Schedule Date & Time</th>
                     <th className="px-6 py-3.5">Location / Meeting Link</th>
+                    <th className="px-6 py-3.5">Interviewer</th>
                     <th className="px-6 py-3.5">Status</th>
                     <th className="px-6 py-3.5">Rating</th>
                     <th className="px-6 py-3.5">Outcome</th>
@@ -376,6 +385,14 @@ export default function InterviewsPage() {
                           <span className="truncate block" title={interview.location_or_link || ""}>
                             {interview.location_or_link || "Not specified"}
                           </span>
+                        </td>
+
+                        {/* INTERVIEWER */}
+                        <td className="px-6 py-4 whitespace-nowrap text-gray-600">
+                          {interview.interviewer_name ||
+                            profiles.find((p) => p.id === interview.interviewer_id)
+                              ?.full_name ||
+                            "Not assigned"}
                         </td>
 
                         {/* STATUS */}

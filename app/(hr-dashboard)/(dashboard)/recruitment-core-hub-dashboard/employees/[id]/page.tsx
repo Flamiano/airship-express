@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@/app/(hr-dashboard)/supabase/client";
+import StatusBadge from "../../components/StatusBadge";
 
 type Employee = {
   id: string;
@@ -22,6 +23,15 @@ type Employee = {
   job_positions:
     | {
         title: string;
+      }
+    | null;
+
+  manager_id: string | null;
+
+  managers:
+    | {
+        first_name: string;
+        last_name: string;
       }
     | null;
 };
@@ -73,8 +83,13 @@ export default function EmployeeDetailsPage() {
             status,
             emergency_contact_name,
             emergency_contact_phone,
+            manager_id,
             job_positions:hr1_job_positions (
               title
+            ),
+            managers:hr1_employees (
+              first_name,
+              last_name
             )
           `)
           .eq("id", employeeId)
@@ -374,6 +389,17 @@ export default function EmployeeDetailsPage() {
 
                 <div>
                   <p className="text-[11px] font-medium text-gray-500">
+                    Manager
+                  </p>
+                  <p className="mt-1 text-xs font-medium text-gray-900">
+                    {employee.managers
+                      ? `${employee.managers.first_name} ${employee.managers.last_name}`
+                      : "No Manager Assigned"}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-medium text-gray-500">
                     Date Hired
                   </p>
                   <p className="mt-1 text-xs font-medium text-gray-900">
@@ -386,13 +412,7 @@ export default function EmployeeDetailsPage() {
                     Employment Status
                   </p>
                   <div className="mt-1">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${getStatusClass(
-                        employee.status
-                      )}`}
-                    >
-                      {employee.status}
-                    </span>
+                    <StatusBadge status={employee.status} />
                   </div>
                 </div>
               </div>
@@ -403,10 +423,10 @@ export default function EmployeeDetailsPage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                    Submitted Documents
+                    Employee Documents / 201 File
                   </h3>
                   <p className="mt-1 text-xs text-gray-500">
-                    Files submitted with the employee&apos;s original application.
+                    Documents linked to this employee record ({documents.length}).
                   </p>
                 </div>
                 {employee.applicant_id && (

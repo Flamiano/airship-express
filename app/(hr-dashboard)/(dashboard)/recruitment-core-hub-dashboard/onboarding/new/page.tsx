@@ -27,6 +27,7 @@ export default function NewOnboardingPage() {
 
   const requestedDocumentOptions = [
     ["government_id", "Government ID"],
+    ["employment_contract", "Employment Contract"],
     ["diploma", "Diploma / Certificate of Graduation"],
     ["academic_record", "Transcript / Academic Record"],
     ["sss", "SSS Document"],
@@ -59,11 +60,10 @@ export default function NewOnboardingPage() {
         setError("");
 
         /*
-         * Only applicants with "Interview Passed"
-         * are allowed to start onboarding.
-         *
-         * Applicants already marked "Onboarding"
-         * will not appear here.
+         * Only applicants with "Hired" status are
+         * offered as new onboarding candidates.
+         * Applicants who already have an onboarding
+         * record are excluded.
          */
 
         const { data, error } = await supabase
@@ -75,7 +75,7 @@ export default function NewOnboardingPage() {
             email,
             status
           `)
-          .eq("status", "Interview Passed")
+          .ilike("status", "Hired")
           .order("first_name", {
             ascending: true,
           });
@@ -84,7 +84,22 @@ export default function NewOnboardingPage() {
           throw error;
         }
 
-        setApplicants(data ?? []);
+        const { data: existingOnboardings, error: existingError } =
+          await supabase
+            .from("hr1_onboardings")
+            .select("applicant_id");
+
+        if (existingError) {
+          throw existingError;
+        }
+
+        const existingIds = new Set(
+          (existingOnboardings ?? []).map((row) => row.applicant_id)
+        );
+
+        setApplicants(
+          (data ?? []).filter((applicant) => !existingIds.has(applicant.id))
+        );
       } catch (err: unknown) {
         console.error(
           "ONBOARDING APPLICANTS LOAD ERROR:",
@@ -151,9 +166,9 @@ export default function NewOnboardingPage() {
         return;
       }
 
-      if (applicant.status !== "Interview Passed") {
+      if (applicant.status?.toLowerCase() !== "hired") {
         setError(
-          "Only applicants who passed the interview can start onboarding."
+          "Only applicants with Hired status can start onboarding."
         );
 
         setSaving(false);
@@ -291,17 +306,11 @@ export default function NewOnboardingPage() {
   }
 
   // Calculate live progress for UI polish
-  const checklist = [
-    sssSubmitted,
-    philhealthSubmitted,
-    pagibigSubmitted,
-    tinSubmitted,
-    clearanceSubmitted,
-    medicalSubmitted,
-    trainingCompleted,
-  ];
-  const completedCount = checklist.filter(Boolean).length;
-  const progressPercent = Math.round((completedCount / checklist.length) * 100);
+  const requestedDocumentCount = requestedDocumentOptions.length;
+  const selectedCount = requiredDocuments.length;
+  const progressPercent = requestedDocumentCount
+    ? Math.round((selectedCount / requestedDocumentCount) * 100)
+    : 0;
 
   // ==========================================
   // PAGE
@@ -455,8 +464,8 @@ export default function NewOnboardingPage() {
             {/* PROGRESS BAR INDICATOR */}
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <div className="flex justify-between items-center text-xs">
-                <span className="font-semibold text-slate-700">Initial Checklist Progress</span>
-                <span className="font-bold text-[#e5167e]">{completedCount} of 7 selected ({progressPercent}%)</span>
+                <span className="font-semibold text-slate-700">Requested Documents Selected</span>
+                <span className="font-bold text-[#e5167e]">{selectedCount} of {requestedDocumentCount} selected ({progressPercent}%)</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
@@ -484,11 +493,13 @@ export default function NewOnboardingPage() {
 
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Onboarding Requirements
+                  HR Submission & Training Tracking
                 </h3>
 
                 <p className="text-xs text-slate-500">
-                  Legacy HR milestone notes. Uploaded document review is tracked separately in the Applicant Profile.
+                  Internal HR progress indicators. These are separate from the
+                  document categories requested from the applicant above and only
+                  track HR&apos;s own submission milestones.
                 </p>
               </div>
 
