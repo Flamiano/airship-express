@@ -20,12 +20,22 @@ type Employee = {
   status: string;
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
+  manager_id: string | null;
 };
 
 type JobPosition = {
   id: string;
   title: string;
   department: string;
+};
+
+type ManagerCandidate = {
+  id: string;
+  employee_id_number: string;
+  first_name: string;
+  last_name: string;
+  status: string;
+  manager_id: string | null;
 };
 
 const EMPLOYEE_STATUSES = [
@@ -86,6 +96,13 @@ export default function EditEmployeePage() {
   const [emergencyContactPhone, setEmergencyContactPhone] =
     useState("");
 
+  const [managerId, setManagerId] = useState("");
+
+  const [managerCandidates, setManagerCandidates] =
+    useState<ManagerCandidate[]>([]);
+
+  const [managersLoading, setManagersLoading] = useState(false);
+
   const [loading, setLoading] =
     useState(true);
 
@@ -129,7 +146,8 @@ export default function EditEmployeePage() {
             date_hired,
             status,
             emergency_contact_name,
-            emergency_contact_phone
+            emergency_contact_phone,
+            manager_id
           `)
           .eq("id", employeeId)
           .single();
@@ -187,6 +205,48 @@ export default function EditEmployeePage() {
         const loadedPositions =
           positionsData ?? [];
 
+        /*
+         * Load manager candidates: active employees excluding
+         * the employee being edited.
+         */
+        try {
+          setManagersLoading(true);
+
+          const { data: candidatesData, error: candidatesError } =
+            await supabase
+              .from("hr1_employees")
+              .select(`
+                id,
+                employee_id_number,
+                first_name,
+                last_name,
+                status,
+                manager_id
+              `)
+              .eq("status", "active")
+              .neq("id", employeeId)
+              .order("employee_id_number");
+
+          if (candidatesError) {
+            console.error(
+              "MANAGER CANDIDATES LOAD ERROR:",
+              candidatesError
+            );
+            setError(
+              `Unable to load manager candidates: ${candidatesError.message}`
+            );
+          } else {
+            setManagerCandidates(candidatesData ?? []);
+          }
+        } catch (err: unknown) {
+          console.error("MANAGER CANDIDATES CATCH ERROR:", err);
+          setError(
+            `Unable to load manager candidates: ${err instanceof Error ? err.message : "Unknown error"}`
+          );
+        } finally {
+          setManagersLoading(false);
+        }
+
         setEmployee(loadedEmployee);
         setJobPositions(loadedPositions);
 
@@ -227,6 +287,10 @@ export default function EditEmployeePage() {
 
         setStatus(
           loadedEmployee.status
+        );
+
+        setManagerId(
+          loadedEmployee.manager_id ?? ""
         );
 
         setEmergencyContactName(
@@ -292,6 +356,54 @@ export default function EditEmployeePage() {
     setDepartment(
       selectedPosition?.department ?? ""
     );
+  }
+
+  /*
+   * Check for circular reporting relationships.
+   *
+   * Starting from the proposed manager, follow the existing manager chain
+   * upward. If we reach the employee being edited, assigning that manager
+   * would create a cycle.
+   */
+  async function wouldCreateCycle(
+    proposedManagerId: string
+  ): Promise<boolean> {
+    try {
+      const { data: reportingData, error: reportingError } =
+        await supabase
+          .from("hr1_employees")
+          .select("id, manager_id");
+
+      if (reportingError) {
+        console.error(
+          "REPORTING CHAIN LOAD ERROR:",
+          reportingError
+        );
+        return true;
+      }
+
+      const managerById = new Map<string, string | null>();
+      (reportingData ?? []).forEach((row: unknown) => {
+        const r = row as { id: string; manager_id: string | null };
+        managerById.set(r.id, r.manager_id);
+      });
+
+      let current: string | null = proposedManagerId;
+      const visited = new Set<string>();
+
+      while (current !== null && !visited.has(current)) {
+        if (current === employeeId) {
+          return true;
+        }
+        visited.add(current);
+        current = managerById.get(current) ?? null;
+      }
+
+      return false;
+    } catch (err: unknown) {
+      console.error("CYCLE CHECK CATCH ERROR:", err);
+      return true;
+    }
   }
 
   /*
@@ -377,6 +489,22 @@ export default function EditEmployeePage() {
       return;
     }
 
+    /*
+     * Prevent circular reporting relationships:
+     * the selected manager's existing chain must not
+     * lead back to the employee being edited.
+     */
+    if (managerId) {
+      const cycleExists = await wouldCreateCycle(managerId);
+      if (cycleExists) {
+        setError(
+          "Cannot assign this manager: it would create a circular reporting relationship."
+        );
+        setSaving(false);
+        return;
+      }
+    }
+
     try {
       /*
        * Update employee
@@ -415,6 +543,9 @@ export default function EditEmployeePage() {
 
           status:
             status,
+
+          manager_id:
+            managerId || null,
 
           emergency_contact_name:
             emergencyContactName.trim() ||
@@ -928,6 +1059,52 @@ export default function EditEmployeePage() {
                     )}
                   </select>
                 </div>
+              </div>
+
+              {/* Manager Assignment */}
+              <div>
+                <label
+                  htmlFor="manager"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500"
+                >
+                  Manager
+                </label>
+
+                {managersLoading ? (
+                  <div className="h-10 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-400 animate-pulse flex items-center">
+                    Loading managers...
+                  </div>
+                ) : (
+                  <select
+                    id="manager"
+                    value={managerId}
+                    onChange={(event) =>
+                      setManagerId(event.target.value)
+                    }
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs sm:text-sm text-gray-900 outline-none transition focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/20"
+                  >
+                    <option value="">
+                      No Manager
+                    </option>
+
+                    {managerCandidates.map(
+                      (candidate) => (
+                        <option
+                          key={candidate.id}
+                          value={candidate.id}
+                        >
+                          {candidate.employee_id_number} · {candidate.first_name} {candidate.last_name}
+                        </option>
+                      )
+                    )}
+                  </select>
+                )}
+
+                {managerCandidates.length === 0 && !managersLoading && (
+                  <p className="mt-1.5 text-[11px] text-gray-400">
+                    No active employees available to assign as manager.
+                  </p>
+                )}
               </div>
 
               {/* Emergency Contact */}

@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const CATEGORIES: Record<string, { label: string; extensions: Record<string, string> }> = {
   government_id: { label: "Government ID", extensions: { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } },
+  employment_contract: { label: "Employment Contract", extensions: { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } },
   diploma: { label: "Diploma / Certificate of Graduation", extensions: { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } },
   academic_record: { label: "Transcript / Academic Record", extensions: { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } },
   sss: { label: "SSS Document", extensions: { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } },

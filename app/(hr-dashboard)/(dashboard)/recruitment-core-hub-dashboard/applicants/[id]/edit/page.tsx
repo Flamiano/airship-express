@@ -22,6 +22,8 @@ type ApplicantForm = {
   email: string;
   phone: string;
   address: string;
+  emergency_contact_name: string;
+  emergency_contact_phone: string;
   resume_url: string;
   resume_text: string;
   job_position_id: string;
@@ -74,6 +76,9 @@ export default function EditApplicantPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [statusUpdating, setStatusUpdating] = useState(false);
+  const [applicantStatus, setApplicantStatus] = useState("");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [documents, setDocuments] = useState<ApplicantDocument[]>([]);
@@ -88,6 +93,8 @@ export default function EditApplicantPage() {
     email: "",
     phone: "",
     address: "",
+    emergency_contact_name: "",
+    emergency_contact_phone: "",
     resume_url: "",
     resume_text: "",
     job_position_id: "",
@@ -122,8 +129,11 @@ export default function EditApplicantPage() {
               last_name,
               email,
               phone,
-              address,
-              resume_url,
+                address,
+                status,
+                emergency_contact_name,
+                emergency_contact_phone,
+                resume_url,
               resume_text,
               job_position_id
             `
@@ -172,10 +182,13 @@ export default function EditApplicantPage() {
         email: applicant.email ?? "",
         phone: applicant.phone ?? "",
         address: applicant.address ?? "",
+        emergency_contact_name: applicant.emergency_contact_name ?? "",
+        emergency_contact_phone: applicant.emergency_contact_phone ?? "",
         resume_url: applicant.resume_url ?? "",
         resume_text: applicant.resume_text ?? "",
         job_position_id: applicant.job_position_id ?? "",
       });
+      setApplicantStatus(applicant.status ?? "");
     } catch (err: unknown) {
       console.error("EDIT APPLICANT LOAD ERROR:", err);
       setError(getErrorMessage(err));
@@ -343,8 +356,10 @@ export default function EditApplicantPage() {
           last_name: form.last_name.trim(),
           email: form.email.trim(),
           phone: form.phone.trim(),
-          address: form.address.trim() || null,
-          resume_url: form.resume_url.trim() || null,
+            address: form.address.trim() || null,
+            emergency_contact_name: form.emergency_contact_name.trim() || null,
+            emergency_contact_phone: form.emergency_contact_phone.trim() || null,
+            resume_url: form.resume_url.trim() || null,
           resume_text: form.resume_text.trim() || null,
           job_position_id: form.job_position_id,
           updated_at: new Date().toISOString(),
@@ -378,6 +393,27 @@ export default function EditApplicantPage() {
   // ==========================================
   // LOADING VIEW
   // ==========================================
+
+  async function handleStatusUpdate(nextStatus: string) {
+    if (!applicantId || !nextStatus) return;
+    setStatusUpdating(true);
+    setStatusMessage(null);
+    try {
+      const response = await fetch(`/api/hr1/applicants/${applicantId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || "Unable to update applicant status");
+      setApplicantStatus(result?.applicant?.status ?? nextStatus);
+      setStatusMessage("Applicant status updated successfully.");
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : "Unable to update applicant status");
+    } finally {
+      setStatusUpdating(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -544,11 +580,62 @@ export default function EditApplicantPage() {
                 value={form.address}
                 onChange={handleChange}
                 rows={3}
-                placeholder="Enter street, city, or region"
-                className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-              />
-            </div>
-          </section>
+                  placeholder="Enter street, city, or region"
+                  className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                />
+              </div>
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5">
+              <h2 className="text-base font-bold text-gray-900">Applicant Status</h2>
+              <p className="text-xs text-gray-500">Current status: {applicantStatus || "—"}</p>
+              {statusMessage && <p className="text-xs text-gray-600">{statusMessage}</p>}
+              <div className="flex flex-wrap gap-2">
+                {["For Screening", "Interview Scheduled", "Interviewed", "Hired", "Rejected"].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={statusUpdating}
+                    onClick={() => void handleStatusUpdate(s)}
+                    className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:border-[#e5167e] hover:text-[#e5167e] disabled:opacity-50"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5">
+              <h2 className="text-base font-bold text-gray-900">Emergency Contact</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="emergency_contact_name" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
+                    Emergency Contact Name
+                  </label>
+                  <input
+                    id="emergency_contact_name"
+                    name="emergency_contact_name"
+                    type="text"
+                    value={form.emergency_contact_name}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="emergency_contact_phone" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
+                    Emergency Contact Phone
+                  </label>
+                  <input
+                    id="emergency_contact_phone"
+                    name="emergency_contact_phone"
+                    type="tel"
+                    value={form.emergency_contact_phone}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                  />
+                </div>
+              </div>
+            </section>
 
           {/* Job Position */}
           <section>
@@ -758,3 +845,4 @@ export default function EditApplicantPage() {
     </main>
   );
 }
+

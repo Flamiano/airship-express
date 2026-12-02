@@ -22,6 +22,7 @@ type Interview = {
   id: string;
   applicant_id: string;
   interviewer_id: string | null;
+  interviewer_name: string | null;
   scheduled_date: string;
   location_or_link: string | null;
   status: string;
@@ -81,6 +82,7 @@ export default function EditInterviewPage({ params }: EditInterviewPageProps) {
             id,
             applicant_id,
             interviewer_id,
+            interviewer_name,
             scheduled_date,
             location_or_link,
             status,
@@ -224,11 +226,18 @@ export default function EditInterviewPage({ params }: EditInterviewPageProps) {
     // ------------------------------------------
 
     try {
+      const selectedProfile = interviewerId
+        ? profiles.find((p) => p.id === interviewerId)
+        : undefined;
+
       const { error: updateError } = await supabase
         .from("hr1_interviews")
         .update({
           applicant_id: applicantId,
-          interviewer_id: interviewerId,
+          interviewer_id: interviewerId || null,
+          ...(selectedProfile?.full_name
+            ? { interviewer_name: selectedProfile.full_name }
+            : {}),
           scheduled_date: new Date(scheduledDate).toISOString(),
           location_or_link: locationOrLink || null,
           status,
@@ -248,7 +257,7 @@ export default function EditInterviewPage({ params }: EditInterviewPageProps) {
 
       if (status === "Completed") {
         if (outcome === "Passed") {
-          applicantStatus = stage === "Final Interview" ? "Interview Passed" : "Interview Scheduled";
+          applicantStatus = stage === "Final Interview" ? "Hired" : "Interview Scheduled";
         } else if (outcome === "Failed") {
           applicantStatus = stage === "Assessment" ? "Assessment Failed" : "Interview Failed";
         }

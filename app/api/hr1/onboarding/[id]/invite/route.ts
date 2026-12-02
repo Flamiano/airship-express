@@ -27,7 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const form = await request.json().catch(() => ({}));
   const days = Math.max(1, Math.min(14, Number(form?.valid_days) || 7));
-  const allowedCategories = new Set(["government_id", "diploma", "academic_record", "sss", "philhealth", "pagibig", "tin", "clearance", "medical", "other_certificate"]);
+  const allowedCategories = new Set(["government_id", "employment_contract", "diploma", "academic_record", "sss", "philhealth", "pagibig", "tin", "clearance", "medical", "other_certificate"]);
   const requestedDocuments = Array.isArray(form?.required_documents)
     ? [...new Set(form.required_documents.filter((value: unknown): value is string => typeof value === "string" && allowedCategories.has(value)))]
     : null;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import StatusBadge from "../components/StatusBadge";
 
 type Job = {
   id: string; title: string; department: string; description: string;
@@ -97,7 +98,20 @@ export default function JobPostingsPage() {
       <div className="border-b border-gray-100 p-5"><h2 className="font-bold text-gray-900">Position List</h2><p className="mt-1 text-sm text-gray-500">Legacy positions remain unpublished until they have an approved request link.</p></div>
       {loading ? <p className="p-8 text-center text-sm text-gray-500">Loading job postings…</p> : jobs.length === 0 ? <p className="p-10 text-center text-sm text-gray-500">No job postings found.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm">
         <thead className="bg-gray-50 text-xs uppercase text-gray-500"><tr><th className="px-5 py-4">Position</th><th className="px-5 py-4">Department</th><th className="px-5 py-4">Source</th><th className="px-5 py-4">Status</th><th className="px-5 py-4 text-right">Action</th></tr></thead>
-        <tbody className="divide-y divide-gray-100">{jobs.map((job) => <tr key={job.id} className="align-top hover:bg-gray-50"><td className="px-5 py-4"><p className="font-semibold">{job.title}</p><p className="mt-1 max-w-lg text-xs text-gray-500">{job.description}</p></td><td className="px-5 py-4">{job.department}</td><td className="px-5 py-4">{job.manpower_request_id ? "Approved request" : "Legacy / no request"}</td><td className="px-5 py-4">{job.posting_status ?? (job.is_active ? "Legacy active" : "Legacy inactive")}</td><td className="px-5 py-4 text-right">{job.manpower_request_id && <button type="button" onClick={() => void setStatus(job)} className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold hover:border-[#e5167e]">{job.is_active ? "Close" : "Publish"}</button>}</td></tr>)}</tbody>
+        <tbody className="divide-y divide-gray-100">
+          {jobs.map((job) => (
+            <tr key={job.id} className="align-top hover:bg-gray-50">
+              <td className="px-5 py-4">
+                <p className="font-semibold">{job.title}</p>
+                <p className="mt-1 max-w-lg text-xs text-gray-500">{job.description}</p>
+              </td>
+              <td className="px-5 py-4">{job.department}</td>
+              <td className="px-5 py-4">{job.manpower_request_id ? "Approved request" : "Legacy / no request"}</td>
+              <td className="px-5 py-4"><StatusBadge status={job.posting_status ?? (job.is_active ? "Published" : "Draft")} /></td>
+              <td className="px-5 py-4 text-right">{job.manpower_request_id && <button type="button" onClick={() => void setStatus(job)} className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold hover:border-[#e5167e]">{job.is_active ? "Close" : "Publish"}</button>}</td>
+            </tr>
+          ))}
+        </tbody>
       </table></div>}
     </section>
   </div>;

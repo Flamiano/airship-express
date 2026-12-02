@@ -99,17 +99,23 @@ export async function POST(request: Request) {
   const description = typeof body.job_description === "string" ? body.job_description.trim() : "";
   const requirements = typeof body.requirements === "string" ? body.requirements.trim() : "";
   const reason = typeof body.reason_for_request === "string" ? body.reason_for_request.trim() : "";
+  const duties = typeof body.duties_and_responsibilities === "string" ? body.duties_and_responsibilities.trim() : "";
   const headcount = Number(body.number_of_positions);
-  if (!title || !description || !requirements || !reason || !Number.isInteger(headcount) || headcount < 1 || headcount > 10000) {
-    return NextResponse.json({ error: "Provide title, description, requirements, hiring reason, and a valid headcount" }, { status: 400 });
+  if (!title || !description || !requirements || !reason || !duties || !Number.isInteger(headcount) || headcount < 1 || headcount > 10000) {
+    return NextResponse.json({ error: "Provide title, description, duties and responsibilities, requirements, hiring reason, and a valid headcount" }, { status: 400 });
+  }
+  if (duties.length > 5000) {
+    return NextResponse.json({ error: "Duties and responsibilities must not exceed 5000 characters" }, { status: 400 });
   }
 
   const optionalText = (key: string, max = 500) => {
     const value = body[key];
     return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
   };
-  const deadline = optionalText("hiring_deadline", 10);
-  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return NextResponse.json({ error: "Invalid hiring deadline" }, { status: 400 });
+  const dateOfAvailability = optionalText("date_of_availability", 10);
+  if (dateOfAvailability && !/^\d{4}-\d{2}-\d{2}$/.test(dateOfAvailability)) {
+    return NextResponse.json({ error: "Invalid date of availability" }, { status: 400 });
+  }
 
   const { data, error } = await supabaseAdmin.from("hr1_manpower_requests").insert({
     department: requestingDepartment,
@@ -118,14 +124,14 @@ export async function POST(request: Request) {
     job_description: description.slice(0, 5000),
     requirements: requirements.slice(0, 5000),
     reason_for_request: reason.slice(0, 3000),
+    duties_and_responsibilities: duties.slice(0, 5000),
+    date_of_availability: dateOfAvailability,
     requested_by: identity.user.id,
     status: "Pending",
     salary_range: optionalText("salary_range", 150),
     employment_type: optionalText("employment_type", 100),
     work_arrangement: optionalText("work_arrangement", 100),
     work_location: optionalText("work_location", 250),
-    benefits: optionalText("benefits", 3000),
-    hiring_deadline: deadline,
   }).select("*").single();
 
   if (error) {
@@ -151,10 +157,17 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Request ID, valid decision, and review remarks are required" }, { status: 400 });
   }
 
-  const { data: current, error: readError } = await supabaseAdmin.from("hr1_manpower_requests").select("id,status").eq("id", id).maybeSingle();
+  const { data: current, error: readError } = await supabaseAdmin.from("hr1_manpower_requests").select("id,status,number_of_positions").eq("id", id).maybeSingle();
   if (readError || !current) return NextResponse.json({ error: "Manpower request not found" }, { status: 404 });
   if (current.status !== "Pending" && current.status !== "Revision Requested") {
     return NextResponse.json({ error: "Only pending or revision-requested submissions may be reviewed" }, { status: 409 });
+  }
+
+  if (status === "Approved") {
+    const headcount = Number(current.number_of_positions);
+    if (!Number.isInteger(headcount) || headcount < 1 || headcount > 10000) {
+      return NextResponse.json({ error: "Cannot approve a request with an invalid headcount. number_of_positions must be a positive integer (1-10000)." }, { status: 400 });
+    }
   }
 
   const { data, error } = await supabaseAdmin.from("hr1_manpower_requests").update({

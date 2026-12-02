@@ -173,6 +173,9 @@ export default function OnboardingPage() {
     setError(null);
 
     try {
+      const onboardingToDelete = onboardings.find((o) => o.id === id);
+      const applicantId = onboardingToDelete?.applicant_id ?? null;
+
       const { error } = await supabase
         .from("hr1_onboardings")
         .delete()
@@ -182,6 +185,17 @@ export default function OnboardingPage() {
         console.error("ONBOARDING DELETE ERROR:", error);
         setError(`Delete failed: ${error.message}`);
         return;
+      }
+
+      if (applicantId) {
+        const { error: applicantError } = await supabase
+          .from("hr1_applicants")
+          .update({ status: "Hired" })
+          .eq("id", applicantId);
+
+        if (applicantError) {
+          console.error("APPLICANT STATUS RESET ERROR:", applicantError);
+        }
       }
 
       setOnboardings((current) =>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { createClient } from "@/app/(hr-dashboard)/supabase/client";
+import StatusBadge from "../components/StatusBadge";
 
 type JobPosition = {
   title: string;
@@ -289,7 +290,7 @@ export default function ApplicantsPage() {
 
       const matchesStatus =
         statusFilter === "ALL" ||
-        applicant.status === statusFilter;
+        applicant.status?.toLowerCase() === statusFilter.toLowerCase();
 
       return matchesSearch && matchesStatus;
     });
@@ -336,6 +337,7 @@ export default function ApplicantsPage() {
 
       case "for onboarding":
       case "hired":
+      case "onboarding":
       case "training":
         return "bg-green-100 text-green-800 ring-green-300";
 
@@ -593,14 +595,7 @@ export default function ApplicantsPage() {
                       </td>
 
                       <td className="whitespace-nowrap px-3 py-4 sm:px-4">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${getStatusClass(
-                            applicant.status || "applied"
-                          )}`}
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full bg-current opacity-75" />
-                          {applicant.status || "applied"}
-                        </span>
+                            <StatusBadge status={applicant.status} />
                       </td>
 
                       <td className="whitespace-nowrap px-3 py-4 text-gray-400 sm:px-4">
