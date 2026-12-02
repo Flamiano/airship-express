@@ -425,9 +425,9 @@ export default function EmployeeDetailsPage() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
                     Employee Documents / 201 File
                   </h3>
-                  <p className="mt-1 text-xs text-gray-500">
-                    Documents linked to this employee record ({documents.length}).
-                  </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  Documents linked to this employee record ({documents.length}).
+                </p>
                 </div>
                 {employee.applicant_id && (
                   <Link

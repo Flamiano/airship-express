@@ -116,6 +116,8 @@ export async function POST(request: Request) {
   if (dateOfAvailability && !/^\d{4}-\d{2}-\d{2}$/.test(dateOfAvailability)) {
     return NextResponse.json({ error: "Invalid date of availability" }, { status: 400 });
   }
+  const deadline = optionalText("hiring_deadline", 10);
+  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return NextResponse.json({ error: "Invalid hiring deadline" }, { status: 400 });
 
   const { data, error } = await supabaseAdmin.from("hr1_manpower_requests").insert({
     department: requestingDepartment,
@@ -132,6 +134,8 @@ export async function POST(request: Request) {
     employment_type: optionalText("employment_type", 100),
     work_arrangement: optionalText("work_arrangement", 100),
     work_location: optionalText("work_location", 250),
+    benefits: optionalText("benefits", 3000),
+    hiring_deadline: deadline,
   }).select("*").single();
 
   if (error) {

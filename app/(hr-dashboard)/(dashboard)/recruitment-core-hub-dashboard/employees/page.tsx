@@ -139,9 +139,10 @@ export default function EmployeesPage() {
               .filter(Boolean)
               .join(" | ");
 
+      console.warn("Employee delete failed:", message);
+
       // Database constraint failures are expected to be handled in the page;
       // logging the raw object triggers Next.js's development error overlay.
-      console.warn("Employee delete failed:", message);
       setError(`Delete failed: ${message}`);
 
       return;

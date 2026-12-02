@@ -609,6 +609,32 @@ export default function ApplicantsPage() {
                         )}
                       </td>
 
+                      <td className="whitespace-nowrap px-3 py-4 text-gray-500 sm:px-4">
+                        {applicant.phone}
+                      </td>
+
+                      <td className="whitespace-nowrap px-3 py-4 sm:px-4">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${getStatusClass(
+                            applicant.status || "applied"
+                          )}`}
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-current opacity-75" />
+                          {applicant.status || "applied"}
+                        </span>
+                      </td>
+
+                      <td className="whitespace-nowrap px-3 py-4 text-gray-400 sm:px-4">
+                        {new Date(applicant.created_at).toLocaleDateString(
+                          "en-PH",
+                          {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                          }
+                        )}
+                      </td>
+
                       <td className="whitespace-nowrap px-3 py-4 text-right sm:px-4">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <Link

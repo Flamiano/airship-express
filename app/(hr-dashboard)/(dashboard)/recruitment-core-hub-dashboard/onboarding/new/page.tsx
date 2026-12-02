@@ -316,6 +316,10 @@ export default function NewOnboardingPage() {
   // PAGE
   // ==========================================
 
+  // ==========================================
+  // PAGE
+  // ==========================================
+
   return (
     <main className="min-h-screen bg-[#F8FAFC] pb-16 text-[#0F172A]">
 

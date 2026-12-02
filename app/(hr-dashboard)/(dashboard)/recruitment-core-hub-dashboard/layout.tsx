@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -15,7 +15,8 @@ const navigation = [
   { label: "Job Offers", href: "/recruitment-core-hub-dashboard/recruitment/job-offers" },
   { label: "Employees", href: "/recruitment-core-hub-dashboard/employees" },
   { label: "Departments", href: "/recruitment-core-hub-dashboard/departments" },
-  { label: "Job Positions", href: "/recruitment-core-hub-dashboard/job-positions" },  { label: "Reports", href: "/recruitment-core-hub-dashboard/reports" },
+  { label: "Job Positions", href: "/recruitment-core-hub-dashboard/job-positions" },
+  { label: "Reports", href: "/recruitment-core-hub-dashboard/reports" },
 ];
 
 export default function DashboardLayout({
@@ -165,4 +166,3 @@ export default function DashboardLayout({
     </div>
   );
 }
-
