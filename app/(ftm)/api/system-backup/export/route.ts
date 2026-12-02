@@ -12,7 +12,7 @@ const BACKUP_TABLES = [
   "dispatches", "driver_assignments", "driver_performance", "driver_push_tokens", "driver_tracking", "drivers", "expenses",
   "fuel_logs", "incident_reports", "locations", "maintenance_history", "mobile_device_tracking", "notifications",
   "optimized_routes", "parcels", "inventory_items", "parcels_for_pickup", "pickup_events", "role_change_audit", "route_plan_bookings",
-  "route_plan_parcels", "route_plans", "tracking_history", "trip_statistics", "trip_stops", "trips", "users", "vehicles",
+  "route_plan_parcels", "route_plans", "tracking_history", "trip_statistics", "trip_stops", "trip_supply_items", "trip_supply_item_events", "trips", "users", "vehicles",
   "vehicle_documents", "vehicle_gps_tracking",
 ];
 

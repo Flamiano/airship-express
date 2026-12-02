@@ -759,10 +759,14 @@ export default function VrdsMissionsPage() {
     && liveLegRoute.pickup.lng === focusedPickupPosition.lng);
   const focusedRouteIsCurrent = Boolean(focusedRouteMatches && focusedGpsPosition
     && distanceToPath(focusedGpsPosition, liveLegRoute!.points) <= 0.4);
-  const focusedPickupLegPath = focusedGpsPosition && focusedPickupPosition
-    ? focusedRouteIsCurrent ? liveLegRoute!.points : [focusedGpsPosition, focusedPickupPosition]
-    : [];
-  const focusedMapPath = focusedTripStarted ? focusedRoutePlanPath : focusedPickupLegPath;
+  // Keep the saved/optimized road route visible while the vehicle-to-pickup
+  // leg is being requested (or when GPS is unavailable). Never draw a direct
+  // GPS-to-pickup segment as a substitute for road geometry.
+  const focusedPickupLegPath = focusedRouteIsCurrent ? liveLegRoute!.points : [];
+  const focusedMapPath = focusedTripStarted
+    ? focusedRoutePlanPath
+    : focusedPickupLegPath.length > 1 ? focusedPickupLegPath : focusedRoutePlanPath;
+  const focusedUsingPlannedRoute = !focusedTripStarted && focusedPickupLegPath.length < 2 && focusedRoutePlanPath.length > 1;
   const focusedMapMarkers: LeafletMarker[] = [
     ...(focusedGpsPosition ? [{
       id: `mission-${focusedTripId}-vehicle`,
@@ -772,7 +776,7 @@ export default function VrdsMissionsPage() {
       isVehicle: true,
       meta: { title: text(focusedTrip, "vehiclePlate", "vehicle_plate") || "Assigned vehicle", subtitle: `${focusedGpsFresh ? "Live" : "Last known"} ${focusedVehicleGpsPosition ? "vehicle GPS" : "driver GPS fallback"}` },
     }] : []),
-    ...(focusedTripStarted
+    ...(focusedTripStarted || focusedUsingPlannedRoute
       ? focusedRouteWaypoints.map((position, index): LeafletMarker => ({
         id: `mission-${focusedTripId}-route-${index}`,
         position,
@@ -788,24 +792,26 @@ export default function VrdsMissionsPage() {
         meta: { title: "Parcel pickup", subtitle: text(focusedTrip, "fromLocation", "from_location") || text(focusedBooking, "pickup_location", "pickupLocation") || "Pickup origin" },
       }] : []),
   ];
-  const focusedMapFocusPoints = focusedTripStarted
+  const focusedMapFocusPoints = focusedMapPath.length > 1
     ? [...focusedMapPath, ...(focusedGpsPosition ? [focusedGpsPosition] : [])]
-    : focusedMapPath;
+    : [focusedGpsPosition, focusedPickupPosition].filter((point): point is Point => Boolean(point));
   const focusedRouteDistanceExact = Boolean(focusedRouteIsCurrent && liveLegRoute && focusedGpsPosition
-    && distanceBetween(focusedGpsPosition, liveLegRoute.start) <= 0.15);
+    && distanceBetween(focusedGpsPosition, liveLegRoute.start) <= 0.5);
   const focusedPlanDistance = numeric(focusedPlan as RawRecord | null, "optimizedDistanceKm", "optimized_distance_km", "distanceKm", "distance_km");
   const focusedRouteDistance = focusedTripStarted
     ? focusedPlanDistance ?? numeric(focusedTrip, "distanceKm", "distance_km")
     : focusedRouteDistanceExact && liveLegRoute
       ? liveLegRoute.distanceKm
-      : focusedGpsPosition && focusedPickupPosition ? distanceBetween(focusedGpsPosition, focusedPickupPosition) : null;
+      : focusedUsingPlannedRoute ? focusedPlanDistance : null;
   const focusedEta = focusedTripStarted
     ? formatDate(focusedTrip?.estimatedArrival || field(focusedTrip, "estimated_arrival", "eta_at") || routeDetailsFor(focusedPlan).schedule?.expected_arrival || focusedPlan?.plannedDeliveryDate || focusedPlan?.planned_delivery_date)
     : focusedRouteDistanceExact && liveLegRoute?.durationMin
       ? new Date(Date.now() + liveLegRoute.durationMin * 60_000).toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" })
       : focusedTrip?.estimatedArrival || field(focusedTrip, "estimated_arrival", "eta_at")
         ? formatDate(focusedTrip?.estimatedArrival || field(focusedTrip, "estimated_arrival", "eta_at"))
-        : "Unavailable";
+        : focusedUsingPlannedRoute
+          ? formatDate(routeDetailsFor(focusedPlan).schedule?.expected_arrival || focusedPlan?.plannedDeliveryDate || focusedPlan?.planned_delivery_date)
+          : "Unavailable";
 
   return (
     <div className="min-h-screen bg-[#faf8fa] text-slate-800 antialiased">
@@ -837,7 +843,7 @@ export default function VrdsMissionsPage() {
               <span className="inline-flex items-center gap-1.5"><Truck className="h-3 w-3 text-rose-500" />{text(focusedTrip, "vehiclePlate", "vehicle_plate") || "Vehicle not assigned"}</span>
               <span className="inline-flex items-center gap-1.5"><Package className="h-3 w-3 text-rose-500" />{focusedTripParcels.length} parcel{focusedTripParcels.length === 1 ? "" : "s"}{focusedTripParcels[0] ? ` · ${text(focusedTripParcels[0], "trackingNumber", "tracking_number") || focusedTripParcels[0].id} · ${text(focusedTripParcels[0], "recipientName", "recipient_name") || "Recipient not recorded"}` : ""}</span>
               <span className="inline-flex items-center gap-1.5"><MapPin className="h-3 w-3 text-rose-500" />{text(focusedTrip, "fromLocation", "from_location") || text(focusedBooking, "pickup_location", "pickupLocation") || "Pickup location not recorded"}</span>
-              <span className="inline-flex items-center gap-1.5"><Route className="h-3 w-3 text-rose-500" />{focusedRouteDistance == null ? "Distance unavailable" : `${focusedTripStarted ? "" : focusedRouteDistanceExact ? "" : "Approx. "}${focusedRouteDistance.toFixed(1)} km ${focusedTripStarted ? "planned" : "to pickup"}`}</span>
+              <span className="inline-flex items-center gap-1.5"><Route className="h-3 w-3 text-rose-500" />{focusedRouteDistance == null ? "Distance unavailable" : `${focusedRouteDistance.toFixed(1)} km ${focusedTripStarted || focusedUsingPlannedRoute ? "planned" : "to pickup"}`}</span>
               <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3 w-3 text-rose-500" />{focusedTripStarted ? "Delivery ETA" : "Pickup ETA"} {focusedEta}</span>
             </div>
             <button type="button" onClick={() => { suppressAutoFocusRef.current = true; setFocusedTripId(null); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-[10px] font-bold text-rose-700 transition hover:bg-rose-50"><X className="h-3 w-3" />All missions</button>
@@ -847,7 +853,7 @@ export default function VrdsMissionsPage() {
               {(focusedTrip ? focusedMapMarkers.length > 0 : liveTracking.markers.length > 0) ? <LeafletMap center={focusedTrip ? focusedGpsPosition || focusedPickupPosition || liveTracking.markers[0]?.position : liveTracking.markers[0].position} zoom={focusedTrip ? 13 : 10} markers={focusedTrip ? focusedMapMarkers : liveTracking.markers} coloredPaths={focusedTrip ? (focusedMapPath.length > 1 ? [{ points: focusedMapPath, color: "#db2777", label: focusedTripStarted ? "Started route plan" : "Vehicle to pickup" }] : []) : liveTracking.coloredPaths} focusKey={focusedTrip ? `${focusedTrip.id}:${focusedTripStarted}:${focusedMapPath.length}:${mapFocusRequest}` : focusedTripId ? `${focusedTripId}:${liveTracking.focusPointsByTrip[focusedTripId]?.length || 0}` : null} focusPoints={focusedTrip ? focusedMapFocusPoints : focusedTripId ? liveTracking.focusPointsByTrip[focusedTripId] || [] : []} routeColor="#db2777" className="h-full min-h-0 w-full rounded-xl" onMarkerClick={(marker) => { const tripId = liveTracking.markerTripIds.get(marker.id); if (tripId) { setFocusedTripId(tripId); setSelectedTripId(tripId); } }} /> : <div className="flex h-full flex-col items-center justify-center px-6 text-center"><MapPin className="h-8 w-8 text-rose-300" /><p className="mt-3 text-xs font-bold text-slate-700">{loading ? "Loading mission locations" : focusedTrip ? "Mission coordinates unavailable" : "No location coordinates available"}</p><p className="mt-1 max-w-sm text-[10px] leading-4 text-slate-500">{loading ? "Loading trips and current driver locations..." : focusedTrip ? "Waiting for vehicle GPS and pickup coordinates from the linked trip records." : "The map will show driver GPS fixes and trip routes when valid coordinates are reported by the tracking service."}</p></div>}
               {!focusedTrip && trackingError && <p role="status" className="absolute bottom-2 left-2 right-2 rounded-lg border border-amber-200 bg-white/95 px-3 py-2 text-[10px] text-amber-800 shadow-sm">Live driver locations unavailable: {trackingError}</p>}
               {focusedTrip && (!focusedGpsPosition || !focusedPickupPosition) && <p role="status" className="absolute bottom-2 left-2 right-2 rounded-lg border border-amber-200 bg-white/95 px-3 py-2 text-[10px] text-amber-800 shadow-sm">{!focusedGpsPosition ? vehicleGpsError || trackingError || "Waiting for valid vehicle GPS coordinates." : "Pickup coordinates are missing from the linked trip, route plan, and booking."}</p>}
-              {focusedTrip && !focusedTripStarted && focusedGpsPosition && focusedPickupPosition && (liveLegError || !focusedRouteIsCurrent) && <p role="status" className="absolute bottom-2 left-2 right-2 rounded-lg border border-sky-200 bg-white/95 px-3 py-2 text-[10px] text-sky-800 shadow-sm">{liveLegError ? "Road routing unavailable; showing the direct direction to pickup." : "Updating driving route from the latest vehicle position…"}</p>}
+              {focusedTrip && !focusedTripStarted && focusedGpsPosition && focusedPickupPosition && (liveLegError || !focusedRouteIsCurrent) && <p role="status" className={`absolute bottom-2 left-2 right-2 rounded-lg border bg-white/95 px-3 py-2 text-[10px] shadow-sm ${liveLegError ? "border-amber-200 text-amber-800" : "border-sky-200 text-sky-800"}`}>{liveLegError ? focusedUsingPlannedRoute ? "Live pickup routing is unavailable. Showing the saved route plan." : "Live pickup routing failed; no road route is available to display." : focusedUsingPlannedRoute ? "Calculating the live road route. Showing the saved plan in the meantime." : "Calculating a road route from the latest vehicle position…"}</p>}
               {focusedTripStarted && focusedMapPath.length < 2 && <p role="status" className="absolute bottom-2 left-2 right-2 rounded-lg border border-sky-200 bg-white/95 px-3 py-2 text-[10px] text-sky-800 shadow-sm">Loading the saved or optimized route plan geometry…</p>}
               {!trackingError && (liveTracking.routesUnavailable > 0 || liveTracking.routesPending > 0) && <p role="status" className={`absolute bottom-2 left-2 right-2 rounded-lg border bg-white/95 px-3 py-2 text-[10px] shadow-sm ${liveTracking.routesUnavailable > 0 ? "border-amber-200 text-amber-800" : "border-sky-200 text-sky-800"}`}>{liveTracking.routesUnavailable > 0 ? `Road geometry unavailable for ${liveTracking.routesUnavailable} route${liveTracking.routesUnavailable === 1 ? "" : "s"}; no straight-line substitute is shown.` : `Calculating ${liveTracking.routesPending} road route${liveTracking.routesPending === 1 ? "" : "s"} with OSRM…`}{liveTracking.routesUnavailable > 0 && liveTracking.routesPending > 0 ? ` ${liveTracking.routesPending} more route${liveTracking.routesPending === 1 ? " is" : "s are"} still routing.` : ""}</p>}
             </div>

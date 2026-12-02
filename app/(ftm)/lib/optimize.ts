@@ -4,7 +4,7 @@ export type LatLng = {
   lng: number;
 };
 
-export type OptimizationMode = "fastest" | "shortest" | "fuel" | "balanced";
+export type OptimizationMode = "fastest" | "shortest" | "balanced" | "fuel";
 
 export type ParcelRouteEvent = {
   parcelId: string;
@@ -96,7 +96,8 @@ export function hasValidParcelEventOrder(
 export type VehicleRouteResult = {
   vehicleId: string;
   orderedStopIds: string[];
-  polyline: LatLng[];
+  polyline?: LatLng[] | null;
+  geometrySource?: "osrm" | null;
   distanceMi: number;
   etaMinutes: number;
 };
@@ -106,7 +107,7 @@ export type RouteCalculationSnapshot = {
   stops: Array<{ id: string; name: string; lat: number; lng: number }>;
   distanceMi: number;
   durationMinutes: number;
-  polyline?: LatLng[];
+  polyline?: LatLng[] | null;
 };
 
 export type OptimizeResponse = {
@@ -114,7 +115,8 @@ export type OptimizeResponse = {
   fallback?: boolean;
   fallbackReason?: string;
   orderedStopIds: string[];
-  polyline: LatLng[];
+  polyline?: LatLng[] | null;
+  geometrySource?: "osrm" | null;
   routes?: VehicleRouteResult[];
   baselineRoute?: RouteCalculationSnapshot;
   optimizedRoute?: RouteCalculationSnapshot;

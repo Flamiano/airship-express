@@ -28,7 +28,15 @@ export async function fetchJson(path: string, opts: RequestInit = {}) {
     const headers = new Headers(opts.headers);
     headers.set("Content-Type", "application/json");
     headers.set("Authorization", `Bearer ${accessToken}`);
-    const res = await fetch(url, { ...opts, headers });
+    let res: Response;
+    try {
+      res = await fetch(url, { ...opts, headers });
+    } catch (error) {
+      if (error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message)) {
+        throw new Error(`Unable to reach the FTM API at ${url}. Check that the FTM application server is running and that this page can reach it.`, { cause: error });
+      }
+      throw error;
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       if (res.status === 401 && typeof window !== "undefined" && !window.location.pathname.startsWith("/ftmAuth")) {
@@ -462,8 +470,9 @@ export async function updateAlertStatus(id: string, status: "ACKNOWLEDGED" | "IN
   });
 }
 
-export async function getAlertHistory(options: { limit?: number; offset?: number } = {}) {
+export async function getAlertHistory(options: { limit?: number; offset?: number; scope?: "system" } = {}) {
   const params = new URLSearchParams();
+  if (options.scope) params.set("scope", options.scope);
   if (options.limit != null) params.set("limit", String(options.limit));
   if (options.offset != null) params.set("offset", String(options.offset));
   const query = params.toString() ? `?${params.toString()}` : "";

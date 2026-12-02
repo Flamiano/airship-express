@@ -31,7 +31,7 @@ function readCookie(request: Request, name: string) {
   return entry ? decodeURIComponent(entry.slice(name.length + 1)) : null;
 }
 
-type FtmRequestContext = {
+export type FtmRequestContext = {
   serviceClient: NonNullable<ReturnType<typeof createFtmServiceClient>>;
   user: {
     id: string;

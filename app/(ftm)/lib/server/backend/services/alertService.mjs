@@ -3,9 +3,12 @@ import { getServiceSupabase } from '../config/db.mjs';
 
 function getAlertClient(accessToken) {
   const serviceClient = getServiceSupabase();
-  if (process.env.FTM_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || !accessToken) return serviceClient;
-  const url = process.env.FTM_SUPABASE_URL || process.env.SUPABASE_URL;
-  const key = process.env.FTM_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  if (process.env.FTM_SUPABASE_SERVICE_ROLE_KEY || !accessToken) return serviceClient;
+  const url = process.env.FTM_SUPABASE_URL;
+  const key = process.env.FTM_SUPABASE_ANON_KEY;
+  if (key && !key.startsWith('sb_publishable_')) {
+    throw new Error('FTM_SUPABASE_ANON_KEY must use a Supabase publishable key.');
+  }
   return url && key ? createClient(url, key, { global: { headers: { Authorization: `Bearer ${accessToken}` } } }) : serviceClient;
 }
 
@@ -129,8 +132,8 @@ async function syncSourceAlerts(accessToken) {
   if (!vehicles.error) sources.push(...(vehicles.data || []).map(vehicleToAlert).filter(Boolean));
   const validSources = sources.filter(Boolean);
   if (!validSources.length) return;
-  if (!process.env.FTM_SUPABASE_SERVICE_ROLE_KEY && !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    console.warn('FTM service-role key is not configured; serving authenticated source events without persisting generated alerts.');
+  if (!process.env.FTM_SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn('FTM secret key is not configured; serving authenticated source events without persisting generated alerts.');
     return validSources;
   }
   const { error } = await supabase.from('alerts').upsert(validSources, { onConflict: 'source_type,source_id', ignoreDuplicates: false });

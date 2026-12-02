@@ -10,6 +10,7 @@ import { COURIER_NAMES, CourierName, isOperationalTrip, Parcel, ParcelType, PARC
 import { QRCodeSVG } from "qrcode.react";
 import { getParcelGroupKey } from "../../../lib/parcelGrouping";
 import { useNow } from "../../../lib/useNow";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 
 const PARCEL_TYPES: ParcelType[] = [
   "Document",
@@ -191,13 +192,14 @@ function getLocationParts(address: string, lat?: number | null, lng?: number | n
 
 export default function VrdsParcelsPage() {
   const now = useNow();
-  const { parcels, bookings, drivers, ready } = useParcelStore({ history: true });
+  const { parcels, bookings, drivers, ready, error: parcelStoreError } = useParcelStore({ history: true });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [activeParcel, setActiveParcel] = useState<Parcel | null>(null);
   const [activeTripParcels, setActiveTripParcels] = useState<{ trip: TripRecord; parcels: Parcel[] } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  useAutoDismissNotice(toast, setToast, null);
   const [searchText, setSearchText] = useState("");
   const [filterStatus, setFilterStatus] = useState<StatusFilter>("All");
   const [selectedCourier, setSelectedCourier] = useState<CourierName | "">("Airship Express");
@@ -525,7 +527,6 @@ export default function VrdsParcelsPage() {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 3500);
   };
 
   return (
@@ -541,6 +542,7 @@ export default function VrdsParcelsPage() {
       )}
 
       <main className="flex-1 w-full px-4 sm:px-6 lg:px-10 py-8 max-w-[1920px] mx-auto">
+        {parcelStoreError && <div role="alert" className="mb-5 flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><p className="font-semibold">Parcel records could not be refreshed.</p><p className="mt-1 break-words text-xs leading-5">{parcelStoreError}</p></div><button type="button" onClick={() => window.location.reload()} className="shrink-0 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100">Retry</button></div>}
         {/* Hero Section - White & Pink Soft Glassmorphism */}
         <section className="relative overflow-hidden rounded-3xl border border-pink-200/80 bg-gradient-to-br from-white via-pink-50/40 to-pink-100/30 p-6 md:p-8 shadow-sm backdrop-blur-md">
           <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-pink-300/20 blur-3xl pointer-events-none" />

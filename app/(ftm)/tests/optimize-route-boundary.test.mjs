@@ -105,6 +105,18 @@ test("optimizer rejects cargo that exceeds the selected vehicle type capacity", 
   );
 });
 
+test("optimizer refuses to estimate road metrics when OSRM road costs are unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Network access disabled in test"); };
+  try {
+    const response = await POST({ json: async () => validPayload });
+    assert.equal(response.status, 503);
+    assert.equal(response.body.code, "ROAD_ROUTING_UNAVAILABLE");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("optimizer does not restore a parcel order that puts delivery before pickup", async () => {
   const origin = inArea;
   const destination = { lat: 14.676, lng: 121.0437 };
@@ -123,7 +135,33 @@ test("optimizer does not restore a parcel order that puts delivery before pickup
     etaMinutes: 100,
   };
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => { throw new Error("Network access disabled in test"); };
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.includes("/table/v1/driving/")) {
+      const points = url.pathname.split("/driving/")[1].split(";");
+      const size = points.length;
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          code: "Ok",
+          distances: Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => row === column ? 0 : 1000)),
+          durations: Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => row === column ? 0 : 60)),
+        }),
+      };
+    }
+    const routeCoordinates = url.pathname.split("/driving/")[1]
+      .split(";")
+      .map((coordinate) => coordinate.split(",").map(Number));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        code: "Ok",
+        routes: [{ geometry: { type: "LineString", coordinates: routeCoordinates } }],
+      }),
+    };
+  };
 
   try {
     const response = await POST({
@@ -149,6 +187,8 @@ test("optimizer does not restore a parcel order that puts delivery before pickup
 
     assert.equal(response.status, 200);
     assert.deepEqual(response.body.orderedStopIds, orderedStopIds);
+    assert.equal(response.body.geometrySource, "osrm");
+    assert.equal(response.body.polyline.length, 4);
   } finally {
     optimizerResult = undefined;
     globalThis.fetch = originalFetch;

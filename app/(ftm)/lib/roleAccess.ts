@@ -107,13 +107,8 @@ export function getDashboardRouteForRole(role?: AppRole | string | null): string
   }
 }
 
-export function getPostLoginRoute(role: AppRole, requestedPath?: string | null): string | null {
+export function getPostLoginRoute(role: AppRole): string | null {
   const allowedPaths = getAllowedNavPaths(role);
-  if (requestedPath?.startsWith("/") && !requestedPath.startsWith("//")) {
-    const pathname = requestedPath.split(/[?#]/, 1)[0];
-    if (allowedPaths.includes(pathname)) return requestedPath;
-  }
-
   const defaultPath = getDashboardRouteForRole(role);
   return allowedPaths.includes(defaultPath) ? defaultPath : null;
 }

@@ -1,7 +1,6 @@
 /**
- * FTM side-menu configuration. These are the same routes and labels the old
- * top navbar used (GlobalNavbar ITEMS), grouped for the sidebar. Visibility is
- * still decided by getAllowedNavPaths(role) in lib/permissions.ts.
+ * FTM side-menu configuration. Visibility remains controlled by
+ * getAllowedNavPaths(role) in lib/permissions.ts.
  */
 export type FtmNavChild = { label: string; path: string; description: string };
 export type FtmNavItem = {
@@ -33,7 +32,7 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
     ],
   },
   {
-    title: "Dispatch (VRDS)",
+    title: "Freight Operations & Shipment Execution",
     items: [
       {
         key: "vrds",
@@ -45,15 +44,16 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
           { label: "Parcels", path: "/vrds/parcels", description: "Receive and group parcels." },
           { label: "Bookings", path: "/vrds/bookings", description: "Assign and confirm dispatches." },
           { label: "Active Deliveries", path: "/vrds/missions", description: "Track active deliveries." },
-          { label: "Route Planning", path: "/vrds/route-planning", description: "Build optimized routes." },
           { label: "History", path: "/vrds/history", description: "Review completed deliveries." },
+          { label: "Supply Operations", path: "/vrds/supply-operations", description: "Manage company-supply trip manifests and fulfillment." },
         ],
       },
     ],
   },
   {
-    title: "Fleet & Drivers",
+    title: "Fleet & Transportation",
     items: [
+      { key: "route-planning", label: "Route Planning & Optimization", path: "/vrds/route-planning", icon: "route" },
       {
         key: "fvm",
         label: "Fleet (FVM)",
@@ -64,6 +64,7 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
           { label: "Inventory", path: "/fvm/inventory", description: "Browse vehicles and assets." },
           { label: "Analytics", path: "/fvm/analytics", description: "Inspect fleet analytics." },
           { label: "Maintenance", path: "/fvm/maintenance", description: "Manage service schedules." },
+          { label: "Supply Management", path: "/fvm/supplies", description: "Manage warehouse stock, suppliers, storage, and inventory value." },
         ],
       },
       {

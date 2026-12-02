@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
 import { normalizeTrip } from "../../lib/server/ftmTrips";
 import { normalizeVehicle } from "../../lib/server/ftmVehicles";
 import { normalizeRoutePlan } from "../../lib/server/ftmRoutePlans";
@@ -141,14 +141,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Permission denied: operations.view" }, { status: 403 });
   }
   const supabase = context.serviceClient;
-  const parcelsSupabase = createFtmParcelClient() || supabase;
+  const parcelsSupabase = createFtmOwnedParcelClient();
 
   try {
     const [vehiclesResult, tripsResult, bookingsResult, parcelsResult, routePlansResult, initialDriversResult, fuelLogsResult, costEntriesResult] = await Promise.all([
       fetchAllPages((from, to) => supabase.from("vehicles").select("*").order("created_at", { ascending: false }).range(from, to)),
       fetchAllPages((from, to) => supabase.from("trips").select("*").order("created_at", { ascending: false }).range(from, to)),
       fetchAllPages((from, to) => supabase.from("bookings").select("*").order("created_at", { ascending: false }).range(from, to)),
-      fetchAllPages((from, to) => parcelsSupabase.from("parcels").select("*").order("created_at", { ascending: false }).range(from, to)),
+      parcelsSupabase
+        ? fetchAllPages((from, to) => parcelsSupabase.from("parcels").select("*").order("created_at", { ascending: false }).range(from, to))
+        : Promise.resolve({ data: null, error: { message: "FTM Supabase service credentials are not configured." } }),
       fetchAllPages((from, to) => supabase.from("route_plans").select("*").order("created_at", { ascending: false }).range(from, to)),
       fetchAllPages((from, to) => supabase.from("users").select("id,email,full_name,avatar_url,role,phone,courier_id,created_at,updated_at").eq("role", "driver").order("full_name", { ascending: true }).range(from, to)),
       fetchAllPages((from, to) => supabase.from("fuel_logs").select("*").order("logged_at", { ascending: false }).range(from, to)),
@@ -282,8 +284,8 @@ export async function GET(request: Request) {
     const linkedBookingIds = [...new Set(scopedTripRows.map((trip) => trip.booking_id).filter(Boolean).map(String))];
     const [eventsResult, proofResult] = scopedTripRows.length
       ? await Promise.all([
-        supabase.from("trip_events").select("trip_id,status,remarks,created_at,created_by").in("trip_id", scopedTripRows.map((trip) => trip.id)).order("created_at", { ascending: true }).limit(5000),
-        supabase.from("proof_of_delivery").select("trip_id,driver_id,receiver_name,receiver_signature_url,delivery_photo_url,remarks,delivered_at").in("trip_id", scopedTripRows.map((trip) => trip.id)),
+        fetchAllPages((from, to) => supabase.from("trip_events").select("trip_id,status,remarks,created_at,created_by").in("trip_id", scopedTripRows.map((trip) => trip.id)).order("created_at", { ascending: true }).range(from, to)),
+        fetchAllPages((from, to) => supabase.from("proof_of_delivery").select("trip_id,driver_id,receiver_name,receiver_signature_url,delivery_photo_url,remarks,delivered_at").in("trip_id", scopedTripRows.map((trip) => trip.id)).range(from, to)),
       ])
       : [{ data: [], error: null }, { data: [], error: null }];
     const linkedBookingSet = new Set(linkedBookingIds);
@@ -291,8 +293,6 @@ export async function GET(request: Request) {
       data: (bookingAssignmentsByTripResult.data || []).filter((assignment) => linkedBookingSet.has(String(assignment.booking_id))),
       error: bookingAssignmentsByTripResult.error,
     };
-    const isOptionalActivityTableMissing = (error: unknown) =>
-      Boolean(getErrorDetails(error)?.message && /could not find the table|schema cache|relation .* does not exist/i.test(getErrorDetails(error)?.message || ""));
     const activityResults: Array<[string, unknown]> = [
       ["Trip events", eventsResult.error],
       ["Delivery proofs", proofResult.error],
@@ -300,7 +300,7 @@ export async function GET(request: Request) {
     ];
     activityResults.forEach(([source, error]) => {
       const details = getErrorDetails(error);
-      if (details && !isOptionalActivityTableMissing(error)) sourceErrors.push(`${source} unavailable: ${details.message}`);
+      if (details) sourceErrors.push(`${source} unavailable: ${details.message}`);
     });
     const bookingAssignmentsByBookingId = new Map<string, DashboardRecord>(
       (bookingAssignmentsResult.data || []).map((assignment: DashboardRecord): [string, DashboardRecord] => [
@@ -407,6 +407,7 @@ export async function GET(request: Request) {
         events: eventsByTrip.get(String(trip.id)) || [],
         proof_of_delivery: proofByTrip.get(String(trip.id)) || null,
         proofOfDelivery: proofByTrip.get(String(trip.id)) || null,
+        actual_distance_km: trip.actual_distance_km ?? null,
       };
     });
     const airshipRoutePlanIds = new Set(routePlans.map((routePlan) => String(routePlan.id)));
@@ -418,21 +419,31 @@ export async function GET(request: Request) {
     );
     const airshipTripIds = new Set(trips.map((trip) => String(trip.id)).filter(Boolean));
     const fuelLogs = (fuelLogsResult.data || []).filter((log) =>
-      airshipVehicleIds.has(String(log.vehicle_id || log.vehicleId || "")) || airshipTripIds.has(String(log.trip_id || log.tripId || ""))
+      belongsToAirshipCourier(log, airshipCourierIds)
+      || airshipVehicleIds.has(String(log.vehicle_id || log.vehicleId || ""))
+      || airshipTripIds.has(String(log.trip_id || log.tripId || ""))
+      || airshipRoutePlanIds.has(String(log.route_plan_id || log.routePlanId || ""))
+      || airshipBookingIds.has(String(log.booking_id || log.bookingId || ""))
     ).map((log) => ({
       id: log.id,
       vehicleId: log.vehicle_id ?? log.vehicleId,
       driverId: log.driver_id ?? log.driverId,
       tripId: log.trip_id ?? log.tripId,
-      liters: Number(log.liters ?? 0),
+      liters: log.liters == null || !Number.isFinite(Number(log.liters)) ? null : Number(log.liters),
       cost: Number(log.cost ?? 0),
       loggedAt: log.logged_at ?? log.loggedAt,
     }));
     const costEntries = (costEntriesResult.data || []).filter((entry) =>
-      airshipVehicleIds.has(String(entry.vehicle_id || entry.vehicleId || "")) || airshipTripIds.has(String(entry.trip_id || entry.tripId || ""))
+      belongsToAirshipCourier(entry, airshipCourierIds)
+      || airshipVehicleIds.has(String(entry.vehicle_id || entry.vehicleId || ""))
+      || airshipTripIds.has(String(entry.trip_id || entry.tripId || ""))
+      || airshipRoutePlanIds.has(String(entry.route_plan_id || entry.routePlanId || ""))
+      || airshipBookingIds.has(String(entry.booking_id || entry.bookingId || ""))
     ).map((entry) => ({
       ...entry,
-      amount: Number(entry.amount ?? entry.cost ?? 0),
+      amount: entry.amount == null && entry.cost == null || !Number.isFinite(Number(entry.amount ?? entry.cost))
+        ? null
+        : Number(entry.amount ?? entry.cost),
       category: entry.category || "Other",
       entryDate: entry.entry_date ?? entry.entryDate ?? entry.created_at,
     }));
@@ -443,8 +454,11 @@ export async function GET(request: Request) {
       if (activeTrip?.id !== trip.id || !currentLocation) return [];
       const booking = trip.booking_id ? bookingById.get(String(trip.booking_id)) : null;
       const routePlan = trip.route_plan_id ? routePlanById.get(String(trip.route_plan_id)) : null;
-      const eta = trip.estimated_arrival ? new Date(trip.estimated_arrival) : null;
-      const flightTimeLeft = eta && !Number.isNaN(eta.getTime()) ? `${Math.max(0, Math.ceil((eta.getTime() - Date.now()) / 60000))} min` : trip.duration_minutes ? `${trip.duration_minutes} min` : "--:--";
+      const routeDetails = (routePlan?.route_details || routePlan?.routeDetails) as DashboardRecord | null | undefined;
+      const routeSchedule = routeDetails?.schedule as DashboardRecord | null | undefined;
+      const etaValue = trip.estimated_arrival || routePlan?.expected_arrival || routeSchedule?.expected_arrival || routeSchedule?.window_end;
+      const eta = etaValue ? new Date(String(etaValue)) : null;
+      const flightTimeLeft = eta && !Number.isNaN(eta.getTime()) ? `${Math.max(0, Math.ceil((eta.getTime() - Date.now()) / 60000))} min` : "ETA unavailable";
       return [{
         tripId: trip.id || null,
         vehicleId: trip.vehicle_id || null,
@@ -454,7 +468,7 @@ export async function GET(request: Request) {
         destination: trip.to_location || booking?.dropoff_location || routePlan?.destination || "Assigned route",
         status: trip.status,
         flightTimeLeft,
-        cargoWeight: trip.load_kg || booking?.cargo_weight || routePlan?.cargo_weight || "-",
+        cargoWeight: trip.load_kg ?? booking?.cargo_weight ?? routePlan?.cargo_weight ?? "-",
         lat: currentLocation.lat,
         lng: currentLocation.lng,
         locationRecordedAt: currentLocation.recorded_at,
@@ -469,14 +483,15 @@ export async function GET(request: Request) {
         ? null
         : { name: routePlan.name || routePlan.route_name || routePlan.hub_name || "Hub", lat: latitude, lng: longitude };
     }).filter(Boolean);
-    const labels = ["06:00", "09:00", "12:00", "15:00", "18:00", "21:00"];
+    const labels = Array.from({ length: 8 }, (_, index) => `${String(index * 3).padStart(2, "0")}:00`);
     const hourlyDispatchTrend = labels.map((time, index) => ({
       time,
       volume: trips.filter((trip) => {
         const timestamp = trip.created_at || trip.createdAt;
         if (!timestamp) return false;
         const date = new Date(timestamp);
-        return !Number.isNaN(date.getTime()) && date.getHours() >= index * 3 && date.getHours() < (index + 1) * 3;
+        const startHour = index * 3;
+        return !Number.isNaN(date.getTime()) && date.getHours() >= startHour && date.getHours() < startHour + 3;
       }).length,
     }));
 

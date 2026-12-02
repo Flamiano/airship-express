@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import {
   AlertCircle,
   ArrowDownWideNarrow,
@@ -192,6 +193,7 @@ export default function FuelConsumptionPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismissNotice(notice, setNotice, null);
   const [profileRole, setProfileRole] = useState<string | null>(null);
   const [fuelConsumptionDraft, setFuelConsumptionDraft] = useState<{ tripId: string; value: string } | null>(null);
   const [savingFuelConsumption, setSavingFuelConsumption] = useState(false);
@@ -350,7 +352,6 @@ export default function FuelConsumptionPage() {
     link.click();
     URL.revokeObjectURL(link.href);
     setNotice(`Exported ${filteredRecords.length} filtered trip record${filteredRecords.length === 1 ? "" : "s"}.`);
-    window.setTimeout(() => setNotice(null), 3500);
   }
 
   const hasConsumptionData = consumptionRows.length > 0;

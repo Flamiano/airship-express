@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -221,6 +222,7 @@ export default function FuelRefuelingLogPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sourceWarnings, setSourceWarnings] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismissNotice(notice, setNotice, null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [vehicleFilter, setVehicleFilter] = useState("all");
@@ -381,7 +383,6 @@ export default function FuelRefuelingLogPage() {
     link.click();
     URL.revokeObjectURL(link.href);
     setNotice(`Exported ${filteredRows.length} filtered transaction${filteredRows.length === 1 ? "" : "s"}.`);
-    window.setTimeout(() => setNotice(null), 3500);
   }
 
   async function refreshTransactions() {
@@ -449,7 +450,6 @@ export default function FuelRefuelingLogPage() {
   async function verifyReceipt(row: FuelTransaction) {
     if (row.isLegacyFuelLog) {
       setNotice("Legacy fuel records are read-only; receipt verification is available for cost-ledger records.");
-      window.setTimeout(() => setNotice(null), 3500);
       return;
     }
     setReviewBusy(row.id);
@@ -460,7 +460,7 @@ export default function FuelRefuelingLogPage() {
       setNotice("Receipt verification recorded.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message.replace(/^Request failed \d+: /, "") : "Receipt verification failed.");
-    } finally { setReviewBusy(null); window.setTimeout(() => setNotice(null), 3500); }
+    } finally { setReviewBusy(null); }
   }
 
   async function confirmReview() {
@@ -468,7 +468,6 @@ export default function FuelRefuelingLogPage() {
     if (allRows.find((row) => row.id === reviewDialog.id)?.isLegacyFuelLog) {
       setNotice("Legacy fuel records are read-only; review actions are available for cost-ledger records.");
       setReviewDialog(null);
-      window.setTimeout(() => setNotice(null), 3500);
       return;
     }
     if (reviewDialog.action === "reject" && !reviewNotes.trim()) {
@@ -490,7 +489,7 @@ export default function FuelRefuelingLogPage() {
       setNotice(`Transaction ${reviewDialog.action === "approve" ? "approved" : "rejected"}.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message.replace(/^Request failed \d+: /, "") : "The review could not be saved.");
-    } finally { setReviewBusy(null); window.setTimeout(() => setNotice(null), 3500); }
+    } finally { setReviewBusy(null); }
   }
 
   const changeSelection = (id: string) => {

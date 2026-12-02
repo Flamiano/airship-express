@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, PanelLeftOpen, RefreshCw, Truck, UserRound, X } from "lucide-react";
+import { ChevronDown, PanelLeftOpen, Plus, RefreshCw, Route, Truck, UserRound, X } from "lucide-react";
 import GlobalNavbar from "../../../components/global/GlobalNavbar";
 import GlobalFooter from "../../../components/global/GlobalFooter";
 import { SkeletonTable } from "../../../components/global/PageSkeleton";
@@ -12,8 +12,10 @@ import {
   assignDriverAndVehicle,
   confirmDispatch,
 } from "../../../lib/parcelStore";
-import { Booking, BOOKING_STATUS_LABEL, Parcel, RoutePlanPoint } from "../../../lib/parcelTypes";
+import { Booking, BOOKING_STATUS_LABEL, Parcel, PersistedRoutePlan, RoutePlanPoint } from "../../../lib/parcelTypes";
 import { assignBookingResources, createTrip, fetchJson, getRoutePlan } from "../../../lib/api";
+import { refreshStoreFromBackend } from "../../../lib/parcelStore";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 
 type ResourceRecord = Record<string, unknown> & { id: string };
 type AssignmentTripRecord = {
@@ -207,7 +209,44 @@ const STATUS_OPTIONS = ["All", "PENDING", "DRIVER_VEHICLE_ASSIGNED"] as const;
 type BookingStatusFilter = (typeof STATUS_OPTIONS)[number];
 
 function SummaryCard({ label, value }: { label: string; value: string }) {
-  return <div className="min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-2"><span className="block truncate text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</span><span className="mt-1 block truncate text-[11px] font-semibold text-slate-800">{value}</span></div>;
+  return <div className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2.5"><span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</span><span className="mt-1 block break-words text-[13px] font-semibold leading-5 text-slate-900">{value}</span></div>;
+}
+
+function RouteStopTimeline({ points }: { points: RoutePlanPoint[] }) {
+  if (!points.length) return <p className="rounded-lg border border-dashed border-slate-200 px-3 py-3 text-xs text-slate-500">No stop sequence is recorded for this route.</p>;
+
+  return (
+    <div>
+      <h5 className="mb-2.5 text-xs font-semibold text-slate-700">Planned stop sequence</h5>
+      <ol className="space-y-0">
+        {points.map((point, index) => {
+          const lat = point.lat ?? point.latitude;
+          const lng = point.lng ?? point.longitude;
+          const hasCoordinates = lat != null && lng != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
+          return (
+            <li key={`${point.id || point.name || point.address}-${index}`} className="relative flex gap-3 pb-3 last:pb-0">
+              {index < points.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-[11px] top-6 w-px bg-slate-200" />}
+              <span className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-[10px] font-bold tabular-nums text-rose-700">{index + 1}</span>
+              <div className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  <p className="min-w-0 text-[13px] font-semibold leading-5 text-slate-900">{point.name || point.address || `Stop ${index + 1}`}{point.purpose ? <span className="font-normal text-slate-500"> | {point.purpose}</span> : null}</p>
+                  {point.durationMinutes != null && <span className="shrink-0 text-[11px] text-slate-500">{point.durationMinutes} min stop</span>}
+                </div>
+                {point.address && <p className="mt-0.5 break-words text-xs leading-5 text-slate-600">{point.address}</p>}
+                {(hasCoordinates || point.arrival || point.departure) && <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] leading-4 text-slate-500">
+                  {hasCoordinates && <span>{Number(lat).toFixed(5)}, {Number(lng).toFixed(5)}</span>}
+                  {point.arrival && <span>Arrive {formatRouteDate(point.arrival)}</span>}
+                  {point.departure && <span>Depart {formatRouteDate(point.departure)}</span>}
+                </div>}
+                {point.instructions && <p className="mt-1 text-xs leading-5 text-slate-600">{point.instructions}</p>}
+                {point.parcelReference && <p className="mt-1 text-[11px] font-medium text-rose-700">Parcels: {point.parcelReference}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
 }
 
 function routePlanDetails(booking?: Booking | null) {
@@ -215,7 +254,7 @@ function routePlanDetails(booking?: Booking | null) {
 }
 
 function routePlanName(booking?: Booking | null) {
-  return routePlanDetails(booking).route_name || booking?.routePlan?.route_name || "Route plan";
+  return routePlanDetails(booking).route_name || booking?.routePlan?.name || booking?.routePlan?.route_name || "Route plan";
 }
 
 function routePlanSequence(booking: Booking): RoutePlanPoint[] {
@@ -247,9 +286,31 @@ function formatRouteDate(value?: string | null) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-PH", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+function RoutePlanMetricCards({ plan, details }: { plan: PersistedRoutePlan; details: ReturnType<typeof routePlanDetails> }) {
+  const distance = plan.optimizedDistanceKm ?? plan.optimized_distance_km ?? plan.distanceKm ?? plan.distance_km;
+  const duration = plan.optimizedDurationMinutes ?? plan.optimized_duration_min ?? plan.durationMinutes ?? plan.estimated_duration_min ?? details.schedule?.duration_minutes;
+  const distanceValue = distance != null && Number.isFinite(Number(distance)) ? `${Number(distance).toFixed(1)} km` : "Not recorded";
+  const durationValue = duration != null && Number.isFinite(Number(duration)) ? `${Math.round(Number(duration))} min` : "Not recorded";
+
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <SummaryCard label="Distance" value={distanceValue} />
+      <SummaryCard label="Travel time" value={durationValue} />
+      <SummaryCard label="Departure" value={formatRouteDate(details.schedule?.depart_at || plan.plannedDeliveryDate || plan.planned_delivery_date)} />
+      <SummaryCard label="Expected arrival" value={formatRouteDate(details.schedule?.expected_arrival)} />
+      <SummaryCard label="Vehicle class" value={details.vehicle_type || "Not specified"} />
+      <SummaryCard label="Planned load" value={details.estimated_load_kg == null ? "Not recorded" : `${Number(details.estimated_load_kg).toFixed(1)} kg`} />
+    </div>
+  );
+}
+
 export default function VrdsBookingsPage() {
   const { bookings, parcels, drivers, vehicles, ready } = useParcelStore({ history: true });
   const routeBookingSelectionHandled = useRef(false);
+  const [savedRoutePlans, setSavedRoutePlans] = useState<PersistedRoutePlan[]>([]);
+  const [savedRoutesLoading, setSavedRoutesLoading] = useState(true);
+  const [savedRoutesError, setSavedRoutesError] = useState("");
+  const [creatingBookingForRoute, setCreatingBookingForRoute] = useState<string | null>(null);
   const [resourceDirectoryOpen, setResourceDirectoryOpen] = useState(true);
   const [mobileResourceOpen, setMobileResourceOpen] = useState(false);
   const [resourceCategory, setResourceCategory] = useState<ResourceCategory | null>("vehicles");
@@ -262,6 +323,44 @@ export default function VrdsBookingsPage() {
   const [resourceLoading, setResourceLoading] = useState(true);
   const [resourceError, setResourceError] = useState("");
   const [resourceUpdatedAt, setResourceUpdatedAt] = useState<Date | null>(null);
+
+  const refreshSavedRoutes = useCallback(async (silent = false) => {
+    if (!silent) setSavedRoutesLoading(true);
+    try {
+      const result = await fetchJson("/api/bookings/saved-routes", { cache: "no-store" });
+      setSavedRoutePlans(Array.isArray(result) ? result as PersistedRoutePlan[] : []);
+      setSavedRoutesError("");
+    } catch (error) {
+      setSavedRoutesError(error instanceof Error ? error.message : "Unable to load saved route plans.");
+    } finally {
+      setSavedRoutesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void refreshSavedRoutes(true), 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshSavedRoutes]);
+
+  const createBookingFromSavedRoute = async (plan: PersistedRoutePlan) => {
+    if (!plan.id || creatingBookingForRoute) return;
+    setCreatingBookingForRoute(plan.id);
+    setSavedRoutesError("");
+    try {
+      const result = await fetchJson("/api/bookings/saved-routes", {
+        method: "POST",
+        body: JSON.stringify({ route_plan_id: plan.id }),
+      });
+      const parcelWarning = typeof result?.parcel_link_warning === "string" ? result.parcel_link_warning : "";
+      await Promise.all([refreshStoreFromBackend({ history: true }), refreshSavedRoutes(true)]);
+      showToast(parcelWarning ? `Booking created. Parcel links need attention: ${parcelWarning}` : `Booking created from ${plan.name || plan.route_name || "saved route"}.`);
+    } catch (error) {
+      setSavedRoutesError(error instanceof Error ? error.message : "Unable to create a booking from this route.");
+      void refreshSavedRoutes(true);
+    } finally {
+      setCreatingBookingForRoute(null);
+    }
+  };
 
   const refreshResourceDirectory = useCallback(async (silent = false) => {
     if (!silent) setResourceLoading(true);
@@ -393,10 +492,18 @@ export default function VrdsBookingsPage() {
 
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [isAssignmentModalOpen, setIsAssignmentModalOpen] = useState(false);
   const [loadingBookingId, setLoadingBookingId] = useState<string | null>(null);
   const [dispatchingBookingId, setDispatchingBookingId] = useState<string | null>(null);
-  const [assignmentStep, setAssignmentStep] = useState<"driver" | "vehicle">("driver");
+  const [assignmentStep, setAssignmentStep] = useState<"driver" | "vehicle" | "review">("driver");
+  const [assignmentDriverIds, setAssignmentDriverIds] = useState<string[]>([]);
+  const [assignmentVehicleIds, setAssignmentVehicleIds] = useState<string[]>([]);
+  const [pendingDriverId, setPendingDriverId] = useState("");
+  const [pendingVehicleId, setPendingVehicleId] = useState("");
+  const [assignmentSaved, setAssignmentSaved] = useState(false);
+  const [assignmentSaving, setAssignmentSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  useAutoDismissNotice(toast, setToast, null);
   const [errorFor, setErrorFor] = useState<{ id: string; message: string } | null>(null);
   const [assignmentErrorModal, setAssignmentErrorModal] = useState<{ isOpen: boolean; message: string }>({
     isOpen: false,
@@ -501,7 +608,6 @@ export default function VrdsBookingsPage() {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 3500);
   };
 
   const handleAssignDriver = (bookingId: string, driverId: string) => {
@@ -515,186 +621,108 @@ export default function VrdsBookingsPage() {
   };
 
   const handleGenerateAssignment = async (booking: Booking) => {
-    let tripRows: AssignmentTripRecord[];
+    setLoadingBookingId(booking.id);
+    setErrorFor(null);
     try {
       const response = await fetchJson("/api/trips?light=true", { cache: "no-store" });
       if (!Array.isArray(response)) throw new Error("Trip availability could not be verified.");
-      tripRows = response as AssignmentTripRecord[];
+      const tripRows = response as AssignmentTripRecord[];
+      setResourceTrips(tripRows);
+      const activeTrips = tripRows.filter((trip) => isActiveTripStatus(trip.status));
+      const activeDriverIds = new Set(activeTrips.map((trip) => String(trip.driver_id || trip.driverId || "")).filter(Boolean));
+      const activeVehicleIds = new Set(activeTrips.map((trip) => String(trip.vehicle_id || trip.vehicleId || "")).filter(Boolean));
+      const bookingCourier = booking.courier || parcels.find((parcel) => parcel.bookingId === booking.id && parcel.courier)?.courier || "";
+      const driverPool = drivers.filter((driver) =>
+        !activeDriverIds.has(String(driver.id)) && (driver.status === "Available" || driver.id === booking.driverId)
+      );
+      const vehiclePool = vehicles.filter((vehicle) =>
+        !activeVehicleIds.has(String(vehicle.id)) && (vehicle.status === "Available" || vehicle.id === booking.vehicleId)
+      );
+      const matchingDrivers = bookingCourier ? driverPool.filter((driver) => courierMatches(driver.courier, bookingCourier)) : driverPool;
+      const matchingVehicles = bookingCourier ? vehiclePool.filter((vehicle) => courierMatches(vehicle.courier, bookingCourier)) : vehiclePool;
+      const candidateDrivers = bookingCourier && driverPool.some((driver) => driver.courier)
+        ? (matchingDrivers.length ? matchingDrivers : driverPool)
+        : driverPool;
+      const weightKg = bookingParcelWeight(booking, parcels.filter((parcel) => parcel.bookingId === booking.id));
+      const capacityReadyVehicles = vehiclePool.filter((vehicle) => !weightKg || vehicle.capacityKg >= weightKg);
+      const candidateVehicles = bookingCourier && vehiclePool.some((vehicle) => vehicle.courier)
+        ? (matchingVehicles.filter((vehicle) => !weightKg || vehicle.capacityKg >= weightKg).length
+          ? matchingVehicles.filter((vehicle) => !weightKg || vehicle.capacityKg >= weightKg)
+          : capacityReadyVehicles)
+        : capacityReadyVehicles;
+
+      if (!candidateDrivers.length || !candidateVehicles.length) {
+        const message = !candidateDrivers.length
+          ? `No available driver can be assigned to ${bookingCourier || "this booking"}.`
+          : `No available vehicle has enough capacity for this ${weightKg ? `${weightKg} kg ` : ""}load.`;
+        setErrorFor({ id: booking.id, message });
+        setAssignmentErrorModal({ isOpen: true, message });
+        return;
+      }
+
+      const compatibleDriver = candidateDrivers.find((driver) =>
+        candidateVehicles.some((vehicle) => sameCourierPair(driver, vehicle, bookingCourier, booking.courierId))
+      );
+      if (!compatibleDriver) {
+        const message = `No available driver and vehicle pair matches ${bookingCourier || "this booking"}.`;
+        setErrorFor({ id: booking.id, message });
+        setAssignmentErrorModal({ isOpen: true, message });
+        return;
+      }
+      const compatibleVehicles = candidateVehicles.filter((vehicle) =>
+        sameCourierPair(compatibleDriver, vehicle, bookingCourier, booking.courierId)
+      );
+      setAssignmentDriverIds(candidateDrivers.map((driver) => driver.id));
+      setAssignmentVehicleIds(candidateVehicles.map((vehicle) => vehicle.id));
+      const initialDriver = candidateDrivers.find((driver) => driver.id === booking.driverId && candidateVehicles.some((vehicle) => sameCourierPair(driver, vehicle, bookingCourier, booking.courierId))) || compatibleDriver;
+      const initialCompatibleVehicles = candidateVehicles.filter((vehicle) =>
+        sameCourierPair(initialDriver, vehicle, bookingCourier, booking.courierId)
+      );
+      setPendingDriverId(initialDriver.id);
+      setPendingVehicleId(initialCompatibleVehicles.find((vehicle) => vehicle.id === booking.vehicleId)?.id || initialCompatibleVehicles[0]?.id || compatibleVehicles[0].id);
+      setAssignmentSaved(false);
+      setSelectedBookingId(booking.id);
+      setAssignmentStep("driver");
+      setIsAssignmentModalOpen(true);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to verify current trip assignments.";
       setErrorFor({ id: booking.id, message });
       setAssignmentErrorModal({ isOpen: true, message });
+    } finally {
+      setLoadingBookingId(null);
+    }
+  };
+
+  const handleSaveAssignment = async (booking: Booking) => {
+    const driver = drivers.find((item) => item.id === pendingDriverId);
+    const vehicle = vehicles.find((item) => item.id === pendingVehicleId);
+    if (!driver || !vehicle) return;
+    const bookingCourier = booking.courier || parcels.find((parcel) => parcel.bookingId === booking.id && parcel.courier)?.courier || "";
+    if (!sameCourierPair(driver, vehicle, bookingCourier, booking.courierId)) {
+      setErrorFor({ id: booking.id, message: "Choose a driver and vehicle that belong to a compatible courier." });
       return;
     }
-
-    setResourceTrips(tripRows);
-    const activeTrips = tripRows.filter((trip) => isActiveTripStatus(trip.status));
-    const activeDriverIds = new Set(activeTrips.map((trip) => String(trip.driver_id || trip.driverId || "")).filter(Boolean));
-    const activeVehicleIds = new Set(activeTrips.map((trip) => String(trip.vehicle_id || trip.vehicleId || "")).filter(Boolean));
-    const eligibleAvailableDrivers = availableDrivers.filter((driver) => !activeDriverIds.has(String(driver.id)));
-    const eligibleAvailableVehicles = availableVehicles.filter((vehicle) => !activeVehicleIds.has(String(vehicle.id)));
-
-    console.log("[DEBUG] handleGenerateAssignment called with booking:", {
-      bookingId: booking.id,
-      parcelsCount: parcels.length,
-      driversCount: drivers.length,
-      availableDriversCount: availableDrivers.length,
-      vehiclesCount: vehicles.length,
-      availableVehiclesCount: availableVehicles.length,
-      bookingTotalWeightKg: booking.totalWeightKg,
-      bookingCourier: booking.courier,
-    });
-
-    // Calculate actual weight from parcels if booking weight is 0
-    const bookingParcels = parcels.filter((p) => p.bookingId === booking.id);
-    const actualWeightKg = bookingParcelWeight(booking, bookingParcels);
-    const hasMeaningfulWeight = Number.isFinite(actualWeightKg) && actualWeightKg > 0;
-
-    console.log("[DEBUG] Weight calculation:", {
-      bookingTotalWeightKg: booking.totalWeightKg,
-      bookingParcelsCount: bookingParcels.length,
-      actualWeightKg,
-      hasMeaningfulWeight,
-    });
-
-    const bookingCourier =
-      booking.courier ||
-      parcels
-        .filter((parcel) => parcel.bookingId === booking.id)
-        .map((parcel) => parcel.courier)
-        .find(Boolean) ||
-      "";
-
-    console.log("[DEBUG] Resolved booking courier:", bookingCourier);
-
-    const driverPool = booking.driverId
-      ? drivers.filter((item) => !activeDriverIds.has(String(item.id)) && (eligibleAvailableDrivers.includes(item) || item.id === booking.driverId))
-      : eligibleAvailableDrivers;
-    const vehiclePool = booking.vehicleId
-      ? vehicles.filter((item) => !activeVehicleIds.has(String(item.id)) && (eligibleAvailableVehicles.includes(item) || item.id === booking.vehicleId))
-      : eligibleAvailableVehicles;
-    const matchedDrivers = bookingCourier ? driverPool.filter((item) => courierMatches(item.courier, bookingCourier)) : driverPool;
-    const matchedVehicles = bookingCourier ? vehiclePool.filter((item) => courierMatches(item.courier, bookingCourier)) : vehiclePool;
-    const sameCourierDrivers = booking.courierId
-      ? driverPool.filter((item) => matchesBookingCourier(item, bookingCourier, booking.courierId))
-      : matchedDrivers;
-    const sameCourierVehicles = booking.courierId
-      ? vehiclePool.filter((item) => matchesBookingCourier(item, bookingCourier, booking.courierId))
-      : matchedVehicles;
-    const driversHaveCourierMetadata = driverPool.some((item) => Boolean(item.courier));
-    const vehiclesHaveCourierMetadata = vehiclePool.some((item) => Boolean(item.courier));
-    const candidateDrivers = bookingCourier && driversHaveCourierMetadata
-      ? (sameCourierDrivers.length > 0 ? sameCourierDrivers : matchedDrivers.length > 0 ? matchedDrivers : driverPool)
-      : driverPool;
-    const candidateVehicles = bookingCourier && vehiclesHaveCourierMetadata
-      ? (sameCourierVehicles.length > 0 ? sameCourierVehicles : matchedVehicles.length > 0 ? matchedVehicles : vehiclePool)
-      : vehiclePool;
-
-    const driver = booking.driverId
-      ? candidateDrivers.find((item) => item.id === booking.driverId) ?? candidateDrivers[0]
-      : candidateDrivers[0];
-
-    const effectiveVehiclePool = candidateVehicles.length > 0 ? candidateVehicles : eligibleAvailableVehicles;
-    const capacityReadyVehicles = hasMeaningfulWeight
-      ? effectiveVehiclePool.filter((item) => item.capacityKg >= actualWeightKg)
-      : [...effectiveVehiclePool];
-    const fallbackVehicle = [...capacityReadyVehicles].sort((a, b) => a.capacityKg - b.capacityKg)[0]
-      ?? effectiveVehiclePool[0]
-      ?? null;
-    const vehicle = booking.vehicleId
-      ? effectiveVehiclePool.find(
-          (item) => item.id === booking.vehicleId && (!hasMeaningfulWeight || item.capacityKg >= actualWeightKg) && item.status === "Available"
-        ) ?? fallbackVehicle
-      : fallbackVehicle;
-
-    console.log("[DEBUG] Vehicle availability details:", {
-      totalVehicles: vehicles.length,
-      availableVehicles: availableVehicles.length,
-      candidateVehicles: candidateVehicles.length,
-      effectiveVehiclePool: effectiveVehiclePool.length,
-      capacityReadyVehicles: capacityReadyVehicles.length,
-      availableVehiclesDetails: availableVehicles.map((v) => ({
-        id: v.id,
-        plate: v.plate,
-        capacity: v.capacityKg,
-        status: v.status,
-      })),
-      selectedVehicle: vehicle ? { id: vehicle.id, plate: vehicle.plate, capacityKg: vehicle.capacityKg } : null,
-    });
-
-    const driverUnavailable = !driver || activeDriverIds.has(String(driver.id)) || (driver.status !== "Available" && driver.id !== booking.driverId);
-    const vehicleUnavailable = hasMeaningfulWeight
-      ? !vehicle || activeVehicleIds.has(String(vehicle.id)) || vehicle.capacityKg < actualWeightKg
-      : effectiveVehiclePool.length === 0 || Boolean(vehicle && activeVehicleIds.has(String(vehicle.id)));
-    const pairMismatch = !sameCourierPair(driver, vehicle, bookingCourier, booking.courierId);
-
-    console.log("[DEBUG] Availability check:", {
-      driverUnavailable,
-      vehicleUnavailable,
-      pairMismatch,
-      actualWeightKg,
-      bookingCourier,
-      bookingCourierId: booking.courierId,
-      driverCourier: driver?.courier,
-      vehicleCourier: vehicle?.courier,
-    });
-
-    if (driverUnavailable || vehicleUnavailable || pairMismatch) {
-      let errorMsg = "";
-      if (pairMismatch) {
-        errorMsg = `No compatible ${bookingCourier || "same-courier"} driver and vehicle are available for this booking.`;
-      } else if (vehicleUnavailable) {
-        if (availableVehicles.length === 0) {
-          errorMsg = `No available vehicles in the system. All vehicles are currently assigned.`;
-        } else if (hasMeaningfulWeight && capacityReadyVehicles.length === 0) {
-          errorMsg = `No vehicle can carry ${actualWeightKg} kg. Available vehicles: ${availableVehicles.map((v) => `${v.plate} (${v.capacityKg}kg)`).join(", ")}`;
-        } else {
-          errorMsg = `No vehicle can carry 0 kg. Available vehicles: ${availableVehicles.map((v) => `${v.plate} (${v.capacityKg}kg)`).join(", ")}`;
-        }
-      } else if (driverUnavailable) {
-        errorMsg = `No available driver can be assigned right now for ${bookingCourier || "this route"}.`;
-      }
-      console.log("[DEBUG] Setting error:", errorMsg);
-      setErrorFor({
-        id: booking.id,
-        message: errorMsg,
-      });
-      setAssignmentErrorModal({
-        isOpen: true,
-        message: errorMsg,
-      });
+    const weightKg = bookingParcelWeight(booking, parcels.filter((parcel) => parcel.bookingId === booking.id));
+    if (weightKg > 0 && vehicle.capacityKg < weightKg) {
+      setErrorFor({ id: booking.id, message: `${vehicle.plate} cannot carry this ${weightKg} kg load.` });
       return;
     }
-
-    console.log("[DEBUG] Proceeding with assignment...");
-    setLoadingBookingId(booking.id);
+    setAssignmentSaving(true);
     setErrorFor(null);
-
     try {
-      console.log("[DEBUG] Calling assignDriverAndVehicle:", {
-        bookingId: booking.id,
-        driverId: driver!.id,
-        vehicleId: vehicle!.id,
-      });
       await assignBookingResources(booking.id, {
-        driver_id: driver!.id,
-        driver_name: driver!.name,
-        vehicle_id: vehicle!.id,
-        vehicle_plate: vehicle!.plateNumber ?? vehicle!.plate,
+        driver_id: driver.id,
+        driver_name: driver.name,
+        vehicle_id: vehicle.id,
+        vehicle_plate: vehicle.plateNumber ?? vehicle.plate,
       });
-      assignDriverAndVehicle(booking.id, driver!.id, vehicle!.id);
-      setAssignmentStep("vehicle");
-      setLoadingBookingId(null);
-      setSelectedBookingId(booking.id);
-      setIsDetailsModalOpen(true);
-      showToast(
-        `Assigned ${bookingCourier || driver!.name} route to ${driver!.name} with ${vehicle!.plateNumber ?? vehicle!.plate ?? "selected vehicle"}.`
-      );
+      assignDriverAndVehicle(booking.id, driver.id, vehicle.id);
+      setAssignmentSaved(true);
+      showToast(`Assignment saved for booking #${booking.id}.`);
     } catch (error) {
-      setLoadingBookingId(null);
-      const message = error instanceof Error ? error.message : "Unable to save the assignment.";
-      setErrorFor({ id: booking.id, message });
-      setAssignmentErrorModal({ isOpen: true, message });
+      setErrorFor({ id: booking.id, message: error instanceof Error ? error.message : "Unable to save the assignment." });
+    } finally {
+      setAssignmentSaving(false);
     }
   };
 
@@ -955,7 +983,7 @@ export default function VrdsBookingsPage() {
         </div>
         {mobileResourceOpen && <button type="button" aria-label="Close fleet resources menu" onClick={() => setMobileResourceOpen(false)} className="fixed inset-0 z-[1249] bg-slate-950/35 backdrop-blur-[2px] lg:hidden" />}
 
-        <div className={`grid items-start gap-5 transition-[grid-template-columns] duration-300 ease-out lg:gap-6 ${resourceDirectoryOpen ? "lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)]" : "lg:grid-cols-[48px_minmax(0,1fr)]"}`}>
+        <div className={`grid items-start gap-4 transition-[grid-template-columns] duration-300 ease-out lg:gap-5 ${resourceDirectoryOpen ? "lg:grid-cols-[minmax(260px,300px)_minmax(0,1fr)]" : "lg:grid-cols-[48px_minmax(0,1fr)]"}`}>
         {resourceDirectoryOpen ? <aside className={`hide-scrollbar min-w-0 overflow-hidden border border-rose-100/90 bg-white shadow-[0_8px_28px_rgba(190,24,93,0.07)] transition-all duration-300 ${mobileResourceOpen ? "fixed inset-y-0 left-0 z-[1250] w-[min(88vw,360px)] rounded-none" : "hidden rounded-2xl lg:sticky lg:top-4 lg:block"} lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto`}>
           <div className="border-b border-rose-100 bg-gradient-to-br from-white via-white to-rose-50/70 p-4">
             <div className="flex items-start justify-between gap-3">
@@ -1013,7 +1041,45 @@ export default function VrdsBookingsPage() {
         <div className="grid gap-6 lg:grid-cols-12 items-start">
           
           {/* LEFT: Booking Queue List */}
-          <section className="lg:col-span-12 space-y-4">
+          <section className="min-w-0 lg:col-span-9 space-y-4">
+            {(savedRoutePlans.length > 0 || savedRoutesLoading || savedRoutesError) && (
+              <section aria-labelledby="saved-routes-booking-heading" className="overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-100 bg-rose-50 text-rose-600"><Route className="h-4 w-4" /></span>
+                    <div className="min-w-0"><h2 id="saved-routes-booking-heading" className="text-sm font-bold text-slate-900">Saved routes ready to book</h2><p className="mt-0.5 text-[11px] text-slate-500">Create a booking from an optimized route, then assign its driver and vehicle below.</p></div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {!savedRoutesLoading && <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-bold tabular-nums text-slate-600">{savedRoutePlans.length} available</span>}
+                    <button type="button" onClick={() => void refreshSavedRoutes()} disabled={savedRoutesLoading} aria-label="Refresh saved routes" className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${savedRoutesLoading ? "animate-spin" : ""}`} /></button>
+                  </div>
+                </div>
+                {savedRoutesError && <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 sm:mx-5"><span className="min-w-0">{savedRoutesError}</span><button type="button" onClick={() => void refreshSavedRoutes()} className="shrink-0 font-bold underline">Retry</button></div>}
+                {savedRoutesLoading && savedRoutePlans.length === 0 ? <div role="status" className="px-5 py-4 text-xs text-slate-500">Loading saved route plans…</div> : savedRoutePlans.length > 0 ? (
+                  <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3 sm:p-4">
+                    {savedRoutePlans.map((plan) => {
+                      const details = plan.routeDetails || plan.route_details || {};
+                      const stops = plan.deliveryDestinations || plan.delivery_destinations || [];
+                      const first = stops[0];
+                      const last = stops[stops.length - 1];
+                      const planName = String(plan.name || plan.route_name || details.route_name || "Saved route");
+                      const routeLabel = [plan.pickupLocation || plan.pickup_location, last?.name || last?.address || last?.delivery_address || first?.name || first?.address].filter(Boolean).join(" → ");
+                      const distance = plan.optimizedDistanceKm ?? plan.optimized_distance_km ?? plan.distanceKm ?? plan.distance_km;
+                      const duration = plan.optimizedDurationMinutes ?? plan.optimized_duration_min ?? plan.durationMinutes ?? plan.estimated_duration_min;
+                      const busy = creatingBookingForRoute === plan.id;
+                      return <article key={plan.id} className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 transition hover:border-rose-200 hover:bg-white">
+                        <div className="min-w-0">
+                          <div className="flex items-start justify-between gap-2"><h3 className="truncate text-xs font-bold text-slate-900" title={planName}>{planName}</h3><span className="shrink-0 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">{String(plan.route_type || details.route_type || "Route")}</span></div>
+                          <p className="mt-1 truncate text-[10px] text-slate-500" title={routeLabel}>{routeLabel || "Route stops unavailable"}</p>
+                          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-medium text-slate-600"><span>{stops.length} {stops.length === 1 ? "stop" : "stops"}</span>{distance != null && <span>{distance} km</span>}{duration != null && <span>{duration} min</span>}</div>
+                        </div>
+                        <button type="button" onClick={() => void createBookingFromSavedRoute(plan)} disabled={!plan.id || Boolean(creatingBookingForRoute)} className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-[11px] font-bold text-white transition hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"><Plus className="h-3.5 w-3.5" />{busy ? "Creating booking…" : "Create booking"}</button>
+                      </article>;
+                    })}
+                  </div>
+                ) : !savedRoutesError ? <p className="px-5 py-3 text-[11px] text-slate-500">All saved routes already have bookings, or there are no saved routes yet.</p> : null}
+              </section>
+            )}
             
             {/* Search & Filter */}
             <div className="bg-white border border-rose-100 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -1054,7 +1120,7 @@ export default function VrdsBookingsPage() {
                 <p className="text-xs text-slate-500">Try adjusting your filters or search terms.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
                 {filteredBookings.map((booking) => {
                   const isSelected = selectedBooking?.id === booking.id;
                   const vehicle = vehicles.find((v) => v.id === booking.vehicleId);
@@ -1065,6 +1131,12 @@ export default function VrdsBookingsPage() {
                   const bookingCourier = booking.courier || currentBookingParcels[0]?.courier || booking.routePlan?.courier || "Unassigned";
                   const bookingRouteDetails = routePlanDetails(booking);
                   const bookingRouteSequence = booking.routePlan ? routePlanSequence(booking) : [];
+                  const assignmentAlreadyGenerated = Boolean(
+                    booking.driverId && booking.vehicleId
+                    || booking.driver_id && booking.vehicle_id
+                    || booking.status === "DRIVER_VEHICLE_ASSIGNED"
+                    || booking.status === "DISPATCHED"
+                  );
                   const cardIdentifier = booking.routePlanId || /^ROUTE-/i.test(booking.id)
                     ? (routePlanName(booking) === "Route plan" ? getBookingRouteLabel(booking, parcels) : routePlanName(booking))
                     : `#${booking.id}`;
@@ -1072,23 +1144,21 @@ export default function VrdsBookingsPage() {
                   return (
                     <div
                       key={booking.id}
-                      className={`group relative overflow-hidden cursor-pointer bg-white rounded-2xl border p-5 transition-all duration-200 shadow-xs hover:shadow-md ${
+                      className={`group relative min-w-0 cursor-pointer overflow-hidden rounded-xl border bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                         isSelected
                           ? "border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/10"
                           : "border-slate-200 hover:border-rose-300"
                       }`}
                     >
-                      <div className="absolute inset-0 rounded-2xl backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-all duration-200" />
-
-                      <div className="relative z-10 opacity-100 group-hover:opacity-0 transition-all duration-200">
+                      <div className="relative z-10">
                         {/* Top Meta */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-lg">
+                        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="max-w-full truncate rounded-md border border-rose-100 bg-rose-50 px-2 py-1 font-mono text-[10px] font-bold text-rose-700">
                               {cardIdentifier}
                             </span>
-                            <span className="text-xs font-semibold text-slate-400 flex items-center gap-1">
-                              <IconClock className="w-3.5 h-3.5 text-slate-400" />
+                            <span className="flex items-center gap-1 text-[10px] font-medium text-slate-500">
+                              <IconClock className="h-3.5 w-3.5 text-slate-400" />
                               {new Date(booking.createdAt).toLocaleString("en-PH", {
                                 month: "short",
                                 day: "numeric",
@@ -1099,14 +1169,14 @@ export default function VrdsBookingsPage() {
                           </div>
 
                           <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${
                               booking.status === "DRIVER_VEHICLE_ASSIGNED"
                                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                 : "bg-amber-50 text-amber-700 border border-amber-200"
                             }`}
                           >
                             <span
-                              className={`w-2 h-2 rounded-full ${
+                              className={`h-1.5 w-1.5 rounded-full ${
                                 booking.status === "DRIVER_VEHICLE_ASSIGNED" ? "bg-emerald-500" : "bg-amber-500"
                               }`}
                             />
@@ -1115,10 +1185,10 @@ export default function VrdsBookingsPage() {
                         </div>
 
                         {/* Route Header */}
-                        <div className="my-3">
+                        <div className="my-3 min-w-0">
                           <div className="flex items-start gap-2">
-                            <IconPin className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                            <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-rose-600 transition-colors line-clamp-2">
+                            <IconPin className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                            <h3 className="min-w-0 break-words text-sm font-bold leading-5 text-slate-900 transition-colors group-hover:text-rose-700 sm:text-[15px]">
                               {getBookingRouteLabel(booking, parcels)}
                             </h3>
                           </div>
@@ -1126,46 +1196,46 @@ export default function VrdsBookingsPage() {
                         </div>
 
                         {/* Stats Grid */}
-                        <div className="grid grid-cols-2 gap-2 pt-2">
-                          <div className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        <div className="grid min-w-0 grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
+                          <div className="min-w-0 rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                            <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">
                               Parcels
                             </span>
-                            <span className="text-xs font-bold text-slate-800">{parcelCount} Items</span>
+                            <span className="mt-1 block truncate text-xs font-bold tabular-nums text-slate-900">{parcelCount} {parcelCount === 1 ? "item" : "items"}</span>
                           </div>
 
-                          <div className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          <div className="min-w-0 rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                            <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">
                               Total Weight
                             </span>
-                            <span className={`text-xs font-bold ${isOverCapacity ? "text-rose-600" : "text-slate-800"}`}>
+                            <span className={`mt-1 block truncate text-xs font-bold tabular-nums ${isOverCapacity ? "text-rose-700" : "text-slate-900"}`}>
                               {displayWeightKg} kg
                             </span>
                           </div>
 
-                          <div className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          <div className="min-w-0 rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                            <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">
                               Driver
                             </span>
-                            <span className="text-xs font-bold text-slate-800 truncate block">
+                            <span className="mt-1 block truncate text-xs font-semibold text-slate-800">
                               {booking.driverName || <span className="text-slate-400 italic font-normal">Unassigned</span>}
                             </span>
                           </div>
 
-                          <div className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          <div className="min-w-0 rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                            <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">
                               Vehicle Plate
                             </span>
-                            <span className="text-xs font-bold text-slate-800 truncate block">
+                            <span className="mt-1 block truncate text-xs font-semibold text-slate-800">
                               {booking.vehiclePlate || <span className="text-slate-400 italic font-normal">Unassigned</span>}
                             </span>
                           </div>
 
-                          <div className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          <div className="min-w-0 rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                            <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">
                               Courier
                             </span>
-                            <span className="text-xs font-bold text-slate-800 truncate block">
+                            <span className="mt-1 block truncate text-xs font-semibold text-slate-800">
                               {bookingCourier}
                             </span>
                           </div>
@@ -1173,25 +1243,27 @@ export default function VrdsBookingsPage() {
 
                         {/* Over Capacity Warning */}
                         {isOverCapacity && (
-                          <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl">
+                          <div className="mt-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
                             <IconAlert className="w-4 h-4 shrink-0 text-rose-600" />
                             <span>Weight ({displayWeightKg}kg) exceeds vehicle max payload ({vehicle?.capacityKg}kg)</span>
                           </div>
                         )}
                       </div>
 
-                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100 transition-all duration-200">
+                      <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
                         <button
                           type="button"
                           onClick={(event) => {
                             event.stopPropagation();
                             handleGenerateAssignment(booking);
                           }}
-                          disabled={loadingBookingId === booking.id}
-                          className={`pointer-events-auto rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-lg transition flex items-center gap-2 ${
+                          disabled={loadingBookingId === booking.id || assignmentAlreadyGenerated}
+                          className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 ${
                             loadingBookingId === booking.id
-                              ? "bg-rose-500 shadow-rose-500/20"
-                              : "bg-rose-600 shadow-rose-600/20 hover:bg-rose-700"
+                              ? "bg-rose-500 text-white"
+                              : assignmentAlreadyGenerated
+                                ? "cursor-default border border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "bg-rose-600 text-white shadow-rose-600/20 hover:bg-rose-700"
                           }`}
                         >
                           {loadingBookingId === booking.id ? (
@@ -1200,7 +1272,7 @@ export default function VrdsBookingsPage() {
                               <span>Generating...</span>
                             </>
                           ) : (
-                            "Generate Assignment"
+                            assignmentAlreadyGenerated ? "Already Generated" : "Generate Assignment"
                           )}
                         </button>
                         <button
@@ -1211,7 +1283,7 @@ export default function VrdsBookingsPage() {
                             setAssignmentStep("driver");
                             setIsDetailsModalOpen(true);
                           }}
-                          className="pointer-events-auto rounded-xl border border-white/80 bg-white/80 px-4 py-2.5 text-xs font-bold text-slate-700 shadow-lg backdrop-blur-sm transition hover:bg-white"
+                          className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 focus-visible:ring-offset-2"
                         >
                           View Details
                         </button>
@@ -1226,14 +1298,14 @@ export default function VrdsBookingsPage() {
           {/* Booking Details Modal */}
           {isDetailsModalOpen && selectedBooking && (
             <div
-              className="fixed inset-0 z-[1099] flex items-start justify-center bg-slate-950/50 p-4 pt-24 sm:p-6 sm:pt-28"
-              onMouseDown={() => setIsDetailsModalOpen(false)}
+              className="fixed inset-0 z-[1500] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[2px] sm:p-5"
+              onMouseDown={(event) => { if (event.target === event.currentTarget) setIsDetailsModalOpen(false); }}
             >
               <aside
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="dispatch-inspector-title"
-                className="max-h-[calc(100vh-7rem)] w-full max-w-2xl overflow-y-auto"
+                className="max-h-[88vh] w-[min(96vw,1200px)] max-w-none overflow-y-auto"
                 style={{
                   scrollbarWidth: "none",
                   msOverflowStyle: "none",
@@ -1242,24 +1314,24 @@ export default function VrdsBookingsPage() {
                 }}
                 onMouseDown={(event) => event.stopPropagation()}
               >
-                <div className="bg-white border border-rose-100 rounded-3xl p-6 shadow-lg space-y-6">
-                  <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
+                <div className="ftm-modal-solid space-y-4 rounded-2xl border border-slate-200 !bg-white p-4 shadow-[0_24px_80px_-24px_rgba(15,23,42,0.5)] sm:p-6">
+                  <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4">
                     <div>
                       <span className="text-[10px] font-black uppercase tracking-widest text-rose-500 block">
                         Assignment · {assignmentStep === "driver" ? "Step 1 of 2" : "Step 2 of 2"}
                       </span>
-                      <h2 id="dispatch-inspector-title" className="text-lg font-extrabold text-slate-900">
-                        {selectedBooking ? `Assign booking #${selectedBooking.id}` : "Select a Booking"}
+                      <h2 id="dispatch-inspector-title" className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
+                        {selectedBooking ? `Booking details | #${selectedBooking.id}` : "Select a Booking"}
                       </h2>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 px-3 py-1 rounded-full">
+                      <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-700">
                         {displayParcels.length} Parcels
                       </span>
                       <button
                         type="button"
                         onClick={() => setIsDetailsModalOpen(false)}
-                        className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 text-lg leading-none text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-lg leading-none text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                         aria-label="Close details modal"
                       >
                         ×
@@ -1269,9 +1341,10 @@ export default function VrdsBookingsPage() {
 
               {selectedBooking ? (
                 <>
+                  <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.8fr)]">
                   {/* BOOKING DETAILS OVERVIEW */}
-                  <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Booking Information</h3>
+                  <div className="ftm-modal-solid min-w-0 space-y-4 rounded-xl border border-slate-200 !bg-white p-4">
+                    <h3 className="text-sm font-semibold tracking-tight text-slate-800">Booking information</h3>
                     
                     <div className="grid grid-cols-2 gap-4">
                       {/* Booking ID */}
@@ -1342,16 +1415,16 @@ export default function VrdsBookingsPage() {
                     </div>
                     {selectedRoutePlan && <div className="mt-3 space-y-3 border-t border-slate-200 pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-sm font-bold text-slate-900">{selectedRouteDetails.route_name || selectedRoutePlan.route_name || "Route plan"}</h4><p className="mt-0.5 text-[10px] text-slate-500">{selectedRouteDetails.route_type || "Custom Route"} · Priority {selectedRouteDetails.priority || "Normal"}</p></div><span className="rounded-full border border-rose-100 bg-rose-50 px-2.5 py-1 text-[10px] font-bold text-rose-700">{String(selectedRoutePlan.status || "Planned").replace(/_/g, " ")}</span></div>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6"><SummaryCard label="Distance" value={`${Number(selectedRoutePlan.optimizedDistanceKm ?? selectedRoutePlan.optimized_distance_km ?? selectedRoutePlan.distanceKm ?? selectedRoutePlan.distance_km ?? 0).toFixed(1)} km`} /><SummaryCard label="Travel time" value={`${Math.round(Number(selectedRoutePlan.optimizedDurationMinutes ?? selectedRoutePlan.optimized_duration_min ?? selectedRoutePlan.durationMinutes ?? selectedRoutePlan.estimated_duration_min ?? selectedRouteDetails.schedule?.duration_minutes ?? 0))} min`} /><SummaryCard label="Departure" value={formatRouteDate(selectedRouteDetails.schedule?.depart_at || selectedRoutePlan.plannedDeliveryDate || selectedRoutePlan.planned_delivery_date)} /><SummaryCard label="Expected arrival" value={formatRouteDate(selectedRouteDetails.schedule?.expected_arrival)} /><SummaryCard label="Vehicle class" value={selectedRouteDetails.vehicle_type || "Not specified"} /><SummaryCard label="Planned load" value={`${Number(selectedRouteDetails.estimated_load_kg || 0).toFixed(1)} kg`} /></div>
+                      <RoutePlanMetricCards plan={selectedRoutePlan} details={selectedRouteDetails} />
                       {(selectedRouteDetails.schedule?.window_start || selectedRouteDetails.schedule?.window_end) && <p className="text-[10px] text-slate-600"><b>Delivery window:</b> {formatRouteDate(selectedRouteDetails.schedule?.window_start)} – {formatRouteDate(selectedRouteDetails.schedule?.window_end)}</p>}
-                      <div><h5 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">Planned stop sequence</h5><ol className="space-y-2">{selectedRouteSequence.map((point, index) => <li key={`${point.id || point.name || point.address}-${index}`} className="flex gap-2 rounded-lg border border-slate-200 bg-white p-2.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-[10px] font-bold text-rose-700">{index + 1}</span><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800">{point.name || point.address || `Stop ${index + 1}`}{point.purpose ? <span className="font-normal text-slate-500"> · {point.purpose}</span> : null}</p>{point.address && <p className="mt-0.5 break-words text-[10px] text-slate-600">{point.address}</p>}<div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-slate-500">{(point.lat ?? point.latitude) != null && (point.lng ?? point.longitude) != null && <span>{Number(point.lat ?? point.latitude).toFixed(5)}, {Number(point.lng ?? point.longitude).toFixed(5)}</span>}{point.arrival && <span>Arrive {formatRouteDate(point.arrival)}</span>}{point.departure && <span>Depart {formatRouteDate(point.departure)}</span>}{point.durationMinutes != null && <span>{point.durationMinutes} min stop</span>}</div>{point.instructions && <p className="mt-1 text-[10px] text-slate-600">{point.instructions}</p>}{point.parcelReference && <p className="mt-1 text-[10px] font-semibold text-rose-700">Parcels: {point.parcelReference}</p>}</div></li>)}</ol></div>
+                      <RouteStopTimeline points={selectedRouteSequence} />
                       {selectedRouteDetails.notes && <div className="rounded-lg border border-amber-100 bg-amber-50/60 p-3"><h5 className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Route instructions</h5><p className="mt-1 whitespace-pre-wrap text-xs text-slate-700">{selectedRouteDetails.notes}</p></div>}
                     </div>}
                   </div>
 
                   {/* ASSIGNMENT DETAILS */}
-                  <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Assignment Details</h3>
+                  <div className="ftm-modal-solid min-w-0 space-y-4 rounded-xl border border-slate-200 !bg-white p-4">
+                    <h3 className="text-sm font-semibold tracking-tight text-slate-800">Assignment details</h3>
                     
                     <div className="grid grid-cols-2 gap-4">
                       {/* Driver */}
@@ -1436,6 +1509,8 @@ export default function VrdsBookingsPage() {
                         })()}
                       </div>
                     )}
+                  </div>
+
                   </div>
 
                   {/* Error Alert */}
@@ -1588,7 +1663,7 @@ export default function VrdsBookingsPage() {
 
 
                   {/* SECTION 4: PARCELS MANIFEST INSPECTOR */}
-                  <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                  {displayParcels.length > 0 && <div className="space-y-2.5 border-t border-slate-100 pt-3">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                       <IconPackage className="w-3.5 h-3.5 text-rose-500" />
                       Payload Manifest ({displayParcels.length})
@@ -1609,49 +1684,8 @@ export default function VrdsBookingsPage() {
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </div>}
 
-                  {/* SECTION 5: DISPATCH ACTION BUTTON */}
-                  <div className="pt-4 border-t border-slate-100 flex items-center gap-3">
-                    {assignmentStep === "vehicle" ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setAssignmentStep("driver")}
-                          className="rounded-xl border border-slate-200 px-4 py-3.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
-                        >
-                          Back
-                        </button>
-                        <button
-                          onClick={() => handleConfirm(selectedBooking)}
-                          disabled={!selectedBooking.driverId || !selectedBooking.vehicleId || dispatchingBookingId === selectedBooking.id}
-                          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3.5 text-sm font-black text-white shadow-md transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-                        >
-                          {dispatchingBookingId === selectedBooking.id ? (
-                            <>
-                              <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-                              Assigning Pickup...
-                            </>
-                          ) : (
-                            <>
-                              <IconSend className="w-4 h-4" />
-                              Assign for Pickup
-                            </>
-                          )}
-                        </button>
-                      </>
-                    ) : assignmentStep === "driver" ? (
-                      <button
-                        type="button"
-                        onClick={() => setAssignmentStep("vehicle")}
-                        disabled={!selectedBooking.driverId}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3.5 text-sm font-black text-white shadow-md transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-                      >
-                        Next: Assign Vehicle
-                        <span className="material-symbols-outlined text-base">arrow_forward</span>
-                      </button>
-                    ) : null}
-                  </div>
                 </>
                 ) : (
                   <div className="py-12 text-center text-slate-400 text-xs italic">
@@ -1665,6 +1699,146 @@ export default function VrdsBookingsPage() {
         </div>
         </div>
         </div>
+
+        {isAssignmentModalOpen && selectedBooking && (() => {
+          const selectedDriver = drivers.find((driver) => driver.id === pendingDriverId);
+          const selectedVehicle = vehicles.find((vehicle) => vehicle.id === pendingVehicleId);
+          const bookingParcels = parcels.filter((parcel) => parcel.bookingId === selectedBooking.id);
+          const weightKg = bookingParcelWeight(selectedBooking, bookingParcels);
+          const bookingCourier = selectedBooking.courier || bookingParcels.find((parcel) => parcel.courier)?.courier || "";
+          const driverOptions = assignmentDriverIds.map((id) => drivers.find((driver) => driver.id === id)).filter((driver): driver is (typeof drivers)[number] => Boolean(driver));
+          const vehicleOptions = assignmentVehicleIds.map((id) => vehicles.find((vehicle) => vehicle.id === id)).filter((vehicle): vehicle is (typeof vehicles)[number] => Boolean(vehicle));
+          const compatibleVehicleOptions = selectedDriver
+            ? vehicleOptions.filter((vehicle) => sameCourierPair(selectedDriver, vehicle, bookingCourier, selectedBooking.courierId))
+            : vehicleOptions;
+          const pairIsCompatible = sameCourierPair(selectedDriver, selectedVehicle, bookingCourier, selectedBooking.courierId);
+          const vehicleCanCarryLoad = Boolean(selectedVehicle && (!weightKg || selectedVehicle.capacityKg >= weightKg));
+          const steps = ["driver", "vehicle", "review"] as const;
+          const stepIndex = steps.indexOf(assignmentStep);
+          const assignedBooking = selectedDriver && selectedVehicle ? {
+            ...selectedBooking,
+            driverId: selectedDriver.id,
+            driverName: selectedDriver.name,
+            vehicleId: selectedVehicle.id,
+            vehiclePlate: selectedVehicle.plateNumber || selectedVehicle.plate,
+          } : selectedBooking;
+
+          return (
+            <div
+              className="fixed inset-0 z-[1450] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[2px] sm:p-6"
+              onMouseDown={(event) => { if (event.target === event.currentTarget) setIsAssignmentModalOpen(false); }}
+            >
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="assignment-wizard-title"
+                className="ftm-modal-solid flex max-h-[min(86vh,740px)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 !bg-white shadow-[0_24px_80px_-24px_rgba(15,23,42,0.5)]"
+              >
+                <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-7 sm:py-5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-rose-600">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50"><Route className="h-4 w-4" /></span>
+                      Dispatch setup
+                    </div>
+                    <h2 id="assignment-wizard-title" className="mt-2 truncate text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
+                      Assign driver and vehicle <span className="font-medium text-slate-400">· #{selectedBooking.id}</span>
+                    </h2>
+                    <p className="mt-1 max-w-2xl truncate text-xs text-slate-500">{getBookingRouteLabel(selectedBooking, parcels)}</p>
+                  </div>
+                  <button type="button" onClick={() => setIsAssignmentModalOpen(false)} aria-label="Close assignment wizard" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"><X className="h-4 w-4" /></button>
+                </header>
+
+                <div className="border-b border-slate-100 px-5 py-3 sm:px-7">
+                  <ol className="grid grid-cols-3 gap-3" aria-label="Assignment steps">
+                    {steps.map((step, index) => (
+                      <li key={step} className={`min-w-0 ${index <= stepIndex ? "text-rose-700" : "text-slate-400"}`}>
+                        <span className="mb-2 flex items-center gap-2 text-[11px] font-semibold">
+                          <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[9px] ${index < stepIndex ? "border-rose-600 bg-rose-600 text-white" : index === stepIndex ? "border-rose-600 bg-white text-rose-700" : "border-slate-200 bg-white"}`}>
+                            {index < stepIndex ? <IconCheck className="h-3 w-3" /> : index + 1}
+                          </span>
+                          <span className="truncate">{step}</span>
+                        </span>
+                        <span className="block h-1 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full transition-all ${index <= stepIndex ? "bg-rose-600" : "bg-transparent"}`} style={{ width: index < stepIndex ? "100%" : index === stepIndex ? "55%" : "0%" }} /></span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-7 sm:py-5">
+                  <div className="mb-5 grid grid-cols-3 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/70">
+                    <div className="min-w-0 px-3 py-2.5"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Parcels</p><p className="mt-1 truncate text-sm font-bold tabular-nums text-slate-900">{bookingParcels.length}</p></div>
+                    <div className="min-w-0 px-3 py-2.5"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Load weight</p><p className="mt-1 truncate text-sm font-bold tabular-nums text-slate-900">{weightKg} kg</p></div>
+                    <div className="min-w-0 px-3 py-2.5"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Courier</p><p className="mt-1 truncate text-sm font-bold text-slate-900">{bookingCourier || "Not specified"}</p></div>
+                  </div>
+
+                  {assignmentStep === "driver" && (
+                    <section aria-labelledby="choose-driver-title" className="animate-in fade-in slide-in-from-right-2 duration-200">
+                      <div className="mb-3 flex items-end justify-between gap-3"><div><h3 id="choose-driver-title" className="text-sm font-bold text-slate-900">Choose a driver</h3><p className="mt-1 text-xs text-slate-500">Only drivers currently available for this assignment are shown.</p></div><span className="shrink-0 text-xs font-semibold text-slate-400">{driverOptions.length} available</span></div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {driverOptions.map((driver) => {
+                          const isSelected = pendingDriverId === driver.id;
+                          return <button key={driver.id} type="button" onClick={() => { const compatibleVehicles = vehicleOptions.filter((vehicle) => sameCourierPair(driver, vehicle, bookingCourier, selectedBooking.courierId)); setPendingDriverId(driver.id); if (!compatibleVehicles.some((vehicle) => vehicle.id === pendingVehicleId)) setPendingVehicleId(compatibleVehicles[0]?.id || ""); setAssignmentSaved(false); setErrorFor(null); }} aria-pressed={isSelected} className={`flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${isSelected ? "border-rose-400 bg-rose-50/70 ring-1 ring-rose-200" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}>
+                            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${isSelected ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"}`}><UserRound className="h-[18px] w-[18px]" /></span>
+                            <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-slate-900">{driver.name}</span><span className="mt-0.5 block truncate text-[11px] text-slate-500">{driver.courier || bookingCourier || "Courier not listed"}</span></span>
+                            {isSelected && <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white"><IconCheck className="h-3.5 w-3.5" /></span>}
+                          </button>;
+                        })}
+                      </div>
+                      {!driverOptions.length && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">No eligible driver was found. Refresh the fleet directory and try again.</p>}
+                    </section>
+                  )}
+
+                  {assignmentStep === "vehicle" && (
+                    <section aria-labelledby="choose-vehicle-title" className="animate-in fade-in slide-in-from-right-2 duration-200">
+                      <div className="mb-3 flex items-end justify-between gap-3"><div><h3 id="choose-vehicle-title" className="text-sm font-bold text-slate-900">Choose a vehicle</h3><p className="mt-1 text-xs text-slate-500">Showing available vehicles compatible with the selected driver.</p></div><span className="shrink-0 text-xs font-semibold text-slate-400">{compatibleVehicleOptions.length} available</span></div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {compatibleVehicleOptions.map((vehicle) => {
+                          const isSelected = pendingVehicleId === vehicle.id;
+                          const canCarry = !weightKg || vehicle.capacityKg >= weightKg;
+                          const capacityPercent = vehicle.capacityKg > 0 ? Math.min(Math.round(weightKg / vehicle.capacityKg * 100), 100) : 0;
+                          return <button key={vehicle.id} type="button" onClick={() => { setPendingVehicleId(vehicle.id); setAssignmentSaved(false); setErrorFor(null); }} aria-pressed={isSelected} className={`min-w-0 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${isSelected ? "border-rose-400 bg-rose-50/70 ring-1 ring-rose-200" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}>
+                            <span className="flex items-start gap-3"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${isSelected ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-600"}`}><Truck className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-900">{vehicle.plateNumber || vehicle.plate}</span><span className="mt-0.5 block truncate text-[11px] text-slate-500">{vehicle.type || vehicle.model || "Fleet vehicle"} · {vehicle.capacityKg} kg capacity</span></span>{isSelected && <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white"><IconCheck className="h-3.5 w-3.5" /></span>}</span>
+                            <span className="mt-3 flex items-center justify-between text-[10px]"><span className={canCarry ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}>{canCarry ? "Capacity available" : "Insufficient capacity"}</span><span className="text-slate-500">{weightKg} / {vehicle.capacityKg} kg</span></span>
+                            <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${canCarry ? "bg-emerald-500" : "bg-rose-500"}`} style={{ width: `${capacityPercent}%` }} /></span>
+                          </button>;
+                        })}
+                      </div>
+                      {!compatibleVehicleOptions.length && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">No available vehicle matches this driver and has enough payload capacity.</p>}
+                    </section>
+                  )}
+
+                  {assignmentStep === "review" && (
+                    <section aria-labelledby="review-assignment-title" className="animate-in fade-in slide-in-from-right-2 duration-200">
+                      <div className="mb-4"><h3 id="review-assignment-title" className="text-sm font-bold text-slate-900">Review assignment</h3><p className="mt-1 text-xs text-slate-500">Check the selected resources and payload before saving.</p></div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border border-slate-200 p-4"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Driver</p><div className="mt-2 flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-700"><UserRound className="h-5 w-5" /></span><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{selectedDriver?.name || "Select a driver"}</p><p className="truncate text-[11px] text-slate-500">{selectedDriver?.courier || bookingCourier || "Courier not listed"}</p></div></div></div>
+                        <div className="rounded-xl border border-slate-200 p-4"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Vehicle</p><div className="mt-2 flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700"><Truck className="h-5 w-5" /></span><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{selectedVehicle?.plateNumber || selectedVehicle?.plate || "Select a vehicle"}</p><p className="truncate text-[11px] text-slate-500">{selectedVehicle ? `${selectedVehicle.type || selectedVehicle.model || "Fleet vehicle"} · ${selectedVehicle.capacityKg} kg capacity` : "Vehicle details unavailable"}</p></div></div></div>
+                      </div>
+                      <div className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs ${pairIsCompatible && vehicleCanCarryLoad ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
+                        {pairIsCompatible && vehicleCanCarryLoad ? <IconCheckCircle className="mt-0.5 h-4 w-4 shrink-0" /> : <IconAlert className="mt-0.5 h-4 w-4 shrink-0" />}
+                        <span>{!pairIsCompatible ? "The selected driver and vehicle do not match the booking courier." : !vehicleCanCarryLoad ? `The selected vehicle cannot carry the ${weightKg} kg load.` : assignmentSaved ? "Assignment saved. You can now assign this booking for pickup." : `Pair is eligible. The vehicle will carry ${weightKg} kg across ${bookingParcels.length} parcel${bookingParcels.length === 1 ? "" : "s"}.`}</span>
+                      </div>
+                    </section>
+                  )}
+
+                  {errorFor?.id === selectedBooking.id && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800">{errorFor.message}</p>}
+                </div>
+
+                <footer className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                  <button type="button" onClick={() => setIsAssignmentModalOpen(false)} className="min-h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300">Cancel</button>
+                  <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                    {assignmentStep === "vehicle" && <button type="button" onClick={() => setAssignmentStep("driver")} className="min-h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Back</button>}
+                    {assignmentStep === "review" && <button type="button" onClick={() => setAssignmentStep("vehicle")} className="min-h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Back</button>}
+                    {assignmentStep === "driver" && <button type="button" disabled={!pendingDriverId} onClick={() => setAssignmentStep("vehicle")} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400">Continue to vehicle <ChevronDown className="h-4 w-4 -rotate-90" /></button>}
+                    {assignmentStep === "vehicle" && <button type="button" disabled={!pendingVehicleId || !vehicleCanCarryLoad} onClick={() => setAssignmentStep("review")} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400">Review assignment <ChevronDown className="h-4 w-4 -rotate-90" /></button>}
+                    {assignmentStep === "review" && !assignmentSaved && <button type="button" disabled={!selectedDriver || !selectedVehicle || !pairIsCompatible || !vehicleCanCarryLoad || assignmentSaving} onClick={() => void handleSaveAssignment(selectedBooking)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400">{assignmentSaving ? <><RefreshCw className="h-4 w-4 animate-spin" /> Saving assignment</> : "Save assignment"}</button>}
+                    {assignmentStep === "review" && assignmentSaved && <button type="button" disabled={dispatchingBookingId === selectedBooking.id} onClick={() => void handleConfirm(assignedBooking)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white transition hover:bg-rose-700 disabled:cursor-wait disabled:bg-slate-300">{dispatchingBookingId === selectedBooking.id ? <><RefreshCw className="h-4 w-4 animate-spin" /> Assigning pickup</> : <><IconSend className="h-4 w-4" /> Assign for pickup</>}</button>}
+                  </div>
+                </footer>
+              </section>
+            </div>
+          );
+        })()}
 
         {selectedResource && (() => {
           const { category, resource } = selectedResource;

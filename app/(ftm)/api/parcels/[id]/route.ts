@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../../lib/server/ftmSupabase";
 import { getAllowedParcelStatuses, normalizeParcelStatus } from "../../../lib/server/ftmParcels";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   } catch {
     return NextResponse.json({ error: "A valid JSON request body is required." }, { status: 400 });
   }
-  const parcels = createFtmParcelClient();
+  const parcels = createFtmOwnedParcelClient();
   if (!parcels) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
   const safeUpdate: Record<string, unknown> = {};
 

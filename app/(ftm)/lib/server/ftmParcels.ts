@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeMatchingParcelSuggestions } from "../routeParcelSuggestions";
 
 const EXTRA_STATUSES = ["picked_up", "delayed", "cancelled"];
+export const FTM_PARCELS_SCHEMA_SETUP = "supabase/migrations/20261009_create_ftm_parcels.sql";
 
 export function normalizeParcelStatus(status: unknown) {
   if (status == null) return null;
@@ -78,7 +79,9 @@ export async function validateRouteParcelSelection(
     if (["delivered", "cancelled", "canceled", "completed", "closed"].includes(status)) {
       return { valid: false as const, error: `Parcel ${parcel.tracking_number || id} is ${status} and cannot be added to a route.` };
     }
-    if (!alreadyLinkedToCurrentRoute && ["booked", "in_transit", "out_for_pickup", "assigned_to_route"].includes(status)) {
+      // A booked parcel is eligible for its first route. Other active statuses
+      // mean another workflow has already claimed it.
+      if (!alreadyLinkedToCurrentRoute && ["in_transit", "out_for_pickup", "assigned_to_route"].includes(status)) {
       return { valid: false as const, error: `Parcel ${parcel.tracking_number || id} is ${status.replace(/_/g, " ")} and cannot be added to another route.` };
     }
     if (!alreadyLinkedToCurrentRoute && (parcel.booking_id || parcel.bookingId || parcel.trip_id || parcel.tripId)) {

@@ -9,8 +9,10 @@ import {
   ChevronDown,
   Eye,
   Plus,
+  Package,
   RefreshCw,
   Search,
+  ShieldAlert,
   Truck,
   Wrench,
   X,
@@ -33,6 +35,7 @@ import RoleRestricted from "../../components/global/RoleRestricted";
 import { fetchJson } from "../../lib/api";
 import { getCurrentRole, hasAppPermission } from "../../lib/roleAccess";
 import { getFleetVehicleStatus, type FleetVehicleStatus } from "./fleetData";
+import { documentExpiry, isVehicleAssigned } from "./inventory/components/inventoryTypes";
 
 type Row = Record<string, unknown>;
 type Range = "7" | "30" | "90";
@@ -316,13 +319,28 @@ export default function FvmWorkspace() {
     return !query.trim() || haystack.includes(query.trim().toLowerCase());
   }), [vehicleRows, statusFilter, typeFilter, query]);
 
-  const operationalCount = statusCounts.Available != null || statusCounts["On Trip"] != null
-    ? (statusCounts.Available || 0) + (statusCounts["On Trip"] || 0)
-    : null;
   const statusSummaryComplete = relationshipsReady && !statusCounts.Unverified;
+  const assignmentSummaryComplete = vehicles.every((vehicle) => vehicle.assignment_data_available !== false);
+  const vehiclesById = useMemo(() => new Map(vehicles.map((vehicle) => [vehicleId(vehicle), vehicle])), [vehicles]);
   const utilization = sources.vehicles && statusSummaryComplete && vehicles.length
     ? (statusCounts["On Trip"] || 0) / vehicles.length * 100
     : null;
+  const assignedCount = assignmentSummaryComplete ? vehicles.filter(isVehicleAssigned).length : null;
+  const inactiveCount = statusSummaryComplete ? statusCounts.Inactive || 0 : null;
+  const documentAttentionVehicles = vehicles.filter((vehicle) => [
+    documentExpiry(field(vehicle, "registration_expiry", "registrationExpiry")),
+    documentExpiry(field(vehicle, "insurance_expiry", "insuranceExpiry")),
+  ].some((expiry) => expiry === "expired" || expiry === "soon" || expiry === "missing"));
+  const currentTransportRows = vehicleRows.filter(({ vehicle, status }) => status === "On Trip" && vehicle.active_trip && typeof vehicle.active_trip === "object").slice(0, 6);
+  const upcomingMaintenanceRows = maintenance.filter((record) => knownVehicleIds.has(String(field(record, "vehicle_id", "vehicleId") ?? ""))).map((record) => {
+    const recordStatus = String(record.status || "scheduled").toLowerCase();
+    const dueValue = recordStatus === "completed" ? record.next_due_date : record.scheduled_at || record.next_due_date;
+    const dueTime = dueValue ? Date.parse(String(dueValue)) : Number.NaN;
+    const endOfWindow = now.getTime() + 30 * 86_400_000;
+    return { record, dueValue, dueTime, withinWindow: recordStatus !== "cancelled" && Number.isFinite(dueTime) && dueTime <= endOfWindow };
+  }).filter((item) => item.withinWindow)
+    .sort((left, right) => left.dueTime - right.dueTime)
+    .slice(0, 5);
   const hasDriverColumn = sources.vehicles && vehicles.every((vehicle) => vehicle.assignment_data_available !== false)
     && vehicles.some((vehicle) => text(field(vehicle, "driver", "driver_name", "driverName", "driver_id")));
   const hasRegistrationColumn = vehicles.some((vehicle) => text(field(vehicle, "plate_number", "plateNumber", "registration_number")));
@@ -351,13 +369,42 @@ export default function FvmWorkspace() {
         {issues.length > 0 && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] leading-4 text-amber-900">Some fleet data could not be verified. Affected metrics and fields are hidden. {issues.join(" · ")}</div>}
 
         {loading ? <section aria-label="Loading fleet overview" className="grid grid-cols-2 gap-3 xl:grid-cols-5">{Array.from({ length: 5 }, (_, index) => <div key={index} className="h-[105px] animate-pulse rounded-xl border border-pink-100 bg-white" />)}</section> : <>
-          {sources.vehicles && <section aria-label="Fleet key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          {sources.vehicles && <section aria-label="Fleet key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             <Metric label="Total vehicles" value={vehicles.length} note="Distinct registered vehicle records" icon={Truck} accent="bg-pink-50 text-pink-700" />
-            {statusSummaryComplete && operationalCount != null && <Metric label="Active vehicles" value={operationalCount} note="Available or currently on trip" icon={Activity} accent="bg-emerald-50 text-emerald-700" />}
-            {statusSummaryComplete && statusCounts["Under Maintenance"] != null && <Metric label="In maintenance" value={statusCounts["Under Maintenance"]} icon={Wrench} accent="bg-amber-50 text-amber-700" />}
             {statusSummaryComplete && statusCounts.Available != null && <Metric label="Available vehicles" value={statusCounts.Available} icon={Check} accent="bg-emerald-50 text-emerald-700" />}
+            {statusSummaryComplete && statusCounts["On Trip"] != null && <Metric label="On an active trip" value={statusCounts["On Trip"]} icon={Package} accent="bg-sky-50 text-sky-700" />}
+            {assignedCount != null && <Metric label="Assigned vehicles" value={assignedCount} icon={Activity} accent="bg-violet-50 text-violet-700" />}
+            {statusSummaryComplete && statusCounts["Under Maintenance"] != null && <Metric label="In maintenance" value={statusCounts["Under Maintenance"]} icon={Wrench} accent="bg-amber-50 text-amber-700" />}
+            {inactiveCount != null && <Metric label="Unavailable / inactive" value={inactiveCount} icon={ShieldAlert} accent="bg-rose-50 text-rose-700" />}
             {utilization != null && <Metric label="Fleet utilization" value={`${utilization.toFixed(1)}%`} note={`${statusCounts["On Trip"] || 0} of ${vehicles.length} distinct vehicles currently on a trip`} icon={Activity} accent="bg-sky-50 text-sky-700" />}
             {sources.maintenance && <Metric label="Upcoming maintenance" value={upcomingVehicles} note="Vehicles due within 30 days" icon={CalendarDays} accent="bg-orange-50 text-orange-700" />}
+            {sources.vehicles && <Metric label="Document date attention" value={documentAttentionVehicles.length} note="Vehicle records with missing, expiring, or expired registration / insurance dates" icon={ShieldAlert} accent="bg-rose-50 text-rose-700" />}
+          </section>}
+
+          {sources.vehicles && sources.trips && <section className="grid gap-3 xl:grid-cols-2" aria-label="Fleet operational attention">
+            <Panel title="Active transportation" subtitle="Current trip summaries from linked vehicle, booking, route, and parcel records." action={<a href="/vrds/missions" className="inline-flex items-center gap-1 text-[10px] font-bold text-pink-700 hover:underline">Open trip monitoring<ArrowRight className="h-3 w-3" /></a>}>
+              {currentTransportRows.length ? <div className="divide-y divide-slate-100">{currentTransportRows.map(({ vehicle, id }) => {
+                const trip = vehicle.active_trip as Row;
+                const transport = trip.transport_context as Row | undefined;
+                const kind = transport?.type === "company_supply" ? "Company supply" : transport?.type === "business_parcel" ? "Business parcels" : "Type not recorded";
+                const cargo = transport?.type === "business_parcel" ? `${Number(transport.parcel_count || 0)} parcel${Number(transport.parcel_count || 0) === 1 ? "" : "s"}` : text(transport?.supply_manifest) || "Supply manifest not recorded";
+                const destination = text(transport?.destination) || text(trip.to_location) || "Destination not recorded";
+                const eta = transport?.estimated_arrival ? formatDate(transport.estimated_arrival) : "ETA not recorded";
+                return <div key={id} className="grid gap-1.5 py-3 sm:grid-cols-[minmax(130px,0.8fr)_minmax(130px,1fr)_minmax(130px,1.2fr)_auto] sm:items-center">
+                  <div><p className="text-[11px] font-bold text-slate-800">{vehicleLabel(vehicle)}</p><p className="text-[9px] text-slate-500">{text(vehicle.driver) || "Driver not assigned"}</p></div>
+                  <div><p className="text-[9px] font-bold uppercase text-slate-400">{kind}</p><p className="text-[10px] text-slate-700">{cargo}</p></div>
+                  <div><p className="text-[10px] text-slate-700">To {destination}</p><p className="text-[9px] text-slate-500">{text(trip.status) || "Status not recorded"} · ETA {eta}</p></div>
+                  <a href="/vrds/missions" className="text-[10px] font-semibold text-pink-700 hover:underline">View trips</a>
+                </div>;
+              })}</div> : <p className="rounded-lg bg-slate-50 px-3 py-5 text-center text-[10px] text-slate-500">No active vehicle trips are linked right now.</p>}
+            </Panel>
+
+            <Panel title="Upcoming maintenance" subtitle="Scheduled work or next service due within 30 days, including overdue items." action={<a href="/fvm/maintenance" className="inline-flex items-center gap-1 text-[10px] font-bold text-pink-700 hover:underline">Open maintenance<ArrowRight className="h-3 w-3" /></a>}>
+              {sources.maintenance && upcomingMaintenanceRows.length ? <div className="divide-y divide-slate-100">{upcomingMaintenanceRows.map(({ record, dueValue }, index) => {
+                const vehicle = vehiclesById.get(String(record.vehicle_id || ""));
+                return <div key={String(record.id || `${record.vehicle_id}-${index}`)} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="text-[11px] font-bold text-slate-800">{text(record.maintenance_type) || "Maintenance service"} · {vehicle ? vehicleLabel(vehicle) : "Vehicle not linked"}</p><p className="mt-0.5 text-[9px] text-slate-500">{text(record.status) || "Scheduled"}{record.mechanic ? ` · ${String(record.mechanic)}` : ""}</p></div><span className={`text-[10px] font-semibold ${Date.parse(String(dueValue)) < now.getTime() ? "text-rose-700" : "text-slate-600"}`}>{formatDate(dueValue)}</span></div>;
+              })}</div> : <p className="rounded-lg bg-slate-50 px-3 py-5 text-center text-[10px] text-slate-500">No scheduled or due maintenance records were found in the next 30 days.</p>}
+            </Panel>
           </section>}
 
           {!sources.vehicles && <section className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center"><Truck className="mx-auto h-7 w-7 text-slate-300" /><h2 className="mt-2 text-sm font-bold text-slate-800">Fleet records unavailable</h2><p className="mt-1 text-xs text-slate-500">Vehicle data could not be loaded. Refresh to try again.</p></section>}
@@ -418,7 +465,7 @@ export default function FvmWorkspace() {
 
       {selectedVehicle && <div className="fixed inset-0 z-[1300] flex justify-end bg-slate-950/35" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedVehicle(null); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="fleet-vehicle-title" className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-pink-100 bg-[#fffafd] shadow-2xl">
-          <header className="flex items-start justify-between gap-3 border-b border-pink-100 bg-white p-5"><div><p className="text-[9px] font-bold uppercase tracking-[0.14em] text-pink-700">Vehicle record</p><h2 id="fleet-vehicle-title" className="mt-1 text-xl font-black text-slate-900">{vehicleLabel(selectedVehicle)}</h2><p className="mt-1 font-mono text-[10px] text-slate-500">{vehicleId(selectedVehicle)}</p></div><button type="button" onClick={() => setSelectedVehicle(null)} aria-label="Close vehicle details" className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-pink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"><X className="h-4 w-4" /></button></header>
+          <header className="flex items-start justify-between gap-3 border-b border-pink-100 bg-white p-5"><div><p className="text-[9px] font-bold uppercase tracking-[0.14em] text-pink-700">Quick vehicle summary</p><h2 id="fleet-vehicle-title" className="mt-1 text-xl font-black text-slate-900">{vehicleLabel(selectedVehicle)}</h2><p className="mt-1 font-mono text-[10px] text-slate-500">{vehicleId(selectedVehicle)}</p></div><button type="button" onClick={() => setSelectedVehicle(null)} aria-label="Close vehicle details" className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-pink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"><X className="h-4 w-4" /></button></header>
           <div className="space-y-4 p-5">
             <section className="rounded-xl border border-pink-100 bg-white p-4"><h3 className="text-xs font-bold text-slate-800">Vehicle information</h3><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">{[
               ["Registration", field(selectedVehicle, "plate_number", "plateNumber", "registration_number")],
@@ -435,6 +482,7 @@ export default function FvmWorkspace() {
               Route: field(selectedVehicle.active_trip as Row, "route_name", "routeName"),
               Destination: field(selectedVehicle.active_trip as Row, "to_location", "toLocation"),
             }).filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt className="text-[9px] font-bold uppercase text-slate-400">{label}</dt><dd className="mt-1 text-xs font-semibold text-slate-700">{String(value)}</dd></div>)}</dl></section>}
+            {selectedVehicle.active_trip != null && <a href="/vrds/missions" className="inline-flex items-center gap-2 rounded-lg border border-pink-200 px-3 py-2 text-[11px] font-bold text-pink-700 hover:bg-pink-50">Open trip monitoring<ArrowRight className="h-3.5 w-3.5" /></a>}
             {canAssign && <a href="/vrds/bookings" className="inline-flex items-center gap-2 rounded-lg bg-pink-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-pink-700">Manage assignments<ArrowRight className="h-3.5 w-3.5" /></a>}
           </div>
         </section>

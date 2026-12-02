@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import {
   Activity,
   AlertTriangle,
@@ -317,6 +318,7 @@ export default function DriverOverviewPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  useAutoDismissNotice(exportMessage, setExportMessage, null);
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [driverFilterId, setDriverFilterId] = useState("");
   const [driverSearch, setDriverSearch] = useState("");
@@ -541,7 +543,6 @@ export default function DriverOverviewPage() {
       link.remove();
       URL.revokeObjectURL(url);
       setExportMessage("Report exported for the selected period.");
-      window.setTimeout(() => setExportMessage(null), 3500);
     } catch {
       setExportMessage("The report could not be exported. Please retry.");
     }

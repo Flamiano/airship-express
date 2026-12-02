@@ -36,7 +36,7 @@ import GlobalNavbar from "../../../../components/global/GlobalNavbar";
 import RoleRestricted from "../../../../components/global/RoleRestricted";
 import { fetchJson } from "../../../../lib/api";
 import { getFleetVehicleStatus, isActiveFleetTrip, isCompletedFleetTrip, isDelayedFleetTrip, type FleetVehicleStatus } from "../../fleetData";
-import { calcDelta, dateOf, field, formatCompactNumber, formatHours, formatPercent, getDateValue, getMaintenanceMinutes, getPreviousWindow, getRangeWindow, getTripDistanceKm, getTripDurationMinutes, getTripLoadKg, resolveVehicleId, resolveVehiclePlate, resolveVehicleType, safeNumber, type DateRange, type Row } from "./analyticsUtils";
+import { calcDelta, dateOf, field, formatCompactNumber, formatDistanceKm, formatHours, formatPercent, getDateValue, getMaintenanceMinutes, getRangeWindow, getTripDistanceKm, getTripDurationMinutes, getTripLoadKg, resolveVehicleId, resolveVehiclePlate, resolveVehicleType, safeNumber, type DateRange, type Row } from "./analyticsUtils";
 import SummaryCard from "./SummaryCard";
 
 type VehicleRecord = {
@@ -52,9 +52,9 @@ type DetailRow = {
   status: string;
   trips: number;
   completedTrips: number;
-  distanceKm: number;
-  downtimeMinutes: number;
-  utilization: number;
+  distanceKm: number | null;
+  downtimeMinutes: number | null;
+  utilization: number | null;
   capacityKg: number;
   loadKg: number;
   activeTripId: string | null;
@@ -96,10 +96,13 @@ export default function FvmAnalyticsDashboard() {
   const [trips, setTrips] = useState<Row[]>([]);
   const [maintenance, setMaintenance] = useState<Row[]>([]);
   const [relationshipDataReady, setRelationshipDataReady] = useState(false);
+  const [maintenanceDataAvailable, setMaintenanceDataAvailable] = useState(false);
+  const [tripDataAvailable, setTripDataAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [range, setRange] = useState<DateRange>("30");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -137,7 +140,9 @@ export default function FvmAnalyticsDashboard() {
     setVehicles(nextVehicles);
     setTrips(nextTrips);
     setMaintenance(nextMaintenance);
-    setRelationshipDataReady(Boolean(snapshot && Array.isArray(snapshot.trips) && maintenanceResult.status === "fulfilled"));
+    setTripDataAvailable(Boolean(snapshot && Array.isArray(snapshot.trips)));
+    setMaintenanceDataAvailable(maintenanceResult.status === "fulfilled" && Array.isArray(maintenanceResult.value));
+    setRelationshipDataReady(Boolean(snapshot && Array.isArray(snapshot.trips)));
     setUpdatedAt(new Date().toISOString());
     setLoading(false);
     setRefreshing(false);
@@ -167,9 +172,19 @@ export default function FvmAnalyticsDashboard() {
     };
   }, [loadData]);
 
-  const now = updatedAt ? new Date(updatedAt).getTime() : 0;
-  const currentWindow = useMemo(() => getRangeWindow(range, customFrom, customTo, now), [range, customFrom, customTo, now]);
-  const previousWindow = useMemo(() => getPreviousWindow(range, customFrom, customTo, now), [range, customFrom, customTo, now]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const currentWindow = useMemo(() => getRangeWindow(range, customFrom, customTo, clockNow), [range, customFrom, customTo, clockNow]);
+  const reportingWindow = useMemo(() => {
+    if (!selectedDate) return currentWindow;
+    const start = new Date(`${selectedDate}T00:00:00`);
+    const end = new Date(`${selectedDate}T23:59:59.999`);
+    return Number.isFinite(start.getTime()) ? { start, end } : currentWindow;
+  }, [selectedDate, currentWindow]);
+  const now = clockNow;
 
   const vehicleRows = useMemo(() => buildVehicleRows(vehicles, trips, maintenance, relationshipDataReady), [vehicles, trips, maintenance, relationshipDataReady]);
 
@@ -186,64 +201,92 @@ export default function FvmAnalyticsDashboard() {
       const linkedVehicle = String(field(trip, "vehicle_id", "vehicleId") || "");
       if (vehicleFilter !== "all" && linkedVehicle !== vehicleFilter) return false;
 
+      const elapsedInWindow = getTripDurationMinutes(trip, reportingWindow.start, reportingWindow.end, now);
+      if (elapsedInWindow != null && elapsedInWindow > 0) return true;
       const tripDate = dateOf(trip);
       if (!tripDate) return false;
-      if (selectedDate) return tripDate.toISOString().slice(0, 10) === selectedDate;
-      return tripDate >= currentWindow.start && tripDate <= currentWindow.end;
+      return tripDate >= reportingWindow.start && tripDate <= reportingWindow.end;
     });
-  }, [trips, vehicleFilter, selectedDate, currentWindow]);
-
-  const previousTrips = useMemo(() => {
-    return trips.filter((trip) => {
-      const tripDate = dateOf(trip);
-      if (!tripDate) return false;
-      return tripDate >= previousWindow.start && tripDate <= previousWindow.end;
-    });
-  }, [trips, previousWindow]);
+  }, [trips, vehicleFilter, reportingWindow, now]);
 
   const completedTrips = useMemo(() => filteredTrips.filter(isCompletedFleetTrip), [filteredTrips]);
   const delayedTrips = useMemo(() => filteredTrips.filter((trip) => isDelayedFleetTrip(trip, now)), [filteredTrips, now]);
   const activeTrips = useMemo(() => filteredTrips.filter(isActiveFleetTrip), [filteredTrips]);
 
   const availableOperatingMinutesPerVehicle = useMemo(() => {
-    const hours = (currentWindow.end.getTime() - currentWindow.start.getTime()) / 36_000_000;
-    return Math.max(hours * 12 * 60, 0);
-  }, [currentWindow]);
-
-  const baselineUtilization = useMemo(() => {
-    if (previousTrips.length === 0) return 0;
-    const previousTripMinutes = previousTrips.reduce((sum, trip) => sum + getTripDurationMinutes(trip), 0);
-    const previousVehicleCount = Math.max(vehicles.length, 1);
-    const previousMinutes = previousVehicleCount * 12 * 60 * Math.max((previousWindow.end.getTime() - previousWindow.start.getTime()) / 36_000_000, 1);
-    return previousMinutes > 0 ? Math.min((previousTripMinutes / previousMinutes) * 100, 100) : 0;
-  }, [previousTrips, previousWindow, vehicles.length]);
+    const start = reportingWindow.start;
+    const end = reportingWindow.end;
+    const firstDay = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+    const lastDay = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
+    const dayCount = Math.max(0, Math.floor((lastDay - firstDay) / 86_400_000) + 1);
+    return dayCount * 12 * 60;
+  }, [reportingWindow]);
 
   const utilizationSummary = useMemo(() => {
-    const totalAvailableMinutes = Math.max(filteredVehicleRows.length * availableOperatingMinutesPerVehicle, 0);
-    const maintenanceMinutes = maintenance.reduce((sum, record) => {
+    const eligibleVehicleRows = filteredVehicleRows.filter((row) => row.status === "Available" || row.status === "On Trip");
+    const eligibleVehicleIds = new Set(eligibleVehicleRows.map((row) => resolveVehicleId(row.vehicle)));
+    const eligibleTrips = filteredTrips.filter((trip) => eligibleVehicleIds.has(String(field(trip, "vehicle_id", "vehicleId") || "")));
+    const tripsWithActualTimeInWindow = filteredTrips.filter((trip) => {
+      const actualStart = getDateValue(trip, ["actual_departure", "actualDeparture"]);
+      const actualEnd = getDateValue(trip, ["actual_arrival", "actualArrival", "delivered_at", "deliveredAt", "completed_at", "completedAt"]);
+      const currentlyActive = isActiveFleetTrip(trip);
+      return actualStart != null && actualStart <= reportingWindow.end
+        && ((actualEnd != null && actualEnd >= reportingWindow.start) || (currentlyActive && now >= reportingWindow.start.getTime()));
+    });
+    const totalAvailableMinutes = eligibleVehicleRows.length * availableOperatingMinutesPerVehicle;
+    const maintenanceValues = maintenance.map((record) => {
       const vehicleId = String(field(record, "vehicle_id", "vehicleId") || "");
-      if (!vehicleId || !filteredVehicleRows.some((row) => resolveVehicleId(row.vehicle) === vehicleId)) return sum;
+      if (!vehicleId || !filteredVehicleRows.some((row) => resolveVehicleId(row.vehicle) === vehicleId)) return null;
+      if (String(field(record, "status") || "").toLowerCase() === "cancelled") return null;
+      return getMaintenanceMinutes(record, reportingWindow.start, reportingWindow.end, now);
+    }).filter((value): value is number => value != null);
+    const hasMaintenanceRecordInWindow = maintenance.some((record) => {
       const status = String(field(record, "status") || "").toLowerCase();
-      if (["completed", "cancelled"].includes(status)) return sum;
-      return sum + getMaintenanceMinutes(record);
-    }, 0);
+      if (status === "cancelled") return false;
+      const plannedDate = getDateValue(record, ["scheduled_at", "scheduledAt"]);
+      return plannedDate != null && plannedDate >= reportingWindow.start && plannedDate <= reportingWindow.end;
+    });
+    const maintenanceValuesMissing = maintenance.some((record) => {
+      const status = String(field(record, "status") || "").toLowerCase();
+      if (status === "cancelled") return false;
+      if (status === "in_progress" && getMaintenanceMinutes(record, reportingWindow.start, reportingWindow.end, now) == null) return true;
+      const plannedDate = getDateValue(record, ["scheduled_at", "scheduledAt"]);
+      if (!plannedDate || plannedDate < reportingWindow.start || plannedDate > reportingWindow.end) return false;
+      return getMaintenanceMinutes(record, reportingWindow.start, reportingWindow.end, now) == null;
+    });
+    const maintenanceMinutes = !maintenanceDataAvailable || maintenanceValuesMissing
+      ? null
+      : maintenanceValues.reduce((sum, value) => sum + value, 0);
 
-    const tripMinutes = filteredTrips.reduce((sum, trip) => sum + getTripDurationMinutes(trip), 0);
-    const distanceKm = filteredTrips.reduce((sum, trip) => sum + getTripDistanceKm(trip), 0);
+    const tripMinuteValues = eligibleTrips.map((trip) => getTripDurationMinutes(trip, reportingWindow.start, reportingWindow.end, now)).filter((value): value is number => value != null);
+    const tripMinutes = !tripDataAvailable || eligibleVehicleRows.length === 0 || tripMinuteValues.length !== tripsWithActualTimeInWindow.filter((trip) => eligibleVehicleIds.has(String(field(trip, "vehicle_id", "vehicleId") || ""))).length
+      ? null
+      : tripMinuteValues.reduce((sum, value) => sum + value, 0);
+    const distanceWindowTrips = filteredTrips.filter((trip) => {
+      const measuredDate = getDateValue(trip, ["actual_arrival", "actualArrival", "actual_departure", "actualDeparture"]);
+      return measuredDate != null && measuredDate >= reportingWindow.start && measuredDate <= reportingWindow.end;
+    });
+    const distanceValues = distanceWindowTrips.map(getTripDistanceKm).filter((value): value is number => value != null);
+    const distanceKm = !tripDataAvailable || (distanceWindowTrips.length > 0 && distanceValues.length !== distanceWindowTrips.length)
+      ? null
+      : distanceValues.reduce((sum, value) => sum + value, 0);
     const completedCount = completedTrips.length;
     const delayedCount = delayedTrips.length;
     const totalLoadKg = filteredTrips.reduce((sum, trip) => sum + getTripLoadKg(trip), 0);
     const capacityKg = filteredVehicleRows.reduce((sum, row) => sum + (safeNumber(field(row.vehicle, "capacity_kg", "capacityKg", "capacity")) ?? 0), 0);
-    const availableMinutes = Math.max(totalAvailableMinutes - maintenanceMinutes, 0);
-    const timeUtilization = totalAvailableMinutes > 0 ? Math.min((tripMinutes / Math.max(availableMinutes, 1)) * 100, 100) : 0;
+    const timeUtilization = totalAvailableMinutes > 0 && tripMinutes != null ? (tripMinutes / totalAvailableMinutes) * 100 : null;
     const tripUtilization = filteredVehicleRows.length ? Math.min((filteredTrips.length / filteredVehicleRows.length) * 100, 100) : 0;
     const capacityUtilization = capacityKg > 0 ? Math.min((totalLoadKg / capacityKg) * 100, 100) : 0;
 
     return {
       totalAvailableMinutes,
+      eligibleVehicleCount: eligibleVehicleRows.length,
       maintenanceMinutes,
       tripMinutes,
       timeUtilization,
+      tripTimeRecords: tripMinuteValues.length,
+      distanceRecords: distanceValues.length,
+      maintenanceRecordsInWindow: hasMaintenanceRecordInWindow,
       completedCount,
       delayedCount,
       distanceKm,
@@ -252,7 +295,15 @@ export default function FvmAnalyticsDashboard() {
       totalTrips: filteredTrips.length,
       averageTripsPerVehicle: filteredVehicleRows.length ? filteredTrips.length / filteredVehicleRows.length : 0,
     };
-  }, [filteredVehicleRows, filteredTrips, maintenance, availableOperatingMinutesPerVehicle, completedTrips.length, delayedTrips.length]);
+  }, [filteredVehicleRows, filteredTrips, maintenance, maintenanceDataAvailable, tripDataAvailable, availableOperatingMinutesPerVehicle, completedTrips.length, delayedTrips.length, reportingWindow, now]);
+
+  const tripTimeDisplay = formatHours(utilizationSummary.tripMinutes == null ? null : utilizationSummary.tripMinutes / 60);
+  const availableTimeDisplay = formatHours(utilizationSummary.totalAvailableMinutes / 60);
+  const downtimeDisplay = formatHours(utilizationSummary.maintenanceMinutes == null ? null : utilizationSummary.maintenanceMinutes / 60);
+  const operatingEfficiencyChartData = [
+    ...(utilizationSummary.tripMinutes == null ? [] : [{ name: "Trip time", value: utilizationSummary.tripMinutes / 60, fill: "#ec4899" }]),
+    ...(utilizationSummary.maintenanceMinutes == null ? [] : [{ name: "Downtime", value: utilizationSummary.maintenanceMinutes / 60, fill: "#f59e0b" }]),
+  ];
 
   const statusData = useMemo(() => {
     return STATUS_SEQUENCE.map((status) => ({
@@ -263,12 +314,12 @@ export default function FvmAnalyticsDashboard() {
   }, [filteredVehicleRows]);
 
   const dailyTrend = useMemo(() => {
-    const durationMs = currentWindow.end.getTime() - currentWindow.start.getTime();
-    const days = range === "today" ? 1 : range === "custom" ? Math.max(1, Math.ceil(durationMs / 86_400_000) + 1) : range === "7" ? 7 : range === "30" ? 30 : 31;
+    const durationMs = reportingWindow.end.getTime() - reportingWindow.start.getTime();
+    const days = selectedDate ? 1 : range === "today" ? 1 : range === "custom" ? Math.max(1, Math.ceil(durationMs / 86_400_000) + 1) : range === "7" ? 7 : range === "30" ? 30 : 31;
     const buckets = new Map<string, { date: string; label: string; completed: number; delayed: number; distance: number; utilization: number }>();
 
     for (let index = 0; index < days; index += 1) {
-      const day = new Date(currentWindow.start);
+      const day = new Date(reportingWindow.start);
       day.setDate(day.getDate() + index);
       const key = day.toISOString().slice(0, 10);
       buckets.set(key, { date: key, label: day.toLocaleDateString("en-PH", { month: "short", day: "numeric" }), completed: 0, delayed: 0, distance: 0, utilization: 0 });
@@ -282,33 +333,42 @@ export default function FvmAnalyticsDashboard() {
       if (!bucket) return;
       bucket.completed += isCompletedFleetTrip(trip) ? 1 : 0;
       bucket.delayed += isDelayedFleetTrip(trip, now) ? 1 : 0;
-      bucket.distance += getTripDistanceKm(trip);
-      bucket.utilization += getTripDurationMinutes(trip);
+      bucket.distance += getTripDistanceKm(trip) ?? 0;
+      bucket.utilization += getTripDurationMinutes(trip, reportingWindow.start, reportingWindow.end, now) ?? 0;
     });
 
     return [...buckets.values()];
-  }, [filteredTrips, currentWindow, range, now]);
+  }, [filteredTrips, reportingWindow, range, now, selectedDate]);
 
   const maintenanceTrend = useMemo(() => {
-    const durationMs = currentWindow.end.getTime() - currentWindow.start.getTime();
-    const days = range === "today" ? 1 : range === "custom" ? Math.max(1, Math.ceil(durationMs / 86_400_000) + 1) : range === "7" ? 7 : range === "30" ? 30 : 31;
+    const durationMs = reportingWindow.end.getTime() - reportingWindow.start.getTime();
+    const days = selectedDate ? 1 : range === "today" ? 1 : range === "custom" ? Math.max(1, Math.ceil(durationMs / 86_400_000) + 1) : range === "7" ? 7 : range === "30" ? 30 : 31;
     const buckets = new Map<string, number>();
 
     for (let index = 0; index < days; index += 1) {
-      const day = new Date(currentWindow.start);
+      const day = new Date(reportingWindow.start);
       day.setDate(day.getDate() + index);
       buckets.set(day.toISOString().slice(0, 10), 0);
     }
 
+    if (!maintenanceDataAvailable || maintenance.some((record) => {
+      const status = String(field(record, "status") || "").toLowerCase();
+      if (status === "cancelled") return false;
+      const scheduledDate = getDateValue(record, ["scheduled_at", "scheduledAt"]);
+      return (status === "in_progress" || (scheduledDate && scheduledDate >= reportingWindow.start && scheduledDate <= reportingWindow.end))
+        && getMaintenanceMinutes(record, reportingWindow.start, reportingWindow.end, now) == null;
+    })) return [];
+
     maintenance.forEach((record) => {
       const status = String(field(record, "status") || "").toLowerCase();
-      if (["completed", "cancelled"].includes(status)) return;
-      const startDate = getDateValue(record, ["scheduled_at", "scheduledAt", "started_at", "startedAt"]);
-      const endDate = getDateValue(record, ["performed_at", "performedAt", "completed_at", "completedAt", "finished_at", "finishedAt"]);
+      if (status === "cancelled") return;
+      const startDate = getDateValue(record, ["actual_started_at", "actualStartedAt", "started_at", "startedAt", "performed_at", "performedAt"]);
+      const endDate = getDateValue(record, ["actual_ended_at", "actualEndedAt", "performed_at", "performedAt", "completed_at", "completedAt", "finished_at", "finishedAt"]);
       if (!startDate || !endDate) return;
       const key = startDate.toISOString().slice(0, 10);
       if (!buckets.has(key)) return;
-      buckets.set(key, buckets.get(key)! + getMaintenanceMinutes(record) / 60);
+      const minutes = getMaintenanceMinutes(record, reportingWindow.start, reportingWindow.end, now);
+      if (minutes != null) buckets.set(key, buckets.get(key)! + minutes / 60);
     });
 
     return [...buckets.entries()].map(([date, hours]) => ({
@@ -316,25 +376,36 @@ export default function FvmAnalyticsDashboard() {
       label: new Date(`${date}T00:00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric" }),
       hours,
     }));
-  }, [maintenance, currentWindow, range]);
+  }, [maintenance, maintenanceDataAvailable, reportingWindow, range, now, selectedDate]);
 
   const utilizationRows = useMemo<DetailRow[]>(() => {
     return filteredVehicleRows.map((row) => {
       const vehicleId = resolveVehicleId(row.vehicle);
       const vehicleTrips = filteredTrips.filter((trip) => String(field(trip, "vehicle_id", "vehicleId") || "") === vehicleId);
-      const tripMinutes = vehicleTrips.reduce((sum, trip) => sum + getTripDurationMinutes(trip), 0);
-      const distanceKm = vehicleTrips.reduce((sum, trip) => sum + getTripDistanceKm(trip), 0);
+      const tripMinutesList = vehicleTrips.map((trip) => getTripDurationMinutes(trip, reportingWindow.start, reportingWindow.end, now)).filter((value): value is number => value != null);
+      const tripMinutes = tripMinutesList.reduce((sum, value) => sum + value, 0);
+      const distanceList = vehicleTrips.map(getTripDistanceKm).filter((value): value is number => value != null);
+      const distanceKm = vehicleTrips.length > 0 && distanceList.length !== vehicleTrips.length
+        ? null
+        : distanceList.reduce((sum, value) => sum + value, 0);
       const loadKg = vehicleTrips.reduce((sum, trip) => sum + getTripLoadKg(trip), 0);
       const capacityKg = safeNumber(field(row.vehicle, "capacity_kg", "capacityKg", "capacity")) ?? 0;
-      const downtimeMinutes = maintenance.reduce((sum, record) => {
+      const downtimeValues = maintenance.map((record) => {
         const recordVehicleId = String(field(record, "vehicle_id", "vehicleId") || "");
-        if (recordVehicleId !== vehicleId) return sum;
-        const status = String(field(record, "status") || "").toLowerCase();
-        if (["completed", "cancelled"].includes(status)) return sum;
-        return sum + getMaintenanceMinutes(record);
-      }, 0);
+        if (recordVehicleId !== vehicleId || String(field(record, "status") || "").toLowerCase() === "cancelled") return null;
+        return getMaintenanceMinutes(record, reportingWindow.start, reportingWindow.end, now);
+      }).filter((value): value is number => value != null);
+      const hasUnknownDowntime = maintenanceDataAvailable && maintenance.some((record) => {
+        const date = getDateValue(record, ["scheduled_at", "scheduledAt"]);
+        return String(field(record, "vehicle_id", "vehicleId") || "") === vehicleId && date != null && date >= reportingWindow.start && date <= reportingWindow.end && String(field(record, "status") || "").toLowerCase() !== "cancelled" && getMaintenanceMinutes(record, reportingWindow.start, reportingWindow.end, now) == null;
+      });
+      const downtimeMinutes = !maintenanceDataAvailable || hasUnknownDowntime ? null : downtimeValues.reduce((sum, value) => sum + value, 0);
       const hoursAvailable = Math.max(availableOperatingMinutesPerVehicle / 60, 0);
-      const utilization = hoursAvailable > 0 ? Math.min((tripMinutes / Math.max(hoursAvailable * 60 - downtimeMinutes, 1)) * 100, 100) : 0;
+      const utilization = !tripDataAvailable || (row.status !== "Available" && row.status !== "On Trip")
+        ? null
+        : hoursAvailable <= 0 || tripMinutesList.length !== vehicleTrips.length
+          ? null
+          : (tripMinutes / (hoursAvailable * 60)) * 100;
 
       return {
         id: vehicleId,
@@ -351,22 +422,23 @@ export default function FvmAnalyticsDashboard() {
         activeTripId: row.activeTrip ? String(field(row.activeTrip, "id") || "") : null,
       };
     });
-  }, [filteredVehicleRows, filteredTrips, maintenance, availableOperatingMinutesPerVehicle]);
+  }, [filteredVehicleRows, filteredTrips, maintenance, maintenanceDataAvailable, tripDataAvailable, availableOperatingMinutesPerVehicle, reportingWindow, now]);
 
-  const rankedRows = useMemo(() => [...utilizationRows].sort((left, right) => right.utilization - left.utilization), [utilizationRows]);
-  const utilizationByVehicle = useMemo(() => rankedRows.slice(0, 8).map((row) => ({ vehicle: row.plate, utilization: Number(row.utilization.toFixed(1)), trips: row.trips, distance: row.distanceKm })), [rankedRows]);
+  const rankedRows = useMemo(() => [...utilizationRows].sort((left, right) => (right.utilization ?? -1) - (left.utilization ?? -1)), [utilizationRows]);
+  const leastUtilizedRow = [...rankedRows].reverse().find((row) => row.utilization != null) ?? null;
+  const utilizationByVehicle = useMemo(() => rankedRows.filter((row) => row.utilization != null).slice(0, 8).map((row) => ({ vehicle: row.plate, utilization: Number(row.utilization!.toFixed(1)), trips: row.trips })), [rankedRows]);
 
   const metricCards = useMemo(
     () => [
       { key: "vehicles", label: "Vehicles", value: `${filteredVehicleRows.length}`, icon: Truck, tone: "bg-pink-50 text-pink-700", delta: calcDelta(filteredVehicleRows.length, Math.max(vehicles.length - filteredVehicleRows.length, 0)) },
-      { key: "utilization", label: "Utilization", value: `${utilizationSummary.timeUtilization.toFixed(1)}%`, icon: Gauge, tone: "bg-rose-50 text-rose-700", delta: calcDelta(utilizationSummary.timeUtilization, baselineUtilization) },
-      { key: "completed", label: "Completed trips", value: `${utilizationSummary.completedCount}`, icon: Check, tone: "bg-emerald-50 text-emerald-700", delta: calcDelta(utilizationSummary.completedCount, Math.max(previousTrips.filter(isCompletedFleetTrip).length, 0)) },
-      { key: "delayed", label: "Delayed trips", value: `${utilizationSummary.delayedCount}`, icon: AlertTriangle, tone: "bg-amber-50 text-amber-700", delta: calcDelta(utilizationSummary.delayedCount, Math.max(previousTrips.filter((trip) => isDelayedFleetTrip(trip, now)).length, 0)) },
-      { key: "distance", label: "Distance", value: `${formatCompactNumber(utilizationSummary.distanceKm, " km")}`, icon: Route, tone: "bg-sky-50 text-sky-700", delta: calcDelta(utilizationSummary.distanceKm, previousTrips.reduce((sum, trip) => sum + getTripDistanceKm(trip), 0)) },
-      { key: "downtime", label: "Downtime", value: `${formatHours(utilizationSummary.maintenanceMinutes / 60)}`, icon: Wrench, tone: "bg-amber-50 text-amber-700", delta: calcDelta(utilizationSummary.maintenanceMinutes / 60, previousWindow ? previousTrips.reduce((sum, trip) => sum + 0, 0) : 0) },
+      { key: "utilization", label: "Utilization", value: formatPercent(utilizationSummary.timeUtilization), icon: Gauge, tone: "bg-rose-50 text-rose-700", delta: null },
+      { key: "completed", label: "Completed trips", value: `${utilizationSummary.completedCount}`, icon: Check, tone: "bg-emerald-50 text-emerald-700", delta: null },
+      { key: "delayed", label: "Delayed trips", value: `${utilizationSummary.delayedCount}`, icon: AlertTriangle, tone: "bg-amber-50 text-amber-700", delta: null },
+      { key: "distance", label: "Distance", value: formatDistanceKm(utilizationSummary.distanceKm), icon: Route, tone: "bg-sky-50 text-sky-700", delta: null },
+      { key: "downtime", label: "Downtime", value: utilizationSummary.maintenanceMinutes == null ? "—" : formatHours(utilizationSummary.maintenanceMinutes / 60), icon: Wrench, tone: "bg-amber-50 text-amber-700", delta: null },
       { key: "trips-per-vehicle", label: "Trips / vehicle", value: `${utilizationSummary.averageTripsPerVehicle.toFixed(1)}`, icon: Clock3, tone: "bg-violet-50 text-violet-700", delta: null },
     ],
-    [filteredVehicleRows.length, vehicles.length, utilizationSummary, baselineUtilization, previousTrips, now, previousWindow]);
+    [filteredVehicleRows.length, vehicles.length, utilizationSummary]);
 
   const tableRows = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -374,12 +446,12 @@ export default function FvmAnalyticsDashboard() {
       .filter((row) => !term || row.plate.toLowerCase().includes(term) || row.type.toLowerCase().includes(term) || row.status.toLowerCase().includes(term))
       .sort((left, right) => {
         switch (sortKey) {
-          case "distanceKm": return right.distanceKm - left.distanceKm;
+          case "distanceKm": return (right.distanceKm ?? -1) - (left.distanceKm ?? -1);
           case "trips": return right.trips - left.trips;
           case "completedTrips": return right.completedTrips - left.completedTrips;
-          case "downtimeMinutes": return right.downtimeMinutes - left.downtimeMinutes;
+          case "downtimeMinutes": return (right.downtimeMinutes ?? -1) - (left.downtimeMinutes ?? -1);
           case "capacityKg": return right.capacityKg - left.capacityKg;
-          default: return right.utilization - left.utilization;
+          default: return (right.utilization ?? -1) - (left.utilization ?? -1);
         }
       });
   }, [rankedRows, sortKey, query]);
@@ -397,8 +469,8 @@ export default function FvmAnalyticsDashboard() {
       utilization_pct: row.utilization,
       trips: row.trips,
       completed_trips: row.completedTrips,
-      distance_km: row.distanceKm,
-      downtime_hours: row.downtimeMinutes / 60,
+      distance_km: row.distanceKm ?? "",
+      downtime_hours: row.downtimeMinutes == null ? "" : row.downtimeMinutes / 60,
       capacity_kg: row.capacityKg,
       load_kg: row.loadKg,
     }[column] ?? "")))]
@@ -439,7 +511,7 @@ export default function FvmAnalyticsDashboard() {
 
               <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
                 <div className="rounded-full border border-pink-200 bg-pink-50 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.15em] text-pink-700">
-                  Updated {updatedAt ? new Date(updatedAt).toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }) : "—"}
+                  Data refreshed {updatedAt ? new Date(updatedAt).toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }) : "—"}
                 </div>
                 <button type="button" onClick={() => void loadData(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-pink-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-pink-50 disabled:opacity-60">
                   <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> Refresh
@@ -532,7 +604,7 @@ export default function FvmAnalyticsDashboard() {
                           <h2 className="mt-1 text-xl font-black text-slate-900">Operating efficiency</h2>
                         </div>
                         <div className="rounded-full border border-pink-200 bg-pink-50 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.14em] text-pink-700">
-                          Formula: trip minutes ÷ available minutes
+                          Formula: trip minutes / available minutes x 100
                         </div>
                       </div>
 
@@ -543,40 +615,45 @@ export default function FvmAnalyticsDashboard() {
                         </div>
                         <div className="rounded-2xl bg-slate-50 p-3">
                           <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Trip time</div>
-                          <div className="mt-2 text-2xl font-black text-slate-900">{formatHours(utilizationSummary.tripMinutes / 60)}</div>
+                          <div className="mt-2 text-2xl font-black text-slate-900">{tripTimeDisplay}</div>
                         </div>
                         <div className="rounded-2xl bg-emerald-50 p-3">
                           <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Distance</div>
-                          <div className="mt-2 text-2xl font-black text-slate-900">{formatCompactNumber(utilizationSummary.distanceKm, " km")}</div>
+                          <div className="mt-2 text-2xl font-black text-slate-900">{formatDistanceKm(utilizationSummary.distanceKm)}</div>
                         </div>
                       </div>
 
                       <div className="mt-5 rounded-2xl border border-pink-100 bg-slate-50/80 p-4 text-sm text-slate-700">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Current calculation</span>
-                          <span className="text-[10px] text-slate-500">{formatHours(utilizationSummary.tripMinutes / 60)} ÷ {formatHours(utilizationSummary.totalAvailableMinutes / 60)} available</span>
+                          <span className="text-[10px] text-slate-500">{tripTimeDisplay} ÷ {availableTimeDisplay} available</span>
                         </div>
                         <p className="mt-2">
-                          {formatCompactNumber(utilizationSummary.tripMinutes / 60, " hours")} of active trip time across {filteredVehicleRows.length || 0} vehicles, with {formatHours(utilizationSummary.maintenanceMinutes / 60)} recorded downtime in the same reporting window.
+                          {utilizationSummary.timeUtilization == null
+                            ? "Utilization is unavailable because there are no eligible vehicles with recorded trip time or no available operating minutes in this reporting window."
+                            : `${tripTimeDisplay} active trip time ÷ ${availableTimeDisplay} available operating time = ${formatPercent(utilizationSummary.timeUtilization)} across ${utilizationSummary.eligibleVehicleCount} eligible vehicles.`}
+                          {` Recorded downtime: ${maintenanceDataAvailable ? downtimeDisplay : "unavailable"}.`}
                         </p>
                       </div>
 
                       <div className="mt-5 h-64">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={[
-                            { name: "Trip time", value: utilizationSummary.tripMinutes / 60, fill: "#ec4899" },
-                            { name: "Downtime", value: utilizationSummary.maintenanceMinutes / 60, fill: "#f59e0b" },
-                            { name: "Idle time", value: Math.max((utilizationSummary.totalAvailableMinutes - utilizationSummary.tripMinutes - utilizationSummary.maintenanceMinutes) / 60, 0), fill: "#e2e8f0" },
-                          ]}>
-                            <CartesianGrid stroke="#fce7f3" strokeDasharray="3 3" vertical={false} />
-                            <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                            <YAxis tick={{ fontSize: 10 }} />
-                            <Tooltip formatter={(value) => `${Number(value ?? 0).toFixed(1)}h`} />
-                            <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                              {["#ec4899", "#f59e0b", "#e2e8f0"].map((fill, index) => <Cell key={index} fill={fill} />)}
-                            </Bar>
-                          </BarChart>
-                        </ResponsiveContainer>
+                        {operatingEfficiencyChartData.length ? (
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={operatingEfficiencyChartData}>
+                              <CartesianGrid stroke="#fce7f3" strokeDasharray="3 3" vertical={false} />
+                              <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                              <YAxis tick={{ fontSize: 10 }} />
+                              <Tooltip formatter={(value) => `${Number(value ?? 0).toFixed(1)}h`} />
+                              <Bar dataKey="value" radius={[8, 8, 0, 0]}>
+                                {operatingEfficiencyChartData.map((item) => <Cell key={item.name} fill={item.fill} />)}
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        ) : (
+                          <div className="flex h-full items-center justify-center rounded-2xl bg-slate-50 px-6 text-center text-sm text-slate-500">
+                            Actual trip time and downtime records are unavailable for this period.
+                          </div>
+                        )}
                       </div>
                     </article>
 
@@ -649,15 +726,21 @@ export default function FvmAnalyticsDashboard() {
                         <Wrench className="h-4 w-4 text-pink-700" />
                       </div>
                       <div className="mt-4 h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={maintenanceTrend}>
-                            <CartesianGrid stroke="#fce7f3" strokeDasharray="3 3" vertical={false} />
-                            <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                            <YAxis tick={{ fontSize: 10 }} />
-                            <Tooltip formatter={(value) => `${Number(value ?? 0).toFixed(1)}h`} />
-                            <Bar dataKey="hours" radius={[8, 8, 0, 0]} fill="#f59e0b" />
-                          </BarChart>
-                        </ResponsiveContainer>
+                        {maintenanceTrend.length ? (
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={maintenanceTrend}>
+                              <CartesianGrid stroke="#fce7f3" strokeDasharray="3 3" vertical={false} />
+                              <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                              <YAxis tick={{ fontSize: 10 }} />
+                              <Tooltip formatter={(value) => `${Number(value ?? 0).toFixed(1)}h`} />
+                              <Bar dataKey="hours" radius={[8, 8, 0, 0]} fill="#f59e0b" />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        ) : (
+                          <div className="flex h-full items-center justify-center rounded-2xl bg-slate-50 px-6 text-center text-sm text-slate-500">
+                            Actual downtime records are unavailable for this reporting period.
+                          </div>
+                        )}
                       </div>
                     </article>
                   </section>
@@ -700,14 +783,14 @@ export default function FvmAnalyticsDashboard() {
                       <div className="mt-4 space-y-3 text-sm">
                         {rankedRows.length > 0 && (
                           <>
-                            {rankedRows[0] && rankedRows[0].utilization >= 80 && (
+                            {rankedRows[0]?.utilization != null && rankedRows[0].utilization >= 80 && (
                               <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
                                 <span className="font-black">High utilization:</span> {rankedRows[0].plate} is above 80% utilization and may need additional route balancing or maintenance planning.
                               </div>
                             )}
-                            {rankedRows[rankedRows.length - 1] && rankedRows[rankedRows.length - 1].utilization <= 25 && (
+                            {leastUtilizedRow?.utilization != null && leastUtilizedRow.utilization <= 25 && (
                               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-800">
-                                <span className="font-black">Underused asset:</span> {rankedRows[rankedRows.length - 1].plate} remains below 25% utilization and may warrant reallocation or scheduling review.
+                                <span className="font-black">Underused asset:</span> {leastUtilizedRow.plate} remains below 25% utilization and may warrant reallocation or scheduling review.
                               </div>
                             )}
                           </>
@@ -717,9 +800,9 @@ export default function FvmAnalyticsDashboard() {
                             <span className="font-black">Delivery pressure:</span> {utilizationSummary.delayedCount} delayed trips are affecting service consistency. Review active assignments and ETA thresholds.
                           </div>
                         )}
-                        {utilizationSummary.maintenanceMinutes > 0 && (
+                        {utilizationSummary.maintenanceMinutes != null && utilizationSummary.maintenanceMinutes > 0 && (
                           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-800">
-                            <span className="font-black">Maintenance load:</span> {formatHours(utilizationSummary.maintenanceMinutes / 60)} of downtime has been recorded, reducing available operating time during this window.
+                            <span className="font-black">Maintenance load:</span> {downtimeDisplay} of actual recorded downtime during this window.
                           </div>
                         )}
                         {utilizationSummary.capacityUtilization > 0 && (
@@ -777,11 +860,11 @@ export default function FvmAnalyticsDashboard() {
                               <td className="px-3 py-3 font-mono font-black text-pink-700">{row.plate}</td>
                               <td className="px-3 py-3">{row.type}</td>
                               <td className="px-3 py-3"><span className="rounded-full bg-slate-100 px-2 py-1 font-semibold text-slate-700">{row.status}</span></td>
-                              <td className="px-3 py-3 font-black text-slate-900">{formatPercent(row.utilization)}</td>
+                              <td className="px-3 py-3 font-black text-slate-900">{formatPercent(row.utilization ?? 0)}</td>
                               <td className="px-3 py-3">{row.trips}</td>
                               <td className="px-3 py-3">{row.completedTrips}</td>
-                              <td className="px-3 py-3">{formatCompactNumber(row.distanceKm, " km")}</td>
-                              <td className="px-3 py-3">{row.downtimeMinutes > 0 ? formatHours(row.downtimeMinutes / 60) : "—"}</td>
+                              <td className="px-3 py-3">{formatDistanceKm(row.distanceKm ?? 0)}</td>
+                              <td className="px-3 py-3">{row.downtimeMinutes == null ? "—" : formatHours(row.downtimeMinutes / 60)}</td>
                               <td className="px-3 py-3">{row.capacityKg > 0 ? formatCompactNumber(row.capacityKg, " kg") : "—"}</td>
                             </tr>
                           )) : (
@@ -856,7 +939,7 @@ export default function FvmAnalyticsDashboard() {
                       <tr key={String(field(trip, "id") || index)}>
                         <td className="px-3 py-2 font-mono font-black text-pink-700">{String(field(trip, "id") || "Trip")}</td>
                         <td className="px-3 py-2">{String(field(trip, "status") || "Unknown")}</td>
-                        <td className="px-3 py-2">{formatCompactNumber(getTripDistanceKm(trip), " km")}</td>
+                        <td className="px-3 py-2">{formatDistanceKm(getTripDistanceKm(trip))}</td>
                         <td className="px-3 py-2">{getTripLoadKg(trip) > 0 ? `${formatCompactNumber(getTripLoadKg(trip), " kg")}` : "—"}</td>
                       </tr>
                     ))}

@@ -57,7 +57,9 @@ export default function CustomCursor({ containerRef }: CustomCursorProps) {
         };
         const handleOver = (e: MouseEvent) => {
             const target = e.target as HTMLElement | null;
-            setHoveringInteractive(!!target?.closest(INTERACTIVE_SELECTOR));
+            const ignoreCustomCursor = Boolean(target?.closest("[data-cursor-ignore]"));
+            setVisible(!ignoreCustomCursor);
+            setHoveringInteractive(!ignoreCustomCursor && !!target?.closest(INTERACTIVE_SELECTOR));
         };
 
         const unsubArrowX = arrowX.on("change", syncConnector);

@@ -29,7 +29,20 @@ function incidentToAlert(incident: AlertRecord) {
     trip_id: incident.trip_id || null,
     booking_id: incident.booking_id || null,
     action_required: severity === "CRITICAL" || severity === "HIGH",
-    metadata: { reason: incident.description || incident.details || null, photo_url: incident.photo_url || null, reported_at: incident.reported_at || incident.created_at || null },
+    metadata: {
+      reason: incident.description || incident.details || null,
+      photo_url: incident.photo_url || incident.evidence_url || null,
+      reported_at: incident.reported_at || incident.created_at || null,
+      reported_by: incident.reported_by || incident.created_by || null,
+      location: incident.location || incident.address || null,
+      latitude: incident.latitude ?? null,
+      longitude: incident.longitude ?? null,
+      injury_details: incident.injury_details || incident.injuries || null,
+      damage_details: incident.damage_details || incident.damage_description || null,
+      investigation_status: incident.investigation_status || incident.status || null,
+      corrective_actions: incident.corrective_actions || null,
+      resolution_details: incident.resolution_details || incident.resolution_notes || null,
+    },
   };
 }
 
@@ -41,6 +54,7 @@ function notificationToAlert(notification: AlertRecord) {
     alert_type: type,
     category: /MAINT|SERVICE/.test(type) || /maintenance|service/.test(text) ? "MAINTENANCE" : "OPERATIONS",
     severity,
+    status: notification.is_read ? "ACKNOWLEDGED" : "ACTIVE",
     title: notification.title || "Operational notification",
     message: notification.message || "Notification requires review.",
     source_type: "NOTIFICATION",
@@ -177,6 +191,26 @@ export async function listAlerts(
 
 export async function transitionAlert(supabase: SupabaseClient, id: string, status: string, actorId: string) {
   const nextStatus = normalizeStatus(status);
+  const syntheticPrefix = "NOTIFICATION:";
+  if (id.startsWith(syntheticPrefix)) {
+    const notificationId = id.slice(syntheticPrefix.length);
+    if (!notificationId) throw new Error("Notification ID is missing.");
+    const { data: notification, error } = await supabase
+      .from("notifications")
+      .update({ is_read: true })
+      .eq("id", notificationId)
+      .select("*")
+      .maybeSingle();
+    if (error) throw error;
+    if (!notification) throw new Error("Notification not found.");
+    return {
+      ...fallbackAlert(notificationToAlert(notification as AlertRecord)),
+      id,
+      status: nextStatus,
+      updated_at: new Date().toISOString(),
+      acknowledged_by: actorId,
+    };
+  }
   const { data: current, error: readError } = await supabase.from("alerts").select("*").eq("id", id).maybeSingle();
   if (readError || !current) throw readError || new Error("Alert not found");
   const now = new Date().toISOString();
@@ -208,4 +242,192 @@ export async function listAlertHistory(supabase: SupabaseClient, userId: string,
   }
   if (role !== "driver") return data || [];
   return (data || []).filter((entry) => entry.alerts?.driver_id === userId);
+}
+
+type SystemActivity = {
+  id: string;
+  timestamp: string | null;
+  category: string;
+  action: string;
+  description: string;
+  module: string;
+  actor_id: string | null;
+  actor_name: string | null;
+  actor_role: string | null;
+  related_id: string | null;
+  previous_value: string | null;
+  new_value: string | null;
+  href: string | null;
+};
+
+export async function listSystemHistory(supabase: SupabaseClient, userId: string, role: string) {
+  const isDriver = role === "driver";
+  const [alertResult, tripEventResult, supplyEventResult, roleAuditResult, maintenanceAuditResult, costAuditResult, tripsResult, supplyItemsResult] = await Promise.all([
+    supabase.from("alert_history").select("*, alerts(title,category,severity,source_type,source_id,driver_id,vehicle_id,trip_id,booking_id)").order("created_at", { ascending: false }).limit(500),
+    supabase.from("trip_events").select("*").order("created_at", { ascending: false }).limit(500),
+    supabase.from("trip_supply_item_events").select("*").order("created_at", { ascending: false }).limit(500),
+    role === "admin"
+      ? supabase.from("role_change_audit").select("*").order("created_at", { ascending: false }).limit(300)
+      : Promise.resolve({ data: [], error: null }),
+    supabase.from("maintenance_automation_audit").select("*").limit(500),
+    supabase.from("maintenance_cost_audit").select("*").limit(300),
+    supabase.from("trips").select("id,driver_id,booking_id,route_plan_id,vehicle_id").limit(2000),
+    supabase.from("trip_supply_items").select("id,item_name,trip_id").limit(2000),
+  ]);
+
+  const tripRows = tripsResult.error ? [] : (tripsResult.data || []) as AlertRecord[];
+  const driverVehicleIds = new Set(tripRows.filter((trip) => String(trip.driver_id || "") === userId).map((trip) => String(trip.vehicle_id || "")).filter(Boolean));
+  const tripById = new Map(tripRows.map((trip) => [String(trip.id), trip]));
+  const supplyItems = supplyItemsResult.error ? [] : (supplyItemsResult.data || []) as AlertRecord[];
+  const supplyItemById = new Map(supplyItems.map((item) => [String(item.id), item]));
+  const activities: SystemActivity[] = [];
+  const unavailableSources: string[] = [];
+  const noteUnavailable = (label: string, error: { message?: string } | null) => {
+    if (error) unavailableSources.push(label);
+  };
+
+  noteUnavailable("Alert lifecycle", alertResult.error);
+  noteUnavailable("Trip events", tripEventResult.error);
+  noteUnavailable("Supply trip events", supplyEventResult.error);
+  noteUnavailable("Maintenance audit", maintenanceAuditResult.error);
+  noteUnavailable("Maintenance cost audit", costAuditResult.error);
+  if (role === "admin" && roleAuditResult.error) noteUnavailable("Role changes", roleAuditResult.error);
+
+  for (const entry of (alertResult.data || []) as AlertRecord[]) {
+    const alert = entry.alerts && typeof entry.alerts === "object" ? entry.alerts as AlertRecord : {};
+    if (isDriver && String(alert.driver_id || "") !== userId) continue;
+    const previous = entry.previous_status == null ? null : String(entry.previous_status);
+    const next = entry.new_status == null ? null : String(entry.new_status);
+    activities.push({
+      id: `alert:${String(entry.id)}`,
+      timestamp: entry.created_at ? String(entry.created_at) : null,
+      category: String(alert.category || "Notifications"),
+      action: String(entry.action || "Alert update"),
+      description: String(entry.description || `${entry.action || "Alert updated"}: ${alert.title || "Operational alert"}`),
+      module: "Alerts",
+      actor_id: entry.actor_id ? String(entry.actor_id) : null,
+      actor_name: null,
+      actor_role: null,
+      related_id: entry.alert_id ? String(entry.alert_id) : null,
+      previous_value: previous,
+      new_value: next,
+      href: alert.source_type === "INCIDENT_REPORT" ? "/driver/safety" : alert.category === "MAINTENANCE" ? "/fvm/maintenance" : alert.vehicle_id ? `/fvm/inventory?vehicle=${encodeURIComponent(String(alert.vehicle_id))}` : alert.booking_id ? "/vrds/bookings" : alert.trip_id ? "/vrds/missions" : "/alerts",
+    });
+  }
+
+  for (const entry of (tripEventResult.data || []) as AlertRecord[]) {
+    const tripId = String(entry.trip_id || "");
+    const trip = tripById.get(tripId);
+    if (isDriver && (!trip || String(trip.driver_id || "") !== userId)) continue;
+    activities.push({
+      id: `trip:${String(entry.id)}`,
+      timestamp: entry.created_at ? String(entry.created_at) : null,
+      category: "Transport",
+      action: String(entry.status || "Trip update"),
+      description: String(entry.remarks || `Trip ${tripId} status recorded as ${String(entry.status || "updated").replace(/_/g, " ")}.`),
+      module: "Trips",
+      actor_id: entry.created_by ? String(entry.created_by) : null,
+      actor_name: null,
+      actor_role: null,
+      related_id: tripId || null,
+      previous_value: null,
+      new_value: String(entry.status || "") || null,
+      href: "/vrds/missions",
+    });
+  }
+
+  for (const entry of (supplyEventResult.data || []) as AlertRecord[]) {
+    const tripId = String(entry.trip_id || "");
+    const trip = tripById.get(tripId);
+    if (isDriver && (!trip || String(trip.driver_id || "") !== userId)) continue;
+    const item = supplyItemById.get(String(entry.supply_item_id || ""));
+    activities.push({
+      id: `supply:${String(entry.id)}`,
+      timestamp: entry.created_at ? String(entry.created_at) : null,
+      category: "Supply delivery",
+      action: String(entry.status || "Supply update"),
+      description: `${item?.item_name || "Supply item"}${entry.remarks ? `  -  ${String(entry.remarks)}` : ` marked ${String(entry.status || "updated").replace(/_/g, " ")}.`}`,
+      module: "Supply Operations",
+      actor_id: entry.created_by ? String(entry.created_by) : null,
+      actor_name: null,
+      actor_role: null,
+      related_id: tripId || String(entry.supply_item_id || "") || null,
+      previous_value: null,
+      new_value: String(entry.status || "") || null,
+      href: "/vrds/supply-operations",
+    });
+  }
+
+  for (const entry of (roleAuditResult.data || []) as AlertRecord[]) {
+    activities.push({
+      id: `role:${String(entry.id)}`,
+      timestamp: entry.created_at ? String(entry.created_at) : null,
+      category: "Access control",
+      action: "Role changed",
+      description: `User ${String(entry.target_user || "not recorded")} changed role from ${String(entry.old_role || "not recorded")} to ${String(entry.new_role || "not recorded")}.`,
+      module: "User accounts",
+      actor_id: entry.changed_by ? String(entry.changed_by) : null,
+      actor_name: null,
+      actor_role: null,
+      related_id: entry.target_user ? String(entry.target_user) : null,
+      previous_value: entry.old_role ? String(entry.old_role) : null,
+      new_value: entry.new_role ? String(entry.new_role) : null,
+      href: "/users",
+    });
+  }
+
+  for (const entry of (maintenanceAuditResult.data || []) as AlertRecord[]) {
+    if (isDriver && !driverVehicleIds.has(String(entry.vehicle_id || ""))) continue;
+    const details = entry.details && typeof entry.details === "object" ? entry.details as AlertRecord : {};
+    activities.push({
+      id: `maintenance:${String(entry.id || entry.event_key)}`,
+      timestamp: String(entry.calculated_at || entry.created_at || entry.updated_at || "") || null,
+      category: "Maintenance",
+      action: String(entry.source || "Maintenance evaluation").replace(/_/g, " "),
+      description: `${String(details.maintenance_type || "Vehicle maintenance")}  -  ${String(details.work_performed || entry.attention_status || "Maintenance status evaluated")}`,
+      module: "Fleet maintenance",
+      actor_id: entry.actor_id ? String(entry.actor_id) : null,
+      actor_name: null,
+      actor_role: null,
+      related_id: String(details.maintenance_record_id || entry.source_id || "") || null,
+      previous_value: details.previous_status ? String(details.previous_status) : null,
+      new_value: details.current_status ? String(details.current_status) : entry.attention_status ? String(entry.attention_status) : null,
+      href: entry.vehicle_id ? `/fvm/inventory?vehicle=${encodeURIComponent(String(entry.vehicle_id))}` : "/fvm/maintenance",
+    });
+  }
+
+  for (const entry of (costAuditResult.data || []) as AlertRecord[]) {
+    if (isDriver) continue;
+    activities.push({
+      id: `maintenance-cost:${String(entry.id)}`,
+      timestamp: String(entry.changed_at || entry.created_at || "") || null,
+      category: "Maintenance cost",
+      action: String(entry.action || "Cost updated"),
+      description: String(entry.description || `Maintenance cost review ${entry.new_status ? `changed to ${entry.new_status}` : "updated"}.`),
+      module: "Fleet maintenance",
+      actor_id: entry.actor_id ? String(entry.actor_id) : null,
+      actor_name: null,
+      actor_role: null,
+      related_id: entry.maintenance_record_id ? String(entry.maintenance_record_id) : null,
+      previous_value: entry.previous_status ? String(entry.previous_status) : null,
+      new_value: entry.new_status ? String(entry.new_status) : null,
+      href: "/fvm/maintenance",
+    });
+  }
+
+  const actorIds = [...new Set(activities.map((activity) => activity.actor_id).filter((id): id is string => Boolean(id)))];
+  if (actorIds.length) {
+    const { data: users, error } = await supabase.from("users").select("id,full_name,email,role").in("id", actorIds);
+    if (!error) {
+      const userById = new Map((users || []).map((user) => [String(user.id), user]));
+      activities.forEach((activity) => {
+        const actor = activity.actor_id ? userById.get(activity.actor_id) : null;
+        activity.actor_name = actor?.full_name || actor?.email || null;
+        activity.actor_role = actor?.role ? String(actor.role) : null;
+      });
+    } else noteUnavailable("Activity users", error);
+  }
+
+  activities.sort((a, b) => (Date.parse(b.timestamp || "") || 0) - (Date.parse(a.timestamp || "") || 0));
+  return { activities, unavailable_sources: [...new Set(unavailableSources)] };
 }

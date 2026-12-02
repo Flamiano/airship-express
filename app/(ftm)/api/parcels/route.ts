@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
-import { createFtmServiceClient, createFtmParcelClient } from "../../lib/server/ftmSupabase";
-import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../lib/server/ftmCourier";
-import { isParcelAvailableForRoutePlanning, isParcelTableError, normalizeParcelResponse } from "../../lib/server/ftmParcels";
+import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
+import { AIRSHIP_COURIER_NAME, getAirshipCouriers } from "../../lib/server/ftmCourier";
+import { FTM_PARCELS_SCHEMA_SETUP, isParcelAvailableForRoutePlanning, isParcelTableError, normalizeParcelResponse } from "../../lib/server/ftmParcels";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ function isPermissionError(error: unknown) {
   return /permission denied|not authorized|rls|role .* has no privilege|cannot access|query.*denied/i.test(String((error as { message?: string })?.message || error || ""));
 }
 
-async function fetchParcelRows(client: ReturnType<typeof createFtmParcelClient>, requestedStatus: string) {
+async function fetchParcelRows(client: ReturnType<typeof createFtmOwnedParcelClient>, requestedStatus: string) {
   if (!client) return { data: null, error: { message: "Database not configured" } };
   const rows: Record<string, unknown>[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -37,22 +37,14 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const requestedStatus = String(url.searchParams.get("status") || "").trim();
   const historyMode = String(url.searchParams.get("history") || "").toLowerCase() === "true";
-  const supabase = createFtmParcelClient();
+  const supabase = createFtmOwnedParcelClient();
   if (!supabase) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
 
-  let { data, error } = await fetchParcelRows(supabase, requestedStatus);
-  if (error && isPermissionError(error)) {
-    const serviceClient = createFtmServiceClient();
-    if (serviceClient) {
-      const result = await fetchParcelRows(serviceClient, requestedStatus);
-      data = result.data;
-      error = result.error;
-    }
-  }
+  const { data, error } = await fetchParcelRows(supabase, requestedStatus);
   if (error) {
     if (isPermissionError(error)) return NextResponse.json({ error: "Database access to parcel records is not configured." }, { status: 403 });
     if (isParcelTableError(error)) {
-      return NextResponse.json({ error: "The FTM parcels table has not been created yet.", migration: "supabase/migrations/20261009_create_ftm_parcels.sql" }, { status: 503 });
+      return NextResponse.json({ error: "The public.parcels table is missing from the configured FTM Supabase project.", setupSql: FTM_PARCELS_SCHEMA_SETUP }, { status: 503 });
     }
     if (/fetch failed|econnreset|enotfound|etimedout|network error|connection closed/i.test(error.message)) {
       return NextResponse.json({ error: `Unable to reach the parcel database: ${error.message}` }, { status: 503 });
@@ -60,28 +52,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message || "Failed to fetch parcels" }, { status: 500 });
   }
   const rows = Array.isArray(data) ? data : [];
-  let airshipCouriers: Awaited<ReturnType<typeof getAirshipCouriers>> = [];
-  try { airshipCouriers = await getAirshipCouriers(context.serviceClient); } catch (courierError) {
-    return NextResponse.json({ error: "Unable to resolve Airship Express parcel scope.", details: courierError instanceof Error ? courierError.message : String(courierError) }, { status: 500 });
-  }
-  const courierIds = new Set(airshipCouriers.map((courier) => courier.id));
-  const routePlanIds = [...new Set(rows.map((parcel) => String(parcel.route_plan_id || "")).filter(Boolean))];
-  const routePlansResult = routePlanIds.length
-    ? await context.serviceClient.from("route_plans").select("id,courier,courier_id").in("id", routePlanIds)
-    : { data: [], error: null };
-  if (routePlansResult.error) return NextResponse.json({ error: `Unable to filter parcels by route: ${routePlansResult.error.message}` }, { status: 500 });
-  const airshipRouteIds = new Set((routePlansResult.data || []).filter((routePlan) => belongsToAirshipCourier(routePlan, courierIds)).map((routePlan) => String(routePlan.id)));
-  const bookingIds = [...new Set(rows.map((parcel) => String(parcel.booking_id || "")).filter(Boolean))];
-  const bookingsResult = bookingIds.length
-    ? await context.serviceClient.from("bookings").select("id,courier,courier_id,route_plan_id").in("id", bookingIds)
-    : { data: [], error: null };
-  const airshipBookingIds = new Set((bookingsResult.data || []).filter((booking) =>
-    belongsToAirshipCourier(booking, courierIds) || airshipRouteIds.has(String(booking.route_plan_id || ""))
-  ).map((booking) => String(booking.id)));
-  const airshipRows = rows.filter((parcel) => belongsToAirshipCourier(parcel, courierIds)
-    || airshipRouteIds.has(String(parcel.route_plan_id || ""))
-    || airshipBookingIds.has(String(parcel.booking_id || "")));
-  return NextResponse.json(airshipRows.filter((parcel) => historyMode || isParcelAvailableForRoutePlanning(parcel)).map(normalizeParcelResponse));
+  // FTM owns this parcel database; read its records directly. Requiring a
+  // matching row in a separate courier directory hid valid FTM parcels.
+  return NextResponse.json(rows.filter((parcel) => historyMode || isParcelAvailableForRoutePlanning(parcel)).map(normalizeParcelResponse));
 }
 
 export async function POST(request: Request) {
@@ -115,7 +88,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unable to resolve Airship Express courier.", details: error instanceof Error ? error.message : String(error) }, { status: 500 });
   }
   if (!airshipCourier) return NextResponse.json({ error: "Register an active Airship Express courier before creating parcels." }, { status: 409 });
-  const { data, error } = await context.serviceClient.from("parcels").insert({
+  const parcelsSupabase = createFtmOwnedParcelClient();
+  if (!parcelsSupabase) return NextResponse.json({ error: "FTM Supabase service credentials are not configured." }, { status: 503 });
+  const { data, error } = await parcelsSupabase.from("parcels").insert({
     id,
     tracking_number: trackingNumber,
     sender_name: senderName,
@@ -137,7 +112,7 @@ export async function POST(request: Request) {
   }).select("*").single();
 
   if (error && isParcelTableError(error)) {
-    return NextResponse.json({ error: "The FTM parcels table has not been created yet.", migration: "supabase/migrations/20261009_create_ftm_parcels.sql" }, { status: 503 });
+    return NextResponse.json({ error: "The public.parcels table is missing from the configured FTM Supabase project.", setupSql: FTM_PARCELS_SCHEMA_SETUP }, { status: 503 });
   }
   if (error) return NextResponse.json({ error: `Unable to register parcel in FTM Supabase: ${error.message}` }, { status: 500 });
   return NextResponse.json(normalizeParcelResponse(data), { status: 201 });

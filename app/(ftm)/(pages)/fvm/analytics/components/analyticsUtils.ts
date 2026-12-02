@@ -1,5 +1,6 @@
 export type Row = Record<string, unknown>;
 export type DateRange = "today" | "7" | "30" | "month" | "custom";
+const MAX_REPORTED_TRIP_MINUTES = 60 * 24 * 31;
 
 export function field(record: Row | null | undefined, ...keys: string[]) {
   for (const key of keys) {
@@ -25,49 +26,46 @@ export function getDateValue(record: Row | null | undefined, keys: string[]): Da
   return null;
 }
 
-export function getTripDurationMinutes(trip: Row): number {
-  const explicitMinutes = safeNumber(field(trip, "duration_minutes", "durationMinutes", "estimated_duration_min", "estimatedDurationMin", "duration_min", "durationMin"));
-  if (explicitMinutes != null && explicitMinutes > 0) return explicitMinutes;
+export function getTripDurationMinutes(trip: Row, windowStart: Date, windowEnd: Date, now: number): number | null {
+  const start = getDateValue(trip, ["actual_departure", "actualDeparture"]);
+  const status = String(field(trip, "status", "trip_status") || "").toLowerCase();
+  const active = /assign|accept|pickup|scheduled|dispatch|transit|deliver|enroute|active|moving|progress|delay|late/.test(status)
+    && !/complete|deliver|arrived|cancel|reject|fail|finished/.test(status);
+  const end = getDateValue(trip, ["actual_arrival", "actualArrival", "delivered_at", "deliveredAt", "completed_at", "completedAt"])
+    || (active && now > 0 ? new Date(now) : null);
+  if (!start || !end || end.getTime() < start.getTime()) return null;
 
-  const start = getDateValue(trip, ["actual_departure", "actualDeparture", "estimated_departure", "estimatedDeparture", "scheduled_at", "scheduledAt"]);
-  const end = getDateValue(trip, ["actual_arrival", "actualArrival", "estimated_arrival", "estimatedArrival", "delivered_at", "deliveredAt", "completed_at", "completedAt"]);
-  if (start && end) {
-    const diffMs = end.getTime() - start.getTime();
-    if (diffMs >= 0) return Math.max(0, diffMs / 60_000);
-  }
-
-  const distanceKm = safeNumber(field(trip, "distance_km", "distanceKm", "route_distance_km", "routeDistanceKm", "mileage_km", "mileageKm"));
-  if (distanceKm != null && distanceKm > 0) return Math.max(15, (distanceKm / 22) * 60);
-
-  return 0;
+  const clippedStart = Math.max(start.getTime(), windowStart.getTime());
+  const clippedEnd = Math.min(end.getTime(), windowEnd.getTime());
+  const elapsed = clippedEnd > clippedStart ? (clippedEnd - clippedStart) / 60_000 : 0;
+  return elapsed <= MAX_REPORTED_TRIP_MINUTES ? elapsed : null;
 }
 
-export function getTripDistanceKm(trip: Row): number {
-  const explicitDistance = safeNumber(field(trip, "distance_km", "distanceKm", "route_distance_km", "routeDistanceKm", "mileage_km", "mileageKm"));
-  if (explicitDistance != null && explicitDistance >= 0) return explicitDistance;
-
-  const durationMinutes = getTripDurationMinutes(trip);
-  if (durationMinutes > 0) return Number(((durationMinutes / 60) * 22).toFixed(1));
-
-  return 0;
+export function getTripDistanceKm(trip: Row): number | null {
+  const actualDistance = safeNumber(field(trip, "actual_distance_km", "actualDistanceKm"));
+  return actualDistance != null && actualDistance >= 0 ? actualDistance : null;
 }
 
 export function getTripLoadKg(trip: Row): number {
   return safeNumber(field(trip, "load_kg", "loadKg", "cargo_weight_kg", "cargoWeightKg", "parcel_weight_kg", "parcelWeightKg", "total_weight_kg", "totalWeightKg")) ?? 0;
 }
 
-export function getMaintenanceMinutes(record: Row): number {
-  const explicitMinutes = safeNumber(field(record, "duration_minutes", "durationMinutes"));
-  if (explicitMinutes != null && explicitMinutes > 0) return explicitMinutes;
-
-  const start = getDateValue(record, ["scheduled_at", "scheduledAt", "started_at", "startedAt"]);
-  const end = getDateValue(record, ["performed_at", "performedAt", "completed_at", "completedAt", "finished_at", "finishedAt"]);
-  if (start && end) {
-    const diffMs = end.getTime() - start.getTime();
-    if (diffMs > 0) return Math.max(0, diffMs / 60_000);
+export function getMaintenanceMinutes(record: Row, windowStart: Date, windowEnd: Date, now: number): number | null {
+  const explicit = safeNumber(field(record, "actual_downtime_minutes", "actualDowntimeMinutes", "downtime_minutes", "downtimeMinutes"));
+  const start = getDateValue(record, ["actual_started_at", "actualStartedAt", "started_at", "startedAt", "performed_at", "performedAt"]);
+  const status = String(field(record, "status") || "").toLowerCase();
+  const end = getDateValue(record, ["actual_ended_at", "actualEndedAt", "performed_at", "performedAt", "completed_at", "completedAt", "finished_at", "finishedAt"])
+    || (status === "in_progress" && now > 0 ? new Date(now) : null);
+  if (!start) return null;
+  if (!end) {
+    if (explicit == null || explicit < 0) return null;
+    return start >= windowStart && start <= windowEnd ? explicit : 0;
   }
-
-  return 0;
+  if (end.getTime() < start.getTime()) return null;
+  const clippedStart = Math.max(start.getTime(), windowStart.getTime());
+  const clippedEnd = Math.min(end.getTime(), windowEnd.getTime());
+  const elapsed = clippedEnd > clippedStart ? (clippedEnd - clippedStart) / 60_000 : 0;
+  return elapsed <= MAX_REPORTED_TRIP_MINUTES ? elapsed : null;
 }
 
 export function dateOf(record: Row | null | undefined): Date | null {
@@ -100,6 +98,11 @@ export function formatCompactNumber(value: number | null | undefined, suffix = "
 export function formatHours(value: number | null | undefined) {
   if (value == null || Number.isNaN(value)) return "—";
   return `${Number(value).toFixed(1)}h`;
+}
+
+export function formatDistanceKm(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)} km`;
 }
 
 export function formatPercent(value: number | null | undefined) {

@@ -6,7 +6,7 @@ import RoutePlanningWorkspace from "./RoutePlanningWorkspace";
 
 export default function RoutePlanningPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-[#fff8fc] text-slate-800">
+    <div className="ftm-route-planner flex min-h-0 flex-col bg-[#f5f7f8] text-slate-800">
       <GlobalNavbar />
       <RoutePlanningWorkspace />
       <GlobalFooter />

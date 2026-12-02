@@ -9,7 +9,7 @@ export function getCachedSupabaseClient(url: string, key: string): SupabaseClien
   const cache = globalScope.__airshipSupabaseClients ?? new Map<string, SupabaseClient>();
   globalScope.__airshipSupabaseClients = cache;
 
-  const cacheKey = `${url}:passkey-enabled`;
+  const cacheKey = `${url}:${key}:passkey-enabled`;
   const existingClient = cache.get(cacheKey);
   if (existingClient) return existingClient;
 

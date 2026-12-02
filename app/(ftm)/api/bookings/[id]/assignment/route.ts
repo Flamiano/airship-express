@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
 import { normalizeBooking, validateBookingAssignment } from "../../../../lib/server/ftmBookings";
 import { isAirshipCourier } from "../../../../lib/server/ftmCourier";
 
@@ -290,7 +290,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const cargoDescription = String(data.cargo_description || "");
     const parcelIds = cargoDescription.match(/parcel_ids=([^;\s]+)/i)?.[1]?.split(",").map((id: string) => id.trim()).filter(Boolean) || [];
     if (parcelIds.length) {
-      const parcelsSupabase = createFtmParcelClient();
+      const parcelsSupabase = createFtmOwnedParcelClient();
       if (!parcelsSupabase) throw new Error("Parcels Supabase is not configured.");
       let parcelUpdate = await parcelsSupabase.from("parcels").update({ status: "booked" }).in("id", parcelIds);
       if (parcelUpdate.error && /invalid input value|status.*constraint|check constraint/i.test(parcelUpdate.error.message)) {

@@ -3,7 +3,7 @@ type RouteRecord = Record<string, unknown>;
 
 const CLOSED_ROUTE_STATUSES = new Set(["completed", "completed_with_remaining", "failed", "cancelled", "canceled", "closed"]);
 const COLLECTED_PARCEL_STATUSES = new Set(["collected", "picked_up"]);
-const TERMINAL_PARCEL_STATUSES = new Set(["delivered", "cancelled", "canceled", "completed", "closed"]);
+const TERMINAL_PARCEL_STATUSES = new Set(["delivered", "cancelled", "canceled", "completed", "closed", "archived"]);
 
 function normalizeStatus(value: unknown) {
   return String(value || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -115,7 +115,12 @@ export function isParcelPickupOnRoute(parcel: RouteRecord, route: RouteRecord, t
 }
 
 export function canCollectParcelOnRoute(parcel: RouteRecord, route: RouteRecord) {
-  return isParcelAssignedToRoute(parcel, route)
+  const status = normalizeStatus(parcel.status ?? parcel.parcel_status);
+  const beingAddedToRoute = !isParcelAssignedToRoute(parcel, route)
+    && !["in_transit", "out_for_pickup", "assigned_to_route"].includes(status)
+    && !parcel.booking_id && !parcel.bookingId && !parcel.trip_id && !parcel.tripId
+    && !parcel.route_plan_id && !parcel.routePlanId && !parcel.route_id && !parcel.routeId;
+  return (isParcelAssignedToRoute(parcel, route) || beingAddedToRoute)
     && !isRouteClosedForParcelCollection(route)
     && !isParcelAlreadyCollected(parcel)
     && !isParcelTerminalForCollection(parcel)

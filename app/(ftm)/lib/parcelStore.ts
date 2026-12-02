@@ -394,11 +394,15 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
     // hydrate from backend APIs if available
     (async function hydrateFromApi() {
       try {
+        let parcelRequestError: string | null = null;
         const [apiBookings, apiDrivers, apiVehicles, apiParcels, apiTrips] = await Promise.all([
           getBookings().catch(() => null),
           getDrivers().catch(() => null),
           getVehicles().catch(() => null),
-          getParcels(options).catch(() => null),
+          getParcels(options).catch((error) => {
+            parcelRequestError = error instanceof Error ? error.message : String(error || "Parcel request failed.");
+            return null;
+          }),
           getTrips({ light: true }).catch(() => null),
         ]);
         const sourceErrors = [
@@ -408,7 +412,9 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
           apiParcels === null ? "Parcels" : null,
           apiTrips === null ? "Trips" : null,
         ].filter((source): source is string => Boolean(source));
-        setLoadError(sourceErrors.length ? `Unable to refresh ${sourceErrors.join(", ")}. Showing last available records.` : null);
+        const baseError = sourceErrors.length ? `Unable to refresh ${sourceErrors.join(", ")}. Showing last available records.` : "";
+        const parcelErrorDetail = apiParcels === null && parcelRequestError ? ` Parcel request: ${parcelRequestError}` : "";
+        setLoadError(baseError ? `${baseError}${parcelErrorDetail}` : null);
 
         const normalizedBookings = apiBookings === null
           ? []

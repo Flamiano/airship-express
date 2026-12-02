@@ -41,6 +41,7 @@ export type VehicleDocument = InventoryRecord & {
 export type VehicleFormValues = {
   plate_number: string;
   vehicle_type: string;
+  status: string;
   manufacturer: string;
   model: string;
   year: string;
@@ -49,6 +50,10 @@ export type VehicleFormValues = {
   mileage: string;
   registration_expiry: string;
   insurance_expiry: string;
+  acquisition_date: string;
+  or_cr_number: string;
+  insurance_provider: string;
+  insurance_policy_number: string;
   vin_number: string;
   engine_number: string;
 };

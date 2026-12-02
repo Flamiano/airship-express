@@ -61,22 +61,8 @@ type SecurityStep = "otp" | "passkey" | null;
 type OtpDeliveryState = "sending" | "sent" | "failed";
 
 function getFtmPostLoginRoute(role: AppRole): string | null {
-  if (typeof window === "undefined") return null;
-
-  const requestedPath = new URL(window.location.href).searchParams.get("next");
-  if (requestedPath) {
-    try {
-      const destination = new URL(requestedPath, window.location.origin);
-      if (destination.origin === window.location.origin) {
-        const route = `${destination.pathname}${destination.search}${destination.hash}`;
-        const allowedRoute = getPostLoginRoute(role, route);
-        if (allowedRoute) return allowedRoute;
-      }
-    } catch {
-      // Ignore malformed next values and use the role's default route.
-    }
-  }
-
+  // Every successful login starts at the account's role dashboard. The `next`
+  // query can be stale after timeout or logout, so it must not override this.
   return getPostLoginRoute(role);
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import {
   ArrowDown,
   ArrowUp,
@@ -382,6 +383,8 @@ export default function DriverLeaderboardPage() {
   const [ascending, setAscending] = useState(false);
   const [showExportNotice, setShowExportNotice] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismissNotice(showExportNotice, setShowExportNotice, false);
+  useAutoDismissNotice(notice, setNotice, null);
   const pageSize = 10;
 
   useEffect(() => {
@@ -552,7 +555,6 @@ export default function DriverLeaderboardPage() {
     URL.revokeObjectURL(url);
     setShowExportNotice(true);
     setNotice(null);
-    window.setTimeout(() => setShowExportNotice(false), 3200);
   };
 
   const toggleComparison = (id: string) => setComparisonIds((current) => current.includes(id) ? current.filter((value) => value !== id) : current.length < 4 ? [...current, id] : current);

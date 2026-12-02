@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
 
 export async function POST(request: Request) {
   try {
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const { action } = await request.json();
     if (action !== "geocode-all") return NextResponse.json({ error: "Invalid action" }, { status: 400 });
 
-    const supabase = createFtmParcelClient();
+    const supabase = createFtmOwnedParcelClient();
     if (!supabase) return NextResponse.json({ error: "Core Supabase service is not configured" }, { status: 503 });
     const { data, error } = await supabase.from("parcels").select("*").limit(2000);
     if (error) return NextResponse.json({ error: `Failed to fetch parcels: ${error.message}` }, { status: 500 });

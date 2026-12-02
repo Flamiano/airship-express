@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import {
   AlertTriangle,
   ArrowDown,
@@ -240,6 +241,7 @@ export default function DriverSafetyPage() {
   const [selectedIncident, setSelectedIncident] = useState<SafetyAlert | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismissNotice(notice, setNotice, null);
   const [page, setDriverPage] = useState(1);
   const [incidentPage, setIncidentPage] = useState(1);
   const [sortBy, setSortBy] = useState<"incidents" | "lastIncident" | "name">("incidents");
@@ -463,7 +465,6 @@ export default function DriverSafetyPage() {
       setAlertRows((current) => current.map((item) => item.id === alert.id ? { ...item, status, updated_at: new Date().toISOString() } : item));
       setSelectedIncident((current) => current?.id === alert.id ? { ...current, status, updated_at: new Date().toISOString() } : current);
       setNotice(`Safety case ${alert.source_id || alert.id} updated to ${status.replace(/_/g, " ")}.`);
-      window.setTimeout(() => setNotice(null), 3500);
       try {
         const history = await fetchPages((offset) => getAlertHistory({ limit: 200, offset }));
         setAuditRows(history.filter((entry) => {
@@ -509,7 +510,6 @@ export default function DriverSafetyPage() {
     anchor.remove();
     URL.revokeObjectURL(url);
     setNotice("Filtered safety report exported.");
-    window.setTimeout(() => setNotice(null), 3500);
   };
 
   const toggleSort = (key: typeof sortBy) => {

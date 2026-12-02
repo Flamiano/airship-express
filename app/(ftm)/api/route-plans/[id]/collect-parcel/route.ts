@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../../../lib/server/ftmSupabase";
-import { isParcelPickupOnRoute, isParcelTableError } from "../../../../lib/server/ftmParcels";
+import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
+import { FTM_PARCELS_SCHEMA_SETUP, isParcelPickupOnRoute, isParcelTableError } from "../../../../lib/server/ftmParcels";
 import {
   isParcelAlreadyCollected,
   isParcelAssignedToRoute,
@@ -41,11 +41,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Parcels cannot be collected on a closed route plan." }, { status: 409 });
   }
 
-  const parcelClient = createFtmParcelClient();
+  const parcelClient = createFtmOwnedParcelClient();
   if (!parcelClient) return NextResponse.json({ error: "FTM parcel database is not configured." }, { status: 503 });
   const { data: parcel, error: parcelError } = await parcelClient.from("parcels").select("*").eq("id", parcelId).maybeSingle();
   if (parcelError) {
-    if (isParcelTableError(parcelError)) return NextResponse.json({ error: "The FTM parcels table has not been created yet.", migration: "supabase/migrations/20261009_create_ftm_parcels.sql" }, { status: 503 });
+    if (isParcelTableError(parcelError)) return NextResponse.json({ error: "The public.parcels table is missing from the configured FTM Supabase project.", setupSql: FTM_PARCELS_SCHEMA_SETUP }, { status: 503 });
     return NextResponse.json({ error: `Unable to load parcel: ${parcelError.message}` }, { status: 500 });
   }
   if (!parcel) return NextResponse.json({ error: "Parcel not found." }, { status: 404 });
@@ -70,7 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .select("*")
     .maybeSingle();
   if (updateError) {
-    if (isParcelTableError(updateError)) return NextResponse.json({ error: "The FTM parcels table has not been created yet.", migration: "supabase/migrations/20261009_create_ftm_parcels.sql" }, { status: 503 });
+    if (isParcelTableError(updateError)) return NextResponse.json({ error: "The public.parcels table is missing from the configured FTM Supabase project.", setupSql: FTM_PARCELS_SCHEMA_SETUP }, { status: 503 });
     return NextResponse.json({ error: `Unable to record parcel collection: ${updateError.message}` }, { status: 500 });
   }
   if (!updated) return NextResponse.json({ error: "This parcel was collected or reassigned by another user." }, { status: 409 });

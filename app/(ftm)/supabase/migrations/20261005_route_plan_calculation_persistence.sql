@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS public.route_plans (
   trip_id text,
   bulk_qr_code text,
   courier text,
+  courier_id uuid,
   pickup_location text,
   pickup_latitude numeric,
   pickup_longitude numeric,
@@ -41,6 +42,11 @@ ALTER TABLE public.route_plans
   ADD COLUMN IF NOT EXISTS fuel_saved_liters numeric,
   ADD COLUMN IF NOT EXISTS optimization_result jsonb,
   ADD COLUMN IF NOT EXISTS route_details jsonb,
+  ADD COLUMN IF NOT EXISTS name text,
+  ADD COLUMN IF NOT EXISTS route_type text,
+  ADD COLUMN IF NOT EXISTS vehicle_type text,
+  ADD COLUMN IF NOT EXISTS scheduled_at timestamptz,
+  ADD COLUMN IF NOT EXISTS expected_arrival timestamptz,
   ADD COLUMN IF NOT EXISTS fuel_savings numeric,
   ADD COLUMN IF NOT EXISTS eta_impact_min numeric;
 
@@ -57,6 +63,13 @@ WHERE optimized_duration_min IS NULL AND estimated_duration_min IS NOT NULL;
 
 DO $$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'route_plans_courier_id_fkey'
+  ) THEN
+    ALTER TABLE public.route_plans
+      ADD CONSTRAINT route_plans_courier_id_fkey
+      FOREIGN KEY (courier_id) REFERENCES public.couriers(id) ON DELETE SET NULL;
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'route_plans_vehicle_id_fkey'
   ) THEN
@@ -76,6 +89,7 @@ END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS route_plans_idempotency_key_uidx
   ON public.route_plans(idempotency_key);
+CREATE INDEX IF NOT EXISTS idx_route_plans_courier_id ON public.route_plans(courier_id);
 CREATE INDEX IF NOT EXISTS route_plans_vehicle_idx ON public.route_plans(vehicle_id);
 CREATE INDEX IF NOT EXISTS route_plans_driver_idx ON public.route_plans(driver_id);
 CREATE UNIQUE INDEX IF NOT EXISTS bookings_idempotency_key_uidx

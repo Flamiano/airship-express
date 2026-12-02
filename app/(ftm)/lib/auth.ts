@@ -155,7 +155,7 @@ export async function signInWithPassword(email: string, password: string) {
     await supabase.auth.signOut({ scope: "local" });
     return {
       user: null,
-      error: new Error("The FTM API and web app are connected to different Supabase projects. Set FTM_SUPABASE_URL and NEXT_PUBLIC__FTM_SUPABASE_URL to the same project."),
+      error: new Error("The FTM API and web app are connected to different Supabase projects. Set FTM_SUPABASE_URL and NEXT_PUBLIC_FTM_SUPABASE_URL to the same project."),
     };
   }
   const user = mapSupabaseUser(body.user ? {
@@ -182,7 +182,7 @@ export async function signInWithPassword(email: string, password: string) {
     await supabase.auth.signOut({ scope: "local" });
     persistAuthUser(null);
     const error = verificationError?.status === 401 || verificationError?.status === 403
-      ? new Error("The FTM web app could not validate this login session. Confirm its Supabase URL and anon key match the project configured for the FTM backend.")
+      ? new Error("The FTM web app could not validate this login session. Confirm its Supabase URL and publishable key match the project configured for the FTM backend.")
       : verificationError || new Error("The FTM web app received a session for a different user. Please sign in again.");
     return { user: null, error };
   }
@@ -310,7 +310,7 @@ export function getUserFriendlyAuthError(rawError: unknown, context: "signin" | 
   }
 
   if (/(different supabase projects|could not validate this login session)/i.test(normalized)) {
-    return "The FTM web app and backend must use the same Supabase project. In Vercel, set NEXT_PUBLIC__FTM_SUPABASE_URL to the project URL used by FTM_SUPABASE_URL, and set the matching public anon key.";
+    return "The FTM web app and backend must use the same Supabase project. In Vercel, set NEXT_PUBLIC_FTM_SUPABASE_URL to the project URL used by FTM_SUPABASE_URL, and set the matching publishable key.";
   }
 
   if (/(invalid login credentials|invalid credentials|wrong password|incorrect password|invalid email or password|email or password is invalid|authentication failed|login failed|user not found|no user found|failed to authenticate|account temporarily locked)/i.test(normalized)) {

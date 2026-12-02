@@ -89,6 +89,75 @@ async function fetchOsrmPolyline(
   }
 }
 
+async function fetchOsrmDirectRoute(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number }
+): Promise<{
+  distanceMi: number;
+  etaMinutes: number;
+  polyline: Array<{ lat: number; lng: number }>;
+} | null> {
+  const coordinates = `${origin.lng},${origin.lat};${destination.lng},${destination.lat}`;
+  const endpoints = [
+    "https://router.project-osrm.org/route/v1/driving/",
+    "https://routing.openstreetmap.de/routed-car/route/v1/driving/",
+  ];
+
+  for (const endpoint of endpoints) {
+    try {
+      const url = new URL(`${endpoint}${coordinates}`);
+      url.searchParams.set("overview", "full");
+      url.searchParams.set("geometries", "geojson");
+      url.searchParams.set("steps", "false");
+      const response = await fetch(url, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(9000),
+      });
+      if (!response.ok) continue;
+
+      const result = await response.json();
+      const route = result?.routes?.[0];
+      const routeCoordinates = route?.geometry?.coordinates;
+      if (
+        result?.code !== "Ok"
+        || typeof route?.distance !== "number"
+        || !Number.isFinite(route.distance)
+        || route.distance < 0
+        || typeof route?.duration !== "number"
+        || !Number.isFinite(route.duration)
+        || route.duration < 0
+        || route?.geometry?.type !== "LineString"
+        || !Array.isArray(routeCoordinates)
+        || routeCoordinates.length < 2
+      ) continue;
+
+      const polyline = routeCoordinates.flatMap((coordinate: unknown) => {
+        if (!Array.isArray(coordinate) || coordinate.length < 2) return [];
+        const [lng, lat] = coordinate;
+        return typeof lat === "number" && Number.isFinite(lat)
+          && typeof lng === "number" && Number.isFinite(lng)
+          ? [{ lat, lng }]
+          : [];
+      });
+      if (polyline.length < 2) continue;
+
+      return {
+        distanceMi: route.distance / 1609.344,
+        etaMinutes: route.duration / 60,
+        polyline,
+      };
+    } catch (error) {
+      console.warn("[optimize-route] Direct OSRM route endpoint failed", {
+        endpoint,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  return null;
+}
+
 async function fetchOsrmCostMatrix(
   origin: { lat: number; lng: number },
   destination: { lat: number; lng: number },
@@ -153,21 +222,6 @@ async function fetchOsrmCostMatrix(
   return null;
 }
 
-function estimateCostMatrices(points: Array<{ lat: number; lng: number }>): { distanceMatrix: number[][]; durationMatrix: number[][] } {
-  const distanceMatrix = points.map((from, fromIndex) => points.map((to, toIndex) => {
-    if (fromIndex === toIndex) return 0;
-    const radians = Math.PI / 180;
-    const latitudeDelta = (to.lat - from.lat) * radians;
-    const longitudeDelta = (to.lng - from.lng) * radians;
-    const haversine = Math.sin(latitudeDelta / 2) ** 2
-      + Math.cos(from.lat * radians) * Math.cos(to.lat * radians) * Math.sin(longitudeDelta / 2) ** 2;
-    const straightLineMiles = 2 * 3958.7613 * Math.asin(Math.sqrt(Math.min(1, haversine)));
-    return straightLineMiles * 1.3;
-  }));
-  const durationMatrix = distanceMatrix.map((row) => row.map((distanceMiles) => distanceMiles * 1.609344 / 30 * 60));
-  return { distanceMatrix, durationMatrix };
-}
-
 function computeFuelSavingsPct(baselineDistanceMi: number, optimizedDistanceMi: number): number {
   if (!Number.isFinite(baselineDistanceMi) || baselineDistanceMi <= 0) return 0;
   const savingsPct = ((baselineDistanceMi - optimizedDistanceMi) / baselineDistanceMi) * 100;
@@ -193,6 +247,9 @@ export async function POST(req: NextRequest) {
   }
   const safeOrigin = isValidLatLng(body?.origin) ? body.origin : null;
   const safeDestination = isValidLatLng(body?.destination) ? body.destination : null;
+  if (body?.stops !== undefined && !Array.isArray(body.stops)) {
+    return NextResponse.json({ error: "stops must be an array when provided." }, { status: 400 });
+  }
   const requestedStops = Array.isArray(body?.stops) ? body.stops : [];
   const safeStops = requestedStops.filter(isValidOptimizeStop);
 
@@ -202,7 +259,6 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  if (!safeStops.length) return NextResponse.json({ error: "At least one stop with a valid ID and coordinates is required." }, { status: 400 });
   if (safeStops.length !== requestedStops.length) {
     return NextResponse.json({ error: "Every selected stop must have valid coordinates, weight, and parcel event data." }, { status: 400 });
   }
@@ -258,19 +314,54 @@ export async function POST(req: NextRequest) {
     stops: safeStops,
   };
 
+  if (safeStops.length === 0) {
+    try {
+      const directRoute = await fetchOsrmDirectRoute(safeOrigin, safeDestination);
+      if (!directRoute) {
+        return NextResponse.json({
+          error: "Road-network routing is unavailable for this direct route. No distance, ETA, or route line was fabricated.",
+          code: "ROAD_ROUTING_UNAVAILABLE",
+        }, { status: 503 });
+      }
+
+      return NextResponse.json({
+        costSource: "osrm",
+        engine: "osrm-direct",
+        directRoute: true,
+        fallback: false,
+        orderedStopIds: [],
+        polyline: directRoute.polyline,
+        geometrySource: "osrm",
+        distanceMi: directRoute.distanceMi,
+        etaMinutes: directRoute.etaMinutes,
+        baselineDistanceMi: directRoute.distanceMi,
+        baselineEtaMinutes: directRoute.etaMinutes,
+        distanceSavedMi: 0,
+        fuelSavingsPct: 0,
+        etaImprovementMin: 0,
+        depot: safeOrigin,
+        destination: safeDestination,
+      });
+    } catch (error) {
+      console.error("[optimize-route] Direct route calculation failed", error);
+      return NextResponse.json({
+        error: "Road-network routing failed for this direct route.",
+        code: "ROAD_ROUTING_FAILED",
+      }, { status: 502 });
+    }
+  }
+
   let result: OptimizeResponse;
 
   try {
-    const roadCosts = await fetchOsrmCostMatrix(normalizedBody.origin, normalizedBody.destination, normalizedBody.stops);
-    const costSource = roadCosts ? "osrm" : "estimated";
-    const costMatrices = roadCosts ?? estimateCostMatrices([
-      normalizedBody.origin,
-      ...normalizedBody.stops,
-      normalizedBody.destination,
-    ]);
-    if (!roadCosts) {
-      console.warn("[optimize-route] Using coordinate-based estimated costs because OSRM did not return a complete matrix.");
+    const costMatrices = await fetchOsrmCostMatrix(normalizedBody.origin, normalizedBody.destination, normalizedBody.stops);
+    if (!costMatrices) {
+      return NextResponse.json({
+        error: "Road-network routing is unavailable. Optimization needs real OSRM road distances and travel times; try again when routing is available.",
+        code: "ROAD_ROUTING_UNAVAILABLE",
+      }, { status: 503 });
     }
+    const costSource = "osrm";
     const solverPayload = {
       ...normalizedBody,
       distanceMatrix: costMatrices.distanceMatrix,
@@ -371,15 +462,9 @@ export async function POST(req: NextRequest) {
           .map((stop) => ({ lat: stop.lat, lng: stop.lng }));
 
         const osrmRoutePolyline = await fetchOsrmPolyline(normalizedBody.origin, normalizedBody.destination, routeStops);
-        const polyline = osrmRoutePolyline ?? route.polyline ?? [
-          normalizedBody.origin,
-          ...routeStops,
-          normalizedBody.destination,
-        ];
-
         return {
           ...route,
-          polyline,
+          polyline: osrmRoutePolyline,
         };
       })
     );
@@ -391,13 +476,7 @@ export async function POST(req: NextRequest) {
       .filter((stop): stop is OptimizeStop => stop !== undefined)
       .map((stop) => ({ lat: stop.lat, lng: stop.lng }));
 
-    const polyline = (await fetchOsrmPolyline(normalizedBody.origin, normalizedBody.destination, allOrderedStops)) ??
-      routeResults[0]?.polyline ??
-      [
-        normalizedBody.origin,
-        ...orderedStops.map((s) => ({ lat: s.lat, lng: s.lng })),
-        normalizedBody.destination,
-      ];
+    const polyline = await fetchOsrmPolyline(normalizedBody.origin, normalizedBody.destination, allOrderedStops);
     const matrixRouteTotal = (matrix: number[][]) => solved.routes.reduce(
       (total, route) => total + matrixRouteCost(route.orderedStopIds || [], matrix),
       0
@@ -479,6 +558,7 @@ export async function POST(req: NextRequest) {
       baselineFuelLiters,
       optimizedFuelLiters,
       fuelSavedLiters,
+      geometrySource: polyline ? "osrm" : null,
       etaImprovementMin: Math.max(0, baselineDisplayEtaMinutes - selectedRoadEtaMinutes),
       baselineDistanceMi,
       baselineEtaMinutes,

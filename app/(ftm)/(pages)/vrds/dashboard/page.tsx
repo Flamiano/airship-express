@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import dynamic from "next/dynamic";
 import {
   Area,
@@ -152,6 +153,9 @@ export default function VrdsDashboardPage() {
   const [scrambleStatus, setScrambleStatus] = useState<string | null>(null);
   const [alertActionMessage, setAlertActionMessage] = useState<string | null>(null);
   const [optimizationMessage, setOptimizationMessage] = useState<string | null>(null);
+  useAutoDismissNotice(scrambleStatus, setScrambleStatus, null);
+  useAutoDismissNotice(alertActionMessage, setAlertActionMessage, null);
+  useAutoDismissNotice(optimizationMessage, setOptimizationMessage, null);
   const [optimizing, setOptimizing] = useState(false);
   const [showMetricValues, setShowMetricValues] = useState(false);
   const [dashboardScope, setDashboardScope] = useState<"active" | "archived" | "all">("active");
@@ -184,14 +188,12 @@ export default function VrdsDashboardPage() {
     setScrambleStatus("Backup rider dispatched. Monitoring response.");
     setAlertActionMessage(null);
     setOptimizationMessage(null);
-    window.setTimeout(() => setScrambleStatus(null), 3000);
   };
 
   const handleAlertAction = (label: string) => {
     setAlertActionMessage(`"${label}" action triggered.`);
     setScrambleStatus(null);
     setOptimizationMessage(null);
-    window.setTimeout(() => setAlertActionMessage(null), 3000);
   };
 
   const handleReroute = async () => {

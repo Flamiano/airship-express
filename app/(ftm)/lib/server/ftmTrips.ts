@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createFtmParcelClient } from "./ftmSupabase";
+import { createFtmOwnedParcelClient } from "./ftmSupabase";
 import { validateBookingAssignment } from "./ftmBookings";
 
 type TripCoordinate = { lat?: unknown; lng?: unknown };
@@ -150,7 +150,7 @@ export async function updateTripResources(supabase: SupabaseClient, resources: {
 }
 
 export async function updateRemoteParcelStatus(supabase: SupabaseClient, bookingId: string, status: string): Promise<string | null> {
-  const parcels = createFtmParcelClient();
+  const parcels = createFtmOwnedParcelClient();
   if (!parcels) return "Parcel database is not configured.";
   let booking: Record<string, unknown> | null;
   let bookingError: { message: string } | null;

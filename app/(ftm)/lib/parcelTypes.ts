@@ -64,6 +64,8 @@ export type RoutePlanPoint = {
   id?: string;
   name?: string;
   address?: string;
+  delivery_address?: string;
+  location?: string;
   lat?: number | string | null;
   lng?: number | string | null;
   latitude?: number | string | null;
@@ -100,6 +102,7 @@ export type RoutePlanDetails = {
 
 export type PersistedRoutePlan = {
   id?: string;
+  name?: string;
   route_name?: string;
   route_type?: string;
   status?: string | null;

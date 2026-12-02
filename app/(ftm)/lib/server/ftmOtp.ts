@@ -13,7 +13,7 @@ export function generateOtpCode() {
 }
 
 export function hashOtpCode(email: string, code: string) {
-  const secret = process.env.FTM_OTP_HASH_SECRET || process.env.FTM_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const secret = process.env.FTM_OTP_HASH_SECRET || process.env.FTM_SUPABASE_SERVICE_ROLE_KEY;
   if (!secret) throw new Error("FTM OTP hashing secret is not configured.");
   return createHmac("sha256", secret).update(`${email}:${code}`).digest("hex");
 }

@@ -44,7 +44,7 @@ const LEGACY_COLUMNS = [
   "delivery_destinations", "status", "created_at", "updated_at",
 ];
 const ROUTE_PLAN_COLUMNS = new Set([
-  ...LEGACY_COLUMNS, "bulk_qr_code", "route_geojson", "distance_km", "estimated_duration_min", "fuel_savings",
+  ...LEGACY_COLUMNS, "name", "route_type", "vehicle_type", "scheduled_at", "expected_arrival", "bulk_qr_code", "route_geojson", "distance_km", "estimated_duration_min", "fuel_savings",
   "eta_impact_min", "optimization_result", "route_details", "planned_delivery_date", "generated_by", "created_by",
   "idempotency_key", "baseline_route", "optimized_route", "stop_sequence", "depot", "vehicle_id", "driver_id",
   "vehicle_info", "driver_info", "baseline_distance_km", "baseline_duration_min", "optimized_distance_km",
@@ -105,6 +105,11 @@ export function createRoutePlanIdempotencyKey(courier: string, stops: Point[], p
 function buildRoutePlanPayload(record: RoutePlan) {
   return {
     id: record.id || record.route_plan_id || null,
+    name: record.name ?? record.route_name ?? null,
+    route_type: record.route_type ?? record.routeType ?? null,
+    vehicle_type: record.vehicle_type ?? record.vehicleType ?? null,
+    scheduled_at: record.scheduled_at ?? record.scheduledAt ?? null,
+    expected_arrival: record.expected_arrival ?? record.expectedArrival ?? null,
     trip_id: record.trip_id ?? record.tripId ?? null,
     idempotency_key: record.idempotency_key ?? record.idempotencyKey ?? null,
     booking_id: record.booking_id ?? record.bookingId ?? null,
@@ -208,12 +213,35 @@ export async function upsertRoutePlan(supabase: SupabaseClient, payload: RoutePl
   const upsertPayload: RoutePlan = { ...payload, updated_at: new Date().toISOString() };
   if (!upsertPayload.idempotency_key) throw new Error("Route-plan idempotency_key is required");
   if (!upsertPayload.id) delete upsertPayload.id;
-  const { data, error } = await supabase
+  const result = await supabase
     .from("route_plans")
     .upsert(upsertPayload, { onConflict: "idempotency_key" })
     .select("*")
     .single();
-  return { data, error };
+  if (!result.error || !/no unique or exclusion constraint matching the on conflict specification/i.test(result.error.message)) {
+    return result;
+  }
+
+  // Some existing FTM projects have the idempotency_key column before the
+  // unique index migration has been applied. Preserve idempotent saves there
+  // by looking up and updating the key explicitly, or inserting it once.
+  const existing = await supabase
+    .from("route_plans")
+    .select("id")
+    .eq("idempotency_key", String(upsertPayload.idempotency_key))
+    .maybeSingle();
+  if (existing.error) return { data: null, error: existing.error };
+
+  if (existing.data?.id) {
+    return supabase
+      .from("route_plans")
+      .update({ ...upsertPayload, id: existing.data.id })
+      .eq("id", existing.data.id)
+      .select("*")
+      .single();
+  }
+
+  return supabase.from("route_plans").insert(upsertPayload).select("*").single();
 }
 
 export function isRoutePlanSchemaUnavailable(error: { message?: string; code?: string } | null) {
@@ -245,6 +273,12 @@ export function prepareRoutePlanPayload(body: RoutePlan, optimized: RoutePlan, f
   const fuelSavedLiters = optimized.fuel_saved_liters ?? optimized.fuelSavedLiters ?? null;
   const raw = buildRoutePlanPayload({
     ...body,
+    idempotency_key:
+      optimized.idempotency_key
+      ?? optimized.idempotencyKey
+      ?? body.idempotency_key
+      ?? body.idempotencyKey
+      ?? null,
     route_geojson: {
       ...routeGeojson,
       order: optimized.order,

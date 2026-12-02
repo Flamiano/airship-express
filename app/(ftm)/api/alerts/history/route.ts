@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
-import { listAlertHistory } from "../../../lib/server/ftmAlerts";
+import { listAlertHistory, listSystemHistory } from "../../../lib/server/ftmAlerts";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,9 @@ export async function GET(request: Request) {
   }
   const params = new URL(request.url).searchParams;
   try {
+    if (params.get("scope") === "system") {
+      return NextResponse.json(await listSystemHistory(context.serviceClient, context.user.id, context.user.role));
+    }
     return NextResponse.json(await listAlertHistory(context.serviceClient, context.user.id, context.user.role, params.get("limit"), params.get("offset")));
   } catch (error) {
     console.error("Alert history error:", error);

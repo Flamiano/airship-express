@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -8,25 +8,31 @@ import {
   ArrowDown,
   ArrowUp,
   Building2,
+  CalendarClock,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Eye,
-  Fuel,
   GripVertical,
   Layers,
   MapPin,
   Package,
   Plus,
+  RefreshCw,
   RotateCcw,
   Route as RouteIcon,
   Save,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
-  Truck,
   X,
 } from "lucide-react";
 import { fetchJson } from "../../../lib/api";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
+import type { OptimizationMode } from "../../../lib/optimize";
 import { isWithinMetroManila, METRO_MANILA_BOUNDS } from "../../../lib/metroManilaGeo";
 import { canCollectParcelOnRoute } from "../../../lib/routeParcelEligibility";
 import type { LeafletMarker } from "../../../components/map/LeafletMap";
@@ -125,6 +131,9 @@ type FleetVehicle = {
   capacityKg?: number;
   capacity_kg?: number;
   status?: string;
+  availability?: string;
+  active_trip?: unknown | null;
+  trip_data_available?: boolean;
   fuelEfficiencyKmPerL?: number | null;
 };
 type Optimization = {
@@ -192,6 +201,9 @@ type RouteForm = {
   purpose: TransportPurpose;
   routeType: RouteType;
   vehicleType: string;
+  optimizationMode: OptimizationMode;
+  vehicleId: string;
+  driverId: string;
   parcelIds: string[];
   supplyManifest: string;
   supplyCategory: string;
@@ -231,27 +243,31 @@ const ROUTE_TYPES: Array<{ value: RouteType; origin: LocationKind; destination: 
 const VEHICLE_TYPE_PRESETS: Array<{
   value: string;
   label: string;
+  shortLabel: string;
   defaultCapacityKg: number;
   defaultEfficiencyKmPerL: number;
   summary: string;
 }> = [
   {
-    value: "Motorcycle",
-    label: "Motorcycle",
-    defaultCapacityKg: 25,
-    defaultEfficiencyKmPerL: 42,
-    summary: "Agile small-parcel & light supply runs in dense NCR streets",
-  },
-  {
     value: "Van",
     label: "Delivery Van",
+    shortLabel: "Van",
     defaultCapacityKg: 800,
     defaultEfficiencyKmPerL: 11,
     summary: "Multi-stop business parcels & medium warehouse transfers",
   },
   {
+    value: "Motorcycle",
+    label: "Motorcycle",
+    shortLabel: "Moto",
+    defaultCapacityKg: 25,
+    defaultEfficiencyKmPerL: 42,
+    summary: "Agile small-parcel & light supply runs in dense NCR streets",
+  },
+  {
     value: "Light Truck",
     label: "Light Truck",
+    shortLabel: "Light",
     defaultCapacityKg: 2500,
     defaultEfficiencyKmPerL: 7.5,
     summary: "Consolidated company supplies & high-volume shipments",
@@ -259,6 +275,7 @@ const VEHICLE_TYPE_PRESETS: Array<{
   {
     value: "Heavy Truck",
     label: "Heavy Truck",
+    shortLabel: "Heavy",
     defaultCapacityKg: 8000,
     defaultEfficiencyKmPerL: 4.5,
     summary: "Bulk warehouse equipment, pallets & heavy facility transfers",
@@ -335,18 +352,6 @@ function blankPoint(kind: LocationKind = "custom"): RoutePoint {
   return { locationId: "", kind, name: "", address: "", lat: null, lng: null };
 }
 
-function haversineKm(start: LatLng, end: LatLng) {
-  const radiusKm = 6371;
-  const dLat = ((end.lat - start.lat) * Math.PI) / 180;
-  const dLng = ((end.lng - start.lng) * Math.PI) / 180;
-  const lat1 = (start.lat * Math.PI) / 180;
-  const lat2 = (end.lat * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.sin(dLng / 2) * Math.sin(dLng / 2) * Math.cos(lat1) * Math.cos(lat2);
-  return 2 * radiusKm * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 function createStop(
   kind: LocationKind = "delivery",
   purpose: TransportPurpose = "business_parcel"
@@ -386,7 +391,8 @@ function statusLabel(raw: unknown) {
 
 function statusCode(raw: string) {
   if (raw === "Scheduled") return "planned";
-  if (raw === "Active" || raw === "In Progress") return "in_progress";
+  if (raw === "Active") return "active";
+  if (raw === "In Progress") return "in_progress";
   if (raw === "Completed") return "completed";
   if (raw === "Cancelled") return "cancelled";
   return "draft";
@@ -400,6 +406,7 @@ function validPoint(point: RoutePoint) {
   return Boolean(
     point.name.trim() &&
       point.address.trim() &&
+      !/^(resolving address|address unavailable)/i.test(point.address.trim()) &&
       Number.isFinite(point.lat) &&
       Number.isFinite(point.lng) &&
       Math.abs(Number(point.lat)) <= 90 &&
@@ -408,15 +415,45 @@ function validPoint(point: RoutePoint) {
   );
 }
 
+function addressFromReverseGeocode(value: unknown): string {
+  if (!value || typeof value !== "object") return "";
+  const payload = value as Record<string, unknown>;
+  const feature = Array.isArray(payload.features)
+    ? payload.features.find((item) => item && typeof item === "object") as Record<string, unknown> | undefined
+    : undefined;
+  const properties = (feature?.properties && typeof feature.properties === "object"
+    ? feature.properties
+    : payload) as Record<string, unknown>;
+  const displayName = String(properties.display_name || properties.formatted || "").trim();
+  if (displayName) return displayName;
+
+  const street = [properties.house_number || properties.housenumber, properties.road || properties.street]
+    .map((part) => String(part || "").trim())
+    .filter(Boolean)
+    .join(" ");
+  const parts = [
+    street,
+    properties.name,
+    properties.neighbourhood || properties.neighborhood,
+    properties.suburb || properties.city_district || properties.district,
+    properties.city || properties.town || properties.municipality,
+    properties.state || properties.region,
+    properties.postcode,
+    properties.country,
+  ].map((part) => String(part || "").trim()).filter(Boolean);
+  return [...new Set(parts)].join(", ");
+}
+
 function cargoLoadForRoute(form: RouteForm, parcelById: Map<string, ParcelRecord>) {
   const manualLoad = Number(form.loadKg);
   if (Number.isFinite(manualLoad) && manualLoad > 0) {
     return { loadKg: manualLoad, complete: true };
   }
 
-  const weights = form.purpose === "company_supply"
-    ? form.stops.map((stop) => Number(stop.weightKg))
-    : form.parcelIds.map((id) => Number(parcelById.get(id)?.weight_kg));
+  const weights =
+    form.purpose === "company_supply"
+      ? form.stops.map((stop) => Number(stop.weightKg))
+      : form.parcelIds.map((id) => Number(parcelById.get(id)?.weight_kg));
   const validWeights = weights.filter((weight) => Number.isFinite(weight) && weight > 0);
   return {
     loadKg: validWeights.reduce((total, weight) => total + weight, 0),
@@ -558,15 +595,18 @@ function toLatLng(point: RoutePoint): LatLng | null {
 }
 
 function formatKm(value: unknown) {
+  if (value === null || value === undefined || value === "") return "—";
   const n = Number(value);
-  return Number.isFinite(n) ? `${n.toFixed(1)} km` : "—";
+  return Number.isFinite(n) && n >= 0 ? `${n.toFixed(1)} km` : "—";
 }
 
 function formatDuration(value: unknown) {
+  if (value === null || value === undefined || value === "") return "—";
   const minutes = Number(value);
-  if (!Number.isFinite(minutes)) return "—";
+  if (!Number.isFinite(minutes) || minutes < 0) return "—";
+  if (minutes > 0 && minutes < 1) return "<1 min";
   const hours = Math.floor(minutes / 60);
-  return hours ? `${hours}h ${Math.round(minutes % 60)}m` : `${Math.round(minutes)} min`;
+  return hours ? `${hours}h ${Math.ceil(minutes % 60)}m` : `${Math.max(0, Math.ceil(minutes))} min`;
 }
 
 function formatDate(value: unknown) {
@@ -582,6 +622,25 @@ function formatDate(value: unknown) {
       });
 }
 
+function operationDateKey(value: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value || "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function scheduledOperationLabel(plan: RoutePlan, now: number) {
+  const status = String(plan.status || "").trim().toLowerCase().replace(/[ -]+/g, "_");
+  if (/complete|delivered/.test(status)) return "Completed";
+  if (/active|progress|in_transit|started|dispatched/.test(status)) return "In progress";
+  const scheduledAt = new Date(String(plan.scheduled_at || "")).getTime();
+  return Number.isFinite(scheduledAt) && scheduledAt <= now ? "Due · needs operation" : "Upcoming today";
+}
+
 function mapRouteStatusToUi(plan: RoutePlan) {
   const detailStatus = planDetails(plan).display_status;
   return String(detailStatus || statusLabel(plan.status));
@@ -594,6 +653,9 @@ function newForm(purpose: TransportPurpose = "business_parcel"): RouteForm {
     purpose,
     routeType: purpose === "company_supply" ? "Warehouse-to-Warehouse" : "Hub-to-Hub",
     vehicleType: purpose === "company_supply" ? "Light Truck" : "Van",
+    optimizationMode: "fastest",
+    vehicleId: "",
+    driverId: "",
     parcelIds: [],
     supplyManifest: "",
     supplyCategory: "Operational Supplies",
@@ -651,39 +713,51 @@ function cloneFormForTrip(source: RouteForm): RouteForm {
   };
 }
 
-function AddressFields({
-  title,
+function WaypointInputRow({
+  roleLabel,
   point,
   locations,
   searchResults,
   searchBusy,
   targetId,
   placingTarget,
+  canMoveUp,
+  canMoveDown,
   onChange,
   onChooseLocation,
   onSearch,
   onChooseResult,
   onPlace,
+  onMoveUp,
+  onMoveDown,
+  onRemove,
+  dragHandleProps,
 }: {
-  title: string;
+  roleLabel: string;
   point: RoutePoint;
   locations: LocationOption[];
   searchResults: SearchResult[];
   searchBusy: boolean;
   targetId: string;
   placingTarget: string | null;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
   onChange: (next: RoutePoint) => void;
   onChooseLocation: (location: LocationOption) => void;
   onSearch: () => void;
   onChooseResult: (result: SearchResult) => void;
   onPlace: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onRemove?: () => void;
+  dragHandleProps?: React.HTMLAttributes<HTMLSpanElement>;
 }) {
-  const input =
-    "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none transition focus:border-pink-400 focus:ring-2 focus:ring-pink-100";
+  const [expanded, setExpanded] = useState(false);
   const searchRef = useRef(onSearch);
   useEffect(() => {
     searchRef.current = onSearch;
   }, [onSearch]);
+
   useEffect(() => {
     const query = point.address.trim();
     if (point.locationId || query.length < 3) return;
@@ -696,153 +770,213 @@ function AddressFields({
     Number.isFinite(point.lng) &&
     !(Number(point.lat) === 0 && Number(point.lng) === 0);
   const insideNcr = hasCoords ? isWithinMetroManila(point.lat, point.lng) : true;
+  const isPlacing = placingTarget === targetId;
 
   return (
-    <div className="space-y-2 rounded-lg border border-slate-100 bg-white/80 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <h4 className="text-xs font-bold text-slate-800">{title}</h4>
-          {hasCoords && !insideNcr && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-              <AlertTriangle size={10} /> Outside Metro Manila
-            </span>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={onPlace}
-          aria-pressed={placingTarget === targetId}
-          className={`rounded-md px-2 py-1 text-[10px] font-semibold transition ${
-            placingTarget === targetId
-              ? "bg-pink-700 text-white"
-              : "border border-pink-200 bg-white text-pink-700 hover:bg-pink-50"
-          }`}
-        >
-          {placingTarget === targetId ? "Click map to place" : "Place on map"}
-        </button>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-[140px_minmax(0,1fr)]">
-        <label className="text-[10px] font-semibold text-slate-500">
-          Location type
-          <select
-            value={point.kind}
-            onChange={(event) =>
-              onChange({ ...point, kind: event.target.value as LocationKind, locationId: "" })
-            }
-            className={`${input} mt-1`}
+    <div className="space-y-1">
+      <div
+        className={`group flex items-center gap-1 rounded-lg border px-2.5 py-1.5 transition ${
+          hasCoords && !insideNcr
+            ? "border-rose-300 bg-rose-50/40"
+            : isPlacing
+              ? "border-blue-600 bg-blue-50/40 ring-1 ring-blue-600"
+              : "border-slate-300 bg-white focus-within:border-blue-600 focus-within:ring-1 focus-within:ring-blue-600"
+        }`}
+      >
+        {dragHandleProps && (
+          <span
+            {...dragHandleProps}
+            title="Drag to reorder stop"
+            className="cursor-grab text-slate-400 hover:text-slate-600 active:cursor-grabbing"
           >
-            <option value="hub">Parcel hub</option>
-            <option value="warehouse">Warehouse / facility</option>
-            <option value="customer">Customer / branch</option>
-            <option value="pickup">Pickup point</option>
-            <option value="delivery">Delivery point</option>
-            <option value="custom">Custom location</option>
-          </select>
-        </label>
-
-        {(point.kind === "hub" || point.kind === "warehouse") && (
-          <label className="text-[10px] font-semibold text-slate-500">
-            Saved FTM location
-            <select
-              value={point.locationId.startsWith("geocode:") ? "" : point.locationId}
-              onChange={(event) => {
-                const found = locations.find((location) => location.id === event.target.value);
-                if (found) onChooseLocation(found);
-                else onChange({ ...point, locationId: "" });
-              }}
-              className={`${input} mt-1`}
-            >
-              <option value="">Search or enter manually</option>
-              {locations.map((location) => (
-                <option key={location.id} value={location.id}>
-                  {location.name} · {location.address}
-                </option>
-              ))}
-            </select>
-          </label>
+            <GripVertical size={13} />
+          </span>
         )}
-      </div>
 
-      <label className="block text-[10px] font-semibold text-slate-500">
-        Address search (Metro Manila)
         <input
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={searchResults.length > 0}
+          aria-controls={`${targetId}-suggestions`}
+          aria-label={roleLabel}
           value={point.address}
           onChange={(event) =>
             onChange({
               ...point,
               address: event.target.value,
+              name: event.target.value.split(",")[0] || "",
               locationId: "",
               lat: null,
               lng: null,
             })
           }
-          className={`${input} mt-1`}
-          placeholder="Street, barangay, or city in Metro Manila (e.g., BGC, Makati, Caloocan)"
+          placeholder={roleLabel}
+          className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 outline-none"
         />
-      </label>
+
+        {onMoveUp && (
+          <button
+            type="button"
+            disabled={!canMoveUp}
+            onClick={onMoveUp}
+            aria-label="Move stop up"
+            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+          >
+            <ArrowUp size={12} />
+          </button>
+        )}
+
+        {onMoveDown && (
+          <button
+            type="button"
+            disabled={!canMoveDown}
+            onClick={onMoveDown}
+            aria-label="Move stop down"
+            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+          >
+            <ArrowDown size={12} />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onPlace}
+          aria-pressed={isPlacing}
+          title={isPlacing ? "Click on map to place" : "Place on map"}
+          className={`rounded p-1 transition ${
+            isPlacing
+              ? "bg-blue-600 text-white"
+              : "text-slate-400 hover:bg-slate-100 hover:text-blue-600"
+          }`}
+        >
+          <MapPin size={13} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          title="Place details & saved hub"
+          className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+            expanded
+              ? "bg-slate-200 text-slate-800"
+              : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          }`}
+        >
+          Pin
+        </button>
+
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label="Remove stop"
+            className="rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <X size={13} />
+          </button>
+        )}
+      </div>
 
       {searchBusy && (
-        <p role="status" className="text-[10px] text-slate-400">
-          Finding nearby Metro Manila addresses…
-        </p>
-      )}
-      {searchResults.length > 0 && (
-        <div
-          role="listbox"
-          aria-label={`${title} address suggestions`}
-          className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-pink-100 bg-white p-1 shadow-sm"
-        >
-          {searchResults.map((result, index) => (
-            <button
-              key={`${result.lat}-${result.lon}-${index}`}
-              type="button"
-              role="option"
-              aria-selected="false"
-              onClick={() => onChooseResult(result)}
-              className="block w-full rounded px-2 py-2 text-left text-[10px] leading-relaxed text-slate-600 hover:bg-pink-50 focus:bg-pink-50 focus:outline-none"
-            >
-              {result.display_name ||
-                result.name ||
-                result.properties?.name ||
-                "Address suggestion"}
-            </button>
-          ))}
-        </div>
-      )}
-      {!searchBusy &&
-        point.address.trim().length >= 3 &&
-        searchResults.length === 0 &&
-        !validPoint(point) && (
-          <p className="text-[10px] text-slate-400">
-            No matching address yet. Refine the search or select a point on the map.
-          </p>
-        )}
-      {hasCoords && !insideNcr && (
-        <p className="text-[10px] font-medium text-rose-600">
-          Selected coordinates ({Number(point.lat).toFixed(4)}, {Number(point.lng).toFixed(4)}) fall
-          outside Metro Manila boundaries and will be blocked on route generation/saving.
+        <p role="status" className="px-1 text-[10px] text-slate-400">
+          Finding Metro Manila addresses…
         </p>
       )}
 
-      <label className="block text-[10px] font-semibold text-slate-500">
-        Place name
-        <input
-          value={point.name}
-          onChange={(event) =>
-            onChange({
-              ...point,
-              name: event.target.value,
-              locationId: point.locationId.startsWith("geocode:") ? point.locationId : "",
-            })
-          }
-          className={`${input} mt-1`}
-          placeholder="Hub, warehouse, branch, or customer"
-        />
-      </label>
+      <div
+        id={`${targetId}-suggestions`}
+        role="listbox"
+        aria-label={`${roleLabel} address suggestions`}
+        hidden={searchResults.length === 0}
+        className="max-h-36 space-y-0.5 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-md"
+      >
+        {searchResults.map((result, index) => (
+          <button
+            key={`${result.lat}-${result.lon}-${index}`}
+            type="button"
+            role="option"
+            aria-selected="false"
+            onClick={() => onChooseResult(result)}
+            className="block w-full rounded px-2 py-1.5 text-left text-[11px] leading-snug text-slate-700 hover:bg-blue-50 hover:text-blue-900 focus:bg-blue-50 focus:outline-none"
+          >
+            {result.display_name ||
+              result.name ||
+              result.properties?.name ||
+              "Address suggestion"}
+          </button>
+        ))}
+      </div>
+
+      {hasCoords && !insideNcr && (
+        <p className="px-1 text-[10px] font-medium text-rose-600">
+          Outside Metro Manila boundaries ({Number(point.lat).toFixed(4)},{" "}
+          {Number(point.lng).toFixed(4)}).
+        </p>
+      )}
+
+      {expanded && (
+        <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/90 p-2.5 text-[11px]">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="font-medium text-slate-600">
+              Type
+              <select
+                value={point.kind}
+                onChange={(event) =>
+                  onChange({
+                    ...point,
+                    kind: event.target.value as LocationKind,
+                    locationId: "",
+                  })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
+              >
+                <option value="hub">Parcel hub</option>
+                <option value="warehouse">Warehouse</option>
+                <option value="customer">Customer / branch</option>
+                <option value="pickup">Pickup point</option>
+                <option value="delivery">Delivery point</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+
+            <label className="font-medium text-slate-600">
+              Saved FTM Hub
+              <select
+                value={point.locationId.startsWith("geocode:") ? "" : point.locationId}
+                onChange={(event) => {
+                  const found = locations.find((location) => location.id === event.target.value);
+                  if (found) onChooseLocation(found);
+                  else onChange({ ...point, locationId: "" });
+                }}
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
+              >
+                <option value="">Manual / Search</option>
+                {locations.map((location) => (
+                  <option key={location.id} value={location.id}>
+                    {location.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="block font-medium text-slate-600">
+            Place label
+            <input
+              value={point.name}
+              onChange={(event) =>
+                onChange({
+                  ...point,
+                  name: event.target.value,
+                  locationId: point.locationId.startsWith("geocode:") ? point.locationId : "",
+                })
+              }
+              placeholder="Hub, branch, or recipient name"
+              className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
+            />
+          </label>
+        </div>
+      )}
     </div>
   );
 }
@@ -866,7 +1000,7 @@ function PurposeBadge({ purpose }: { purpose: TransportPurpose }) {
       <Building2 size={10} /> Company Supply
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10px] font-semibold text-pink-700">
+    <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
       <Package size={10} /> Business Parcel
     </span>
   );
@@ -900,7 +1034,7 @@ function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="route-modal-title"
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-pink-100 bg-white p-5 shadow-2xl sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-2xl"
       >
         <header className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
           <h2 id="route-modal-title" className="text-base font-bold text-slate-900">
@@ -923,19 +1057,32 @@ function Modal({
 
 export default function RoutePlanningWorkspace() {
   const [plans, setPlans] = useState<RoutePlan[]>([]);
+  const [todayKey, setTodayKey] = useState("");
+  const [scheduleClock, setScheduleClock] = useState(() => Date.now());
   const [allVehicles, setAllVehicles] = useState<FleetVehicle[]>([]);
+  const [vehicleAvailabilityKnown, setVehicleAvailabilityKnown] = useState(false);
   const [allParcels, setAllParcels] = useState<ParcelRecord[]>([]);
   const [locations, setLocations] = useState<LocationOption[]>(DEFAULT_HUBS);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [parcelLoadError, setParcelLoadError] = useState("");
+  const [saveWarning, setSaveWarning] = useState("");
   const [notice, setNotice] = useState("");
+  useAutoDismissNotice(notice, setNotice, "");
   const [activeTab, setActiveTab] = useState<"workspace" | "management">("workspace");
 
   const initialTrip = useMemo(() => createTripWorkspaceItem(1, "business_parcel"), []);
   const [trips, setTrips] = useState<TripWorkspaceItem[]>([initialTrip]);
   const [activeTripId, setActiveTripId] = useState<string>(initialTrip.tripId);
   const [mapScope, setMapScope] = useState<"active" | "all">("active");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showOptions, setShowOptions] = useState(false);
+  const [showParcelsDrawer, setShowParcelsDrawer] = useState(false);
+  const [showMapLayers, setShowMapLayers] = useState(false);
+  const [refreshTilesKey, setRefreshTilesKey] = useState(0);
+  const [mapResetKey, setMapResetKey] = useState(0);
+  const [draggedStopIndex, setDraggedStopIndex] = useState<number | null>(null);
+  const [mapFocusRefresh, setMapFocusRefresh] = useState(0);
   const [optimizingAll, setOptimizingAll] = useState(false);
 
   const activeTrip = useMemo(
@@ -947,6 +1094,28 @@ export default function RoutePlanningWorkspace() {
   const roadError = activeTrip.roadError;
   const formError = activeTrip.formError;
   const selectedStopId = activeTrip.selectedStopId;
+  const [routingRoads, setRoutingRoads] = useState(false);
+
+  useEffect(() => {
+    const refreshScheduleClock = () => {
+      const now = Date.now();
+      setScheduleClock(now);
+      setTodayKey(operationDateKey(new Date(now)));
+    };
+    refreshScheduleClock();
+    const interval = window.setInterval(refreshScheduleClock, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const todayScheduledPlans = useMemo(() => plans
+    .filter((plan) => {
+      if (!plan.scheduled_at || !todayKey) return false;
+      const scheduledAt = new Date(String(plan.scheduled_at));
+      if (!Number.isFinite(scheduledAt.getTime()) || operationDateKey(scheduledAt) !== todayKey) return false;
+      return !/cancel/.test(String(plan.status || "").toLowerCase());
+    })
+    .sort((a, b) => new Date(String(a.scheduled_at)).getTime() - new Date(String(b.scheduled_at)).getTime()),
+  [plans, todayKey]);
 
   const updateActiveTrip = useCallback(
     (updater: (prev: TripWorkspaceItem) => TripWorkspaceItem) => {
@@ -959,19 +1128,32 @@ export default function RoutePlanningWorkspace() {
 
   const setForm = useCallback(
     (next: RouteForm | ((prev: RouteForm) => RouteForm)) => {
+      setRoutingRoads(false);
       updateActiveTrip((prev) => {
         const nextForm = typeof next === "function" ? next(prev.form) : next;
         const routePointCount = routePoints(nextForm).filter(validPoint).length;
+        const routeSequence = (value: RouteForm) =>
+          JSON.stringify(routePoints(value).map((point) => [point.lat, point.lng]));
+        const routeChanged = routeSequence(nextForm) !== routeSequence(prev.form);
+        const hasNewOptimization =
+          Boolean(nextForm.optimization?.optimizedAt) &&
+          nextForm.optimization?.optimizedAt !== prev.form.optimization?.optimizedAt;
+        const loadedAnotherPlan = Boolean(nextForm.id && nextForm.id !== prev.form.id);
+        const shouldInvalidateRoute = routeChanged && !hasNewOptimization && !loadedAnotherPlan;
+        const safeForm = shouldInvalidateRoute
+          ? { ...nextForm, optimization: null, polyline: [] }
+          : nextForm;
         return {
           ...prev,
-          form: routePointCount < 2 && nextForm.polyline.length
-            ? { ...nextForm, polyline: [] }
-            : nextForm,
-          roadError: routePointCount < 2 ? "" : prev.roadError,
+          form:
+            routePointCount < 2 && nextForm.polyline.length
+              ? { ...safeForm, polyline: [] }
+              : safeForm,
+          roadError: routePointCount < 2 || routeChanged ? "" : prev.roadError,
         };
       });
     },
-    [updateActiveTrip]
+    [setRoutingRoads, updateActiveTrip]
   );
 
   const setRoadError = useCallback(
@@ -991,9 +1173,9 @@ export default function RoutePlanningWorkspace() {
 
   const [searchResults, setSearchResults] = useState<Record<string, SearchResult[]>>({});
   const [searchBusy, setSearchBusy] = useState<string | null>(null);
-  const [routingRoads, setRoutingRoads] = useState(false);
   const searchSequence = useRef<Record<string, number>>({});
   const [placingTarget, setPlacingTarget] = useState<string | null>(null);
+  const [resolvingPinIds, setResolvingPinIds] = useState<string[]>([]);
   const [optimizing, setOptimizing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [inspectPlan, setInspectPlan] = useState<RoutePlan | null>(null);
@@ -1012,7 +1194,7 @@ export default function RoutePlanningWorkspace() {
     try {
       const [planRows, vehicleRows, locationRows, parcelRows] = await Promise.all([
         fetchJson("/api/route-plans?includeClosed=true", { cache: "no-store" }),
-        fetchJson("/api/vehicles", { cache: "no-store" }).catch(() => []),
+        fetchJson("/api/vehicles?include_assignments=true", { cache: "no-store" }).catch(() => null),
         fetchJson("/api/route-locations", { cache: "no-store" }).catch(() => []),
         fetchJson("/api/parcels?history=true", { cache: "no-store" }).catch((error) => ({
           error:
@@ -1021,6 +1203,9 @@ export default function RoutePlanningWorkspace() {
       ]);
       setPlans(Array.isArray(planRows) ? planRows : []);
       setAllVehicles(Array.isArray(vehicleRows) ? vehicleRows : []);
+      setVehicleAvailabilityKnown(
+        Array.isArray(vehicleRows) && vehicleRows.every((vehicle: FleetVehicle) => vehicle.trip_data_available !== false)
+      );
       setLocations(Array.isArray(locationRows) && locationRows.length ? locationRows : DEFAULT_HUBS);
       setAllParcels(Array.isArray(parcelRows) ? parcelRows : []);
       setParcelLoadError(
@@ -1039,7 +1224,6 @@ export default function RoutePlanningWorkspace() {
   }, []);
 
   useEffect(() => {
-    // The effect starts asynchronous data loading; state updates follow the network response.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadData();
   }, [loadData]);
@@ -1128,7 +1312,9 @@ export default function RoutePlanningWorkspace() {
       {
         type: string;
         label: string;
+        shortLabel: string;
         registeredCount: number;
+        availableCount: number;
         maxCapacityKg: number | null;
         avgEfficiencyKmPerL: number | null;
         summary: string;
@@ -1139,7 +1325,9 @@ export default function RoutePlanningWorkspace() {
       map.set(preset.value.toLowerCase(), {
         type: preset.value,
         label: preset.label,
+        shortLabel: preset.shortLabel,
         registeredCount: 0,
+        availableCount: 0,
         maxCapacityKg: preset.defaultCapacityKg,
         avgEfficiencyKmPerL: preset.defaultEfficiencyKmPerL,
         summary: preset.summary,
@@ -1155,6 +1343,8 @@ export default function RoutePlanningWorkspace() {
       const existing = map.get(key);
       if (existing) {
         existing.registeredCount += 1;
+        const availability = String(v.availability || v.status || "").trim().toLowerCase();
+        if (availability === "available" && !v.active_trip) existing.availableCount += 1;
         if (Number.isFinite(cap) && cap > 0) {
           existing.maxCapacityKg =
             existing.maxCapacityKg == null ? cap : Math.max(existing.maxCapacityKg, cap);
@@ -1169,7 +1359,12 @@ export default function RoutePlanningWorkspace() {
         map.set(key, {
           type: rawType,
           label: rawType,
+          shortLabel: rawType.split(" ")[0] || rawType,
           registeredCount: 1,
+          availableCount:
+            String(v.availability || v.status || "").trim().toLowerCase() === "available" && !v.active_trip
+              ? 1
+              : 0,
           maxCapacityKg: Number.isFinite(cap) && cap > 0 ? cap : null,
           avgEfficiencyKmPerL: Number.isFinite(eff) && eff > 0 ? eff : null,
           summary: "Registered FTM vehicle specification",
@@ -1188,7 +1383,9 @@ export default function RoutePlanningWorkspace() {
       found || {
         type: form.vehicleType || "Van",
         label: form.vehicleType || "Delivery Van",
+        shortLabel: form.vehicleType || "Van",
         registeredCount: 0,
+        availableCount: 0,
         maxCapacityKg: null,
         avgEfficiencyKmPerL: null,
         summary: "Selected vehicle type",
@@ -1202,10 +1399,7 @@ export default function RoutePlanningWorkspace() {
     return m;
   }, [allParcels]);
 
-  const cargoLoad = useMemo(
-    () => cargoLoadForRoute(form, parcelById),
-    [form, parcelById]
-  );
+  const cargoLoad = useMemo(() => cargoLoadForRoute(form, parcelById), [form, parcelById]);
   const calculatedCargoKg = cargoLoad.loadKg;
 
   const capacityCheck = useMemo(() => {
@@ -1226,12 +1420,12 @@ export default function RoutePlanningWorkspace() {
 
   const boundaryIssues = useMemo(() => {
     const issues: string[] = [];
-    const locations = [
+    const items = [
       { label: "Origin", point: form.origin },
       ...form.stops.map((stop, index) => ({ label: `Stop #${index + 1}`, point: stop })),
       { label: "Destination", point: form.destination },
     ];
-    locations.forEach(({ label, point }) => {
+    items.forEach(({ label, point }) => {
       if (!validPoint(point)) {
         issues.push(`${label} must have a name, address, and valid coordinates.`);
       } else if (!isWithinMetroManila(point.lat, point.lng)) {
@@ -1278,17 +1472,57 @@ export default function RoutePlanningWorkspace() {
     }
   }, []);
 
+  const resolvePinnedAddress = useCallback(async (targetId: string, locationId: string, latlng: LatLng) => {
+    setResolvingPinIds((current) => [...current, locationId]);
+    try {
+      const query = new URLSearchParams({ lat: String(latlng.lat), lon: String(latlng.lng) });
+      const result = await fetchJson(`/api/geocode/reverse?${query.toString()}`, { cache: "no-store" });
+      const address = addressFromReverseGeocode(result);
+      if (!address) throw new Error("No mapped address was returned for that location.");
+
+      setForm((current) => {
+        const resolved = <T extends RoutePoint>(point: T): T => point.locationId === locationId
+          ? { ...point, name: address, address } as T
+          : point;
+        if (targetId === "origin") return { ...current, origin: resolved(current.origin) };
+        if (targetId === "destination") return { ...current, destination: resolved(current.destination) };
+        return { ...current, stops: current.stops.map((stop) => stop.id === targetId ? resolved(stop) : stop) };
+      });
+      setFormError("");
+    } catch {
+      setForm((current) => {
+        const unresolved = <T extends RoutePoint>(point: T): T => point.locationId === locationId
+          ? { ...point, name: "Pinned location", address: "Address unavailable - search for an address or pin again" } as T
+          : point;
+        if (targetId === "origin") return { ...current, origin: unresolved(current.origin) };
+        if (targetId === "destination") return { ...current, destination: unresolved(current.destination) };
+        return { ...current, stops: current.stops.map((stop) => stop.id === targetId ? unresolved(stop) : stop) };
+      });
+      setFormError("We couldn't resolve an address for the pinned location. Search for an address or try pinning it again.");
+    } finally {
+      setResolvingPinIds((current) => current.filter((id) => id !== locationId));
+    }
+  }, [setForm, setFormError]);
+
+  const routeOrigin = form.origin;
+  const routeStops = form.stops;
+  const routeDestination = form.destination;
+  const routingLocations = useMemo(
+    () => [routeOrigin, ...routeStops, routeDestination],
+    [routeOrigin, routeStops, routeDestination]
+  );
+
   useEffect(() => {
-    const routeLocations = routePoints(form);
+    const routeLocations = routingLocations;
     if (
       routeLocations.length < 2 ||
       routeLocations.some(
         (point) => !validPoint(point) || !isWithinMetroManila(point.lat, point.lng)
       )
-    ) return;
-    const pts = routeLocations
-      .map(toLatLng)
-      .filter((pt): pt is LatLng => pt !== null);
+    ) {
+      return;
+    }
+    const pts = routeLocations.map(toLatLng).filter((pt): pt is LatLng => pt !== null);
     if (pts.length < 2) return;
 
     let cancelled = false;
@@ -1304,7 +1538,7 @@ export default function RoutePlanningWorkspace() {
         const routeObj = json?.routes?.[0];
         const rawCoords = routeObj?.geometry?.coordinates;
         if (cancelled) return;
-        if (Array.isArray(rawCoords) && rawCoords.length > 0) {
+        if (routeObj && Array.isArray(rawCoords) && rawCoords.length > 1) {
           const line: LatLng[] = rawCoords
             .filter(
               (c: unknown): c is [number, number] =>
@@ -1317,25 +1551,35 @@ export default function RoutePlanningWorkspace() {
               : undefined;
           const durMin =
             typeof routeObj.duration === "number"
-              ? Math.round(routeObj.duration / 60)
+              ? routeObj.duration / 60
               : undefined;
+          if (
+            typeof distKm !== "number"
+            || !Number.isFinite(distKm)
+            || distKm < 0
+            || typeof durMin !== "number"
+            || !Number.isFinite(durMin)
+            || durMin < 0
+          ) {
+            throw new Error("OSRM returned road geometry without valid distance and travel-time data.");
+          }
           setForm((prev) => ({
             ...prev,
             polyline: line,
             optimization: {
               ...(prev.optimization || {}),
-              distanceKm:
-                prev.optimization?.distanceKm != null ? prev.optimization.distanceKm : distKm,
-              durationMinutes:
-                prev.optimization?.durationMinutes != null
-                  ? prev.optimization.durationMinutes
-                  : durMin,
+              costSource: "osrm",
+              distanceKm: distKm,
+              durationMinutes: durMin,
               osrmDistanceKm: distKm,
               osrmDurationMinutes: durMin,
+              geometrySource: "osrm",
             },
           }));
         } else {
-          setForm((prev) => ({ ...prev, polyline: pts }));
+          throw new Error(
+            json?.message || "OSRM did not return drivable road geometry for this stop sequence."
+          );
         }
       } catch (err) {
         if (!cancelled) {
@@ -1344,7 +1588,21 @@ export default function RoutePlanningWorkspace() {
               ? `OSRM road geometry unavailable: ${err.message}`
               : "OSRM road geometry unavailable."
           );
-          setForm((prev) => ({ ...prev, polyline: pts }));
+          setForm((prev) => ({
+            ...prev,
+            polyline: [],
+            optimization: prev.optimization
+              ? {
+                  ...prev.optimization,
+                  costSource: undefined,
+                  distanceKm: null,
+                  durationMinutes: null,
+                  osrmDistanceKm: null,
+                  osrmDurationMinutes: null,
+                  geometrySource: null,
+                }
+              : null,
+          }));
         }
       } finally {
         if (!cancelled) setRoutingRoads(false);
@@ -1356,34 +1614,34 @@ export default function RoutePlanningWorkspace() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [
-    form.origin.lat,
-    form.origin.lng,
-    form.destination.lat,
-    form.destination.lng,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    JSON.stringify(form.stops.map((s) => [s.lat, s.lng])),
-    setForm,
-    setRoadError,
-  ]);
+  }, [routingLocations, setForm, setRoadError]);
 
   async function optimizeTripForm(targetForm: RouteForm): Promise<{
     nextForm: RouteForm;
     message: string;
     isError: boolean;
   }> {
+    if (targetForm.stops.some((stop) => typeof stop.id !== "string" || !stop.id.trim())) {
+      return {
+        nextForm: targetForm,
+        message: "Each pickup or delivery stop needs a valid ID. Remove and re-add the incomplete stop, then try again.",
+        isError: true,
+      };
+    }
+
     const targetVehicleSpec = vehicleTypeSpecs.find(
       (spec) => spec.type.toLowerCase() === targetForm.vehicleType.toLowerCase()
     ) ?? {
       ...activeVehicleSpec,
       type: targetForm.vehicleType || "Van",
       label: targetForm.vehicleType || "Delivery Van",
+      shortLabel: targetForm.vehicleType || "Van",
       maxCapacityKg: null,
       avgEfficiencyKmPerL: null,
       summary: "Selected vehicle type",
     };
-    const locations = routePoints(targetForm);
-    const invalidLocation = locations.find((point) => !validPoint(point));
+    const ptsList = routePoints(targetForm);
+    const invalidLocation = ptsList.find((point) => !validPoint(point));
     if (invalidLocation) {
       return {
         nextForm: targetForm,
@@ -1392,26 +1650,28 @@ export default function RoutePlanningWorkspace() {
       };
     }
 
-    const outsideLocation = locations.find(
+    const outsideLocation = ptsList.find(
       (point) => !isWithinMetroManila(point.lat, point.lng)
     );
     if (outsideLocation) {
       return {
         nextForm: targetForm,
-        message:
-          `${outsideLocation.name || outsideLocation.address} is outside Metro Manila geographic boundaries.`,
+        message: `${
+          outsideLocation.name || outsideLocation.address
+        } is outside Metro Manila geographic boundaries.`,
         isError: true,
       };
     }
 
     const cap = targetVehicleSpec.maxCapacityKg;
-    const cargoLoad = cargoLoadForRoute(targetForm, parcelById);
-    const loadKg = cargoLoad.loadKg;
+    const loadInfo = cargoLoadForRoute(targetForm, parcelById);
+    const loadKg = loadInfo.loadKg;
 
-    if (!cargoLoad.complete) {
+    if (!loadInfo.complete) {
       return {
         nextForm: targetForm,
-        message: "Enter the total cargo weight or provide a valid weight for every selected parcel or supply stop.",
+        message:
+          "Enter the total cargo weight or provide a valid weight for every selected parcel or supply stop.",
         isError: true,
       };
     }
@@ -1422,6 +1682,107 @@ export default function RoutePlanningWorkspace() {
         message: `Cargo load (${loadKg} kg) exceeds ${targetVehicleSpec.label} capacity (${cap} kg). Choose a higher-capacity vehicle type or reduce cargo.`,
         isError: true,
       };
+    }
+
+    if (targetForm.stops.length === 0) {
+      const coordinates = `${targetForm.origin.lng},${targetForm.origin.lat};${targetForm.destination.lng},${targetForm.destination.lat}`;
+      const endpoints = [
+        "https://router.project-osrm.org/route/v1/driving/",
+        "https://routing.openstreetmap.de/routed-car/route/v1/driving/",
+      ];
+
+      try {
+        let roadRoute: {
+          distanceKm: number;
+          durationMinutes: number;
+          polyline: LatLng[];
+        } | null = null;
+
+        for (const endpoint of endpoints) {
+          try {
+            const url = new URL(`${endpoint}${coordinates}`);
+            url.searchParams.set("overview", "full");
+            url.searchParams.set("geometries", "geojson");
+            url.searchParams.set("steps", "false");
+            const response = await fetch(url, {
+              headers: { Accept: "application/json" },
+              cache: "no-store",
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!response.ok) continue;
+
+            const payload = await response.json();
+            const route = payload?.routes?.[0];
+            const rawCoordinates = route?.geometry?.coordinates;
+            if (
+              payload?.code !== "Ok"
+              || typeof route?.distance !== "number"
+              || !Number.isFinite(route.distance)
+              || route.distance < 0
+              || typeof route?.duration !== "number"
+              || !Number.isFinite(route.duration)
+              || route.duration < 0
+              || route?.geometry?.type !== "LineString"
+              || !Array.isArray(rawCoordinates)
+            ) continue;
+
+            const polyline: LatLng[] = rawCoordinates.flatMap((coordinate: unknown) => {
+              if (!Array.isArray(coordinate) || coordinate.length < 2) return [];
+              const [lng, lat] = coordinate;
+              return typeof lat === "number" && Number.isFinite(lat)
+                && typeof lng === "number" && Number.isFinite(lng)
+                ? [{ lat, lng }]
+                : [];
+            });
+            if (polyline.length < 2) continue;
+
+            roadRoute = {
+              distanceKm: route.distance / 1000,
+              durationMinutes: route.duration / 60,
+              polyline,
+            };
+            break;
+          } catch {
+            // Try the next real OSRM road-routing endpoint.
+          }
+        }
+
+        if (!roadRoute) {
+          throw new Error("Road-network routing is unavailable for this direct route. No distance, ETA, or route line was fabricated.");
+        }
+
+        const nextOpt: Optimization = {
+          ...(targetForm.optimization || {}),
+          costSource: "osrm",
+          engine: "osrm-direct",
+          directRoute: true,
+          fallback: false,
+          distanceKm: roadRoute.distanceKm,
+          osrmDistanceKm: roadRoute.distanceKm,
+          durationMinutes: roadRoute.durationMinutes,
+          osrmDurationMinutes: roadRoute.durationMinutes,
+          distanceSavedKm: 0,
+          baselineDistanceKm: roadRoute.distanceKm,
+          baselineDurationMinutes: roadRoute.durationMinutes,
+          optimizedAt: new Date().toISOString(),
+          optimizationMode: targetForm.optimizationMode,
+          geometrySource: "osrm",
+        };
+
+        return {
+          nextForm: { ...targetForm, polyline: roadRoute.polyline, optimization: nextOpt },
+          message: "Direct origin-to-destination road route calculated using OSRM.",
+          isError: false,
+        };
+      } catch (error) {
+        return {
+          nextForm: targetForm,
+          message: error instanceof Error
+            ? error.message
+            : "Road-network routing failed for this direct route.",
+          isError: true,
+        };
+      }
     }
 
     try {
@@ -1455,6 +1816,7 @@ export default function RoutePlanningWorkspace() {
         cargoWeightKg: loadKg,
         vehicleCapacityKg: cap ?? undefined,
         fuelEfficiencyKmPerL: targetVehicleSpec.avgEfficiencyKmPerL ?? undefined,
+        optimizationMode: targetForm.optimizationMode,
       };
 
       const result = await fetchJson("/api/optimize-route", {
@@ -1498,8 +1860,10 @@ export default function RoutePlanningWorkspace() {
       }
 
       const engineName = String(result?.engine || result?.optimizer || "OR-Tools");
-      const fallbackUsed = result?.engine !== "or-tools"
-        || Boolean(result?.fallback || result?.fallbackUsed);
+      const isDirectRoute = targetForm.stops.length === 0 && result?.directRoute === true;
+      const fallbackUsed = !isDirectRoute && (
+        result?.engine !== "or-tools" || Boolean(result?.fallback || result?.fallbackUsed)
+      );
       const fallbackReason = result?.fallbackReason || result?.reason || "";
       const optimizedDistanceKm = Number(result?.distanceMi) * 1.609344;
       const optimizedDurationMinutes = Number(result?.etaMinutes);
@@ -1514,10 +1878,9 @@ export default function RoutePlanningWorkspace() {
         : [];
       if (
         !Number.isFinite(optimizedDistanceKm) ||
-        !Number.isFinite(optimizedDurationMinutes) ||
-        optimizedPolyline.length < 2
+        !Number.isFinite(optimizedDurationMinutes)
       ) {
-        throw new Error("The optimizer returned incomplete route geometry or metrics.");
+        throw new Error("The optimizer returned incomplete road-network metrics.");
       }
 
       const nextOpt: Optimization = {
@@ -1531,81 +1894,33 @@ export default function RoutePlanningWorkspace() {
         distanceSavedKm: Number(result?.distanceSavedMi) * 1.609344,
         baselineDistanceKm: Number(result?.baselineDistanceMi) * 1.609344,
         optimizedAt: new Date().toISOString(),
+        optimizationMode: targetForm.optimizationMode,
+        geometrySource: optimizedPolyline.length >= 2 ? "osrm" : null,
       };
 
       return {
         nextForm: {
           ...targetForm,
           stops: optimizedStops,
-          polyline: optimizedPolyline,
+          polyline: optimizedPolyline.length >= 2 ? optimizedPolyline : [],
           optimization: nextOpt,
         },
-        message: fallbackUsed
+        message: isDirectRoute
+          ? "Direct origin-to-destination road route calculated using OSRM."
+          : fallbackUsed
           ? `Optimized with fallback (${engineName})${fallbackReason ? `: ${fallbackReason}` : ""}.`
-          : `Route optimized using ${engineName}.`,
+          : optimizedPolyline.length >= 2
+            ? `Route optimized using ${engineName}.`
+            : `Stop order optimized using ${engineName}, but OSRM road geometry is unavailable.`,
         isError: false,
       };
     } catch (error) {
-      const unvisited = [...targetForm.stops];
-      const ordered: RouteStop[] = [];
-      let currentLatLng: LatLng = {
-        lat: Number(targetForm.origin.lat),
-        lng: Number(targetForm.origin.lng),
-      };
-
-      while (unvisited.length > 0) {
-        const eligibleIndices = unvisited
-          .map((stop, idx) => ({ stop, idx }))
-          .filter(({ stop }) => {
-            const deliveriesHere =
-              stop.parcelEvents?.filter((e) => e.kind === "delivery") || [];
-            if (!deliveriesHere.length) return true;
-            return deliveriesHere.every((del) =>
-              [targetForm.origin, ...ordered].some((pt) =>
-                pt.parcelEvents?.some(
-                  (ev) => ev.parcelId === del.parcelId && ev.kind === "pickup"
-                )
-              )
-            );
-          });
-
-        const pool =
-          eligibleIndices.length > 0
-            ? eligibleIndices
-            : unvisited.map((stop, idx) => ({ stop, idx }));
-        let best = pool[0];
-        let bestDist = Number.POSITIVE_INFINITY;
-        for (const candidate of pool) {
-          const ll = toLatLng(candidate.stop);
-          if (!ll) continue;
-          const d = haversineKm(currentLatLng, ll);
-          if (d < bestDist) {
-            bestDist = d;
-            best = candidate;
-          }
-        }
-        ordered.push(best.stop);
-        const nextLl = toLatLng(best.stop);
-        if (nextLl) currentLatLng = nextLl;
-        unvisited.splice(best.idx, 1);
-      }
-
-      const fallbackOpt: Optimization = {
-        ...(targetForm.optimization || {}),
-        engine: "Local Heuristic Fallback (OR-Tools Unavailable)",
-        fallback: true,
-        fallbackReason:
-          error instanceof Error ? error.message : "Optimization service unreachable",
-        optimizedAt: new Date().toISOString(),
-      };
-
       return {
-        nextForm: {
-          ...targetForm,
-          stops: ordered,
-          optimization: fallbackOpt,
-        },
-        message: `OR-Tools optimizer unavailable (${fallbackOpt.fallbackReason}). Applied local sequence fallback—verify before saving.`,
+        nextForm: targetForm,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Road routing and optimization service unavailable.",
         isError: true,
       };
     }
@@ -1617,6 +1932,15 @@ export default function RoutePlanningWorkspace() {
     try {
       const { nextForm, message, isError } = await optimizeTripForm(form);
       setForm(nextForm);
+      if (isError) {
+        setRoadError("");
+      } else if (!nextForm.polyline.length) {
+        setRoadError(
+          "Optimized road geometry is unavailable. The map shows stops only; no straight-line route is drawn."
+        );
+      } else {
+        setRoadError("");
+      }
       if (isError) setFormError(message);
       else setNotice(`${activeTrip.label}: ${message}`);
     } finally {
@@ -1634,6 +1958,10 @@ export default function RoutePlanningWorkspace() {
             ...trip,
             form: nextForm,
             formError: isError ? message : "",
+            roadError:
+              nextForm.polyline.length > 1
+                ? ""
+                : "Road geometry unavailable. Stop markers are shown without a route line.",
           };
         })
       );
@@ -1646,10 +1974,17 @@ export default function RoutePlanningWorkspace() {
 
   async function handleSaveRoutePlan(event?: FormEvent) {
     if (event) event.preventDefault();
+    if (saving || optimizing || optimizingAll) return;
     setFormError("");
+    setSaveWarning("");
+
+    if (routePoints(form).some((point) => resolvingPinIds.includes(point.locationId))) {
+      setFormError("Please wait for the pinned location address to finish resolving before saving.");
+      return;
+    }
 
     if (!validPoint(form.origin) || !validPoint(form.destination)) {
-      setFormError("Please provide valid origin and destination locations.");
+      setFormError("Please provide valid origin and destination addresses. A pinned location must resolve to an address before saving.");
       return;
     }
 
@@ -1678,22 +2013,45 @@ export default function RoutePlanningWorkspace() {
         form.name.trim() ||
         `${
           form.purpose === "company_supply" ? "Supply" : "Parcel"
-        } Route · ${form.origin.name.split(",")[0]} → ${
-          form.destination.name.split(",")[0]
-        }`;
+        } Route · ${form.origin.name.split(",")[0]} → ${form.destination.name.split(",")[0]}`;
 
       const payload: Record<string, unknown> = {
         name: generatedName,
+        pickup_location: form.origin.address || form.origin.name,
+        pickup_latitude: Number(form.origin.lat),
+        pickup_longitude: Number(form.origin.lng),
+        delivery_destinations: [
+          {
+            id: form.destination.locationId,
+            name: form.destination.name,
+            address: form.destination.address,
+            lat: Number(form.destination.lat),
+            lng: Number(form.destination.lng),
+          },
+        ],
+        distance_km: form.optimization?.distanceKm ?? null,
+        optimized_distance_km: form.optimization?.distanceKm ?? null,
+        estimated_duration_min: form.optimization?.durationMinutes ?? null,
+        optimized_duration_min: form.optimization?.durationMinutes ?? null,
+        baseline_distance_km:
+          form.optimization?.osrmDistanceKm ?? form.optimization?.distanceKm ?? null,
+        baseline_duration_min:
+          form.optimization?.osrmDurationMinutes ?? form.optimization?.durationMinutes ?? null,
         route_type: form.routeType,
         vehicle_type: form.vehicleType,
+        optimization_mode: form.optimizationMode,
         status: statusCode(form.status),
         scheduled_at: form.scheduledAt || null,
         expected_arrival: form.expectedArrival || null,
         parcel_ids: form.parcelIds,
         route_details: {
+          name: generatedName,
+          scheduled_at: form.scheduledAt || null,
+          expected_arrival: form.expectedArrival || null,
           transport_purpose: form.purpose,
           route_type: form.routeType,
           vehicle_type: form.vehicleType,
+          optimization_mode: form.optimizationMode,
           vehicle_capacity_kg: capacityCheck.cap,
           cargo_weight_kg: capacityCheck.loadKg,
           supply_manifest: form.supplyManifest,
@@ -1706,6 +2064,13 @@ export default function RoutePlanningWorkspace() {
           priority: form.priority,
           notes: form.notes,
           optimization: form.optimization,
+        },
+        baseline_route: { stops: [form.origin, ...form.stops, form.destination] },
+        optimized_route: { stops: [form.origin, ...form.stops, form.destination] },
+        stop_sequence: {
+          baseline: [form.origin, ...form.stops, form.destination],
+          optimized: [form.origin, ...form.stops, form.destination],
+          optimizedStopIds: form.stops.map((stop) => stop.id),
         },
         route_geojson:
           form.polyline.length > 0
@@ -1730,19 +2095,44 @@ export default function RoutePlanningWorkspace() {
             body: JSON.stringify(payload),
           });
 
-      const savedId = String(saved?.id || form.id || "");
-      setForm((prev) => ({ ...prev, id: savedId || prev.id, name: generatedName }));
-      updateActiveTrip((prev) => ({ ...prev, lastSavedAt: new Date().toISOString() }));
+      const linkWarning = typeof saved?.parcel_link_warning === "string"
+        ? saved.parcel_link_warning
+        : "";
+      const setupSql = typeof saved?.parcel_setup_sql === "string"
+        ? saved.parcel_setup_sql
+        : "";
+      setSaveWarning(
+        linkWarning
+          ? `${linkWarning}${setupSql ? ` Apply ${setupSql} to the configured FTM Supabase project.` : ""}`
+          : ""
+      );
+      const wasUpdate = Boolean(form.id);
+      updateActiveTrip((prev) => ({
+        ...prev,
+        form: newForm(form.purpose),
+        selectedStopId: null,
+        roadError: "",
+        formError: "",
+        lastSavedAt: new Date().toISOString(),
+      }));
+      Object.keys(searchSequence.current).forEach((target) => {
+        searchSequence.current[target] += 1;
+      });
+      setSearchResults({});
+      setSearchBusy(null);
+      setPlacingTarget(null);
+      setShowOptions(false);
+      setShowParcelsDrawer(false);
+      setMapScope("active");
+      setMapResetKey((key) => key + 1);
       setNotice(
-        form.id
-          ? `Updated saved route plan "${generatedName}".`
-          : `Saved new route plan "${generatedName}".`
+        wasUpdate
+          ? `Updated saved route plan "${generatedName}". Planner fields and map have been reset.`
+          : `Saved new route plan "${generatedName}". Planner fields and map have been reset.`
       );
       await loadData();
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Failed to save route plan."
-      );
+      setFormError(error instanceof Error ? error.message : "Failed to save route plan.");
     } finally {
       setSaving(false);
     }
@@ -1761,9 +2151,7 @@ export default function RoutePlanningWorkspace() {
       if (inspectPlan?.id === deleteTarget.id) setInspectPlan(null);
       await loadData();
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Failed to delete route plan."
-      );
+      setFormError(error instanceof Error ? error.message : "Failed to delete route plan.");
     } finally {
       setDeletingPlan(false);
     }
@@ -1772,14 +2160,57 @@ export default function RoutePlanningWorkspace() {
   function handleLoadPlanIntoTrip(plan: RoutePlan) {
     const details = planDetails(plan);
     const purpose = inferPurposeFromPlan(plan);
-    const origin: RoutePoint = details.origin?.address ? details.origin : { ...HUB_POINT };
-    const destination: RoutePoint = details.destination?.address
-      ? details.destination
-      : blankPoint(purpose === "company_supply" ? "warehouse" : "hub");
+    const originCandidate = (details.origin || plan.depot) as Record<string, unknown> | undefined;
+    const origin: RoutePoint =
+      originCandidate && typeof originCandidate === "object"
+        ? {
+            ...HUB_POINT,
+            ...originCandidate,
+            address: String(
+              originCandidate.address || originCandidate.name || plan.pickup_location || ""
+            ),
+            name: String(originCandidate.name || plan.pickup_location || "Origin"),
+          }
+        : {
+            ...HUB_POINT,
+            name: String(plan.pickup_location || HUB_POINT.name),
+            address: String(plan.pickup_location || HUB_POINT.address),
+            lat: plan.pickup_latitude == null ? HUB_POINT.lat : Number(plan.pickup_latitude),
+            lng: plan.pickup_longitude == null ? HUB_POINT.lng : Number(plan.pickup_longitude),
+          };
+    const destinationCandidate = (details.destination ||
+      (Array.isArray(plan.delivery_destinations)
+        ? plan.delivery_destinations[plan.delivery_destinations.length - 1]
+        : null)) as Record<string, unknown> | undefined;
+    const destination: RoutePoint =
+      destinationCandidate && typeof destinationCandidate === "object"
+        ? {
+            ...blankPoint(purpose === "company_supply" ? "warehouse" : "hub"),
+            ...destinationCandidate,
+            address: String(destinationCandidate.address || destinationCandidate.name || ""),
+            name: String(
+              destinationCandidate.name || destinationCandidate.address || "Destination"
+            ),
+          }
+        : (() => {
+            const stop = plan.delivery_destinations?.[0] as Record<string, unknown> | undefined;
+            return stop
+              ? ({
+                  ...blankPoint(purpose === "company_supply" ? "warehouse" : "hub"),
+                  ...stop,
+                  name: String(stop.name || stop.address || "Destination"),
+                  address: String(stop.address || stop.name || ""),
+                  lat: Number(stop.lat ?? stop.latitude),
+                  lng: Number(stop.lng ?? stop.longitude),
+                } as RoutePoint)
+              : blankPoint(purpose === "company_supply" ? "warehouse" : "hub");
+          })();
     const stops: RouteStop[] = Array.isArray(details.stops) ? details.stops : [];
-    const rawCoords =
-      plan.route_geojson?.route_geometry?.coordinates ??
-      plan.routeGeojson?.route_geometry?.coordinates;
+    const savedGeometryIsRoadBased = details.optimization?.geometrySource === "osrm";
+    const rawCoords = savedGeometryIsRoadBased
+      ? plan.route_geojson?.route_geometry?.coordinates ??
+        plan.routeGeojson?.route_geometry?.coordinates
+      : null;
     const polyline: LatLng[] = Array.isArray(rawCoords)
       ? rawCoords
           .filter(
@@ -1801,6 +2232,14 @@ export default function RoutePlanningWorkspace() {
           plan.vehicle_type ||
           (purpose === "company_supply" ? "Light Truck" : "Van")
       ),
+      optimizationMode: String(
+        details.optimization_mode ||
+          details.optimizationMode ||
+          details.optimization?.optimizationMode ||
+          "fastest"
+      ) as OptimizationMode,
+      vehicleId: String(plan.vehicle_id || plan.vehicleId || ""),
+      driverId: String(plan.driver_id || plan.driverId || ""),
       parcelIds: Array.isArray(details.included_parcel_ids)
         ? details.included_parcel_ids.map(String)
         : Array.isArray(plan.parcel_ids)
@@ -1822,16 +2261,26 @@ export default function RoutePlanningWorkspace() {
       loadKg: details.cargo_weight_kg != null ? String(details.cargo_weight_kg) : "",
       notes: String(details.notes || plan.notes || ""),
       status: mapRouteStatusToUi(plan),
-      optimization: details.optimization || null,
+      optimization: details.optimization?.costSource === "osrm" ? details.optimization : null,
       polyline,
     };
 
-    setForm(nextForm);
+    updateActiveTrip((prev) => ({ ...prev, form: nextForm, roadError: "" }));
     setSelectedStopId(null);
     setInspectPlan(null);
     setActiveTab("workspace");
     setNotice(`Loaded "${nextForm.name || "Saved Route"}" into ${activeTrip.label}.`);
   }
+
+  const moveStop = (fromIndex: number, toIndex: number) => {
+    if (toIndex < 0 || toIndex >= form.stops.length) return;
+    setForm((prev) => {
+      const next = [...prev.stops];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return { ...prev, stops: next };
+    });
+  };
 
   const mapMarkers: LeafletMarker[] = useMemo(() => {
     const markers: LeafletMarker[] = [];
@@ -1846,7 +2295,7 @@ export default function RoutePlanningWorkspace() {
           id: `${trip.tripId}-origin`,
           position: oLl,
           label: `${prefix}Origin: ${f.origin.name || f.origin.address}`,
-          color: trip.tripId === activeTrip.tripId ? "#be185d" : "#64748b",
+          color: trip.tripId === activeTrip.tripId ? "#2563eb" : "#64748b",
         });
       }
 
@@ -1854,8 +2303,7 @@ export default function RoutePlanningWorkspace() {
         const sLl = toLatLng(stop);
         if (!sLl) return;
         const isPickup =
-          stop.kind === "pickup" ||
-          stop.parcelEvents?.some((e) => e.kind === "pickup");
+          stop.kind === "pickup" || stop.parcelEvents?.some((e) => e.kind === "pickup");
         markers.push({
           id: `${trip.tripId}::${stop.id}`,
           position: sLl,
@@ -1875,7 +2323,7 @@ export default function RoutePlanningWorkspace() {
           id: `${trip.tripId}-destination`,
           position: dLl,
           label: `${prefix}Destination: ${f.destination.name || f.destination.address}`,
-          color: trip.tripId === activeTrip.tripId ? "#059669" : "#475569",
+          color: trip.tripId === activeTrip.tripId ? "#dc2626" : "#475569",
         });
       }
     });
@@ -1883,12 +2331,10 @@ export default function RoutePlanningWorkspace() {
     return markers;
   }, [mapScope, trips, activeTrip]);
 
-  const activePolyline = useMemo(() => {
-    if (form.polyline.length >= 2) return form.polyline;
-    return routePoints(form)
-      .map(toLatLng)
-      .filter((pt): pt is LatLng => pt !== null);
-  }, [form]);
+  const activePolyline = useMemo(
+    () => (form.polyline.length >= 2 ? form.polyline : []),
+    [form.polyline]
+  );
 
   const activeRouteFocusPoints = useMemo(() => {
     const waypoints = routePoints(form)
@@ -1901,17 +2347,15 @@ export default function RoutePlanningWorkspace() {
     if (mapScope !== "all") return [];
     const colors = ["#0284c7", "#059669", "#d97706", "#7c3aed", "#0f766e"];
     return trips.flatMap((trip, index) => {
-      const points = trip.form.polyline.length >= 2
-        ? trip.form.polyline
-        : routePoints(trip.form)
-            .map(toLatLng)
-            .filter((point): point is LatLng => point !== null);
+      const points = trip.form.polyline.length >= 2 ? trip.form.polyline : [];
       return points.length >= 2
-        ? [{
-            points,
-            color: trip.tripId === activeTrip.tripId ? "#be185d" : colors[index % colors.length],
-            label: trip.label,
-          }]
+        ? [
+            {
+              points,
+              color: trip.tripId === activeTrip.tripId ? "#2563eb" : colors[index % colors.length],
+              label: trip.label,
+            },
+          ]
         : [];
     });
   }, [mapScope, trips, activeTrip.tripId]);
@@ -1923,34 +2367,27 @@ export default function RoutePlanningWorkspace() {
         .map(toLatLng)
         .filter((point): point is LatLng => point !== null);
       if (waypoints.length < 2) return [];
-      return [
-        ...(trip.form.polyline.length >= 2 ? trip.form.polyline : waypoints),
-        ...waypoints,
-      ];
+      return [...(trip.form.polyline.length >= 2 ? trip.form.polyline : []), ...waypoints];
     });
   }, [mapScope, trips]);
 
-  const selectedStop = useMemo(
-    () => form.stops.find((s) => s.id === selectedStopId) || null,
-    [form.stops, selectedStopId]
-  );
+  const mapFocusPoints = mapScope === "all" ? allRouteFocusPoints : activeRouteFocusPoints;
 
-  const selectedStopPoint = selectedStop ? toLatLng(selectedStop) : null;
-  const mapFocusPoints = selectedStopPoint
-    ? [selectedStopPoint]
-    : mapScope === "all" ? allRouteFocusPoints : activeRouteFocusPoints;
   const tripFocusSignature = (trip: TripWorkspaceItem) => {
     const waypoints = routePoints(trip.form)
       .map((point) => `${point.locationId}:${point.lat},${point.lng}`)
       .join(";");
-    const roadPath = trip.form.polyline
-      .map((point) => `${point.lat},${point.lng}`)
-      .join(";");
-    return `${trip.tripId}:${trip.form.id || "draft"}:${waypoints}:${roadPath}:${trip.form.optimization?.optimizedAt || ""}`;
+    const roadPath = trip.form.polyline.map((point) => `${point.lat},${point.lng}`).join(";");
+    return `${trip.tripId}:${trip.form.id || "draft"}:${waypoints}:${roadPath}:${
+      trip.form.optimization?.optimizedAt || ""
+    }`;
   };
-  const mapFocusKey = mapScope === "all"
-    ? `all:${trips.map(tripFocusSignature).join("|")}:${activeTrip.tripId}:${selectedStopId || ""}`
-    : `active:${tripFocusSignature(activeTrip)}:${selectedStopId || ""}`;
+
+  const mapFocusKey = `${
+    mapScope === "all"
+      ? `all:${trips.map(tripFocusSignature).join("|")}:${activeTrip.tripId}:${selectedStopId || ""}`
+      : `active:${tripFocusSignature(activeTrip)}:${selectedStopId || ""}`
+  }:${mapFocusRefresh}`;
 
   const filteredPlans = useMemo(() => {
     return plans.filter((plan) => {
@@ -1993,632 +2430,569 @@ export default function RoutePlanningWorkspace() {
     });
   }, [allParcels, parcelStatusFilter, parcelQuery]);
 
-  const totalRoadKm = form.optimization?.distanceKm ?? form.optimization?.osrmDistanceKm ?? null;
-  const totalDurationMin =
-    form.optimization?.durationMinutes ?? form.optimization?.osrmDurationMinutes ?? null;
+  const roadMetricsAvailable = form.optimization?.costSource === "osrm";
+  const totalRoadKm = roadMetricsAvailable
+    ? form.optimization?.distanceKm ?? form.optimization?.osrmDistanceKm ?? null
+    : null;
+  const totalDurationMin = roadMetricsAvailable
+    ? form.optimization?.durationMinutes ?? form.optimization?.osrmDurationMinutes ?? null
+    : null;
   const estimatedFuelLiters =
     totalRoadKm != null &&
     activeVehicleSpec.avgEfficiencyKmPerL &&
     activeVehicleSpec.avgEfficiencyKmPerL > 0
       ? Number(totalRoadKm) / activeVehicleSpec.avgEfficiencyKmPerL
       : null;
+  const scheduledDepartureMs = form.scheduledAt ? new Date(form.scheduledAt).getTime() : Number.NaN;
+  const estimatedArrivalMs = scheduledDepartureMs + Number(totalDurationMin) * 60_000;
+  const estimatedArrival =
+    totalDurationMin != null && Number.isFinite(estimatedArrivalMs)
+      ? formatDate(new Date(estimatedArrivalMs).toISOString())
+      : "—";
+
+  const handleCopyRouteSummary = () => {
+    const summaryText = [
+      `${form.name || activeTrip.label} (${activeVehicleSpec.label})`,
+      `Origin: ${form.origin.address || form.origin.name || "—"}`,
+      ...form.stops.map((s, i) => `Stop ${i + 1}: ${s.address || s.name || "—"}`),
+      `Destination: ${form.destination.address || form.destination.name || "—"}`,
+      `Distance: ${formatKm(totalRoadKm)} · Time: ${formatDuration(totalDurationMin)}`,
+    ].join("\n");
+    void navigator.clipboard?.writeText(summaryText);
+    setNotice("Copied route summary to clipboard.");
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50/70 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-pink-600 text-white shadow-sm">
-              <RouteIcon size={20} />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
-                  FTM Route Planning &amp; Optimization
-                </h1>
-                <PurposeBadge purpose={form.purpose} />
-                <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                  Metro Manila NCR Only
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                Multi-trip planning for Company Supply &amp; Business Parcel operations. Driver &amp; vehicle unit assignment remain in the Assignment page.
-              </p>
-            </div>
+    <div className="ftm-route-workspace relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-slate-100 text-slate-800">
+      {/* Compact Top Utility Strip (Trips, Saved Plans Tab, Quick Actions) */}
+      <header className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 pr-1">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
+              <RouteIcon size={15} />
+            </span>
+            <span className="text-xs font-bold tracking-tight text-slate-900">
+              Route Planning
+            </span>
+            <span className="hidden rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 sm:inline-block">
+              Metro Manila NCR
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setActiveTab("workspace")}
-                className={`rounded-md px-3 py-1.5 transition ${
-                  activeTab === "workspace"
-                    ? "bg-white text-pink-700 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Route Builder ({trips.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("management")}
-                className={`rounded-md px-3 py-1.5 transition ${
-                  activeTab === "management"
-                    ? "bg-white text-pink-700 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Saved Plans ({plans.length})
-              </button>
-            </div>
-
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
             <button
               type="button"
-              onClick={handleOptimizeActiveTrip}
-              disabled={optimizing || optimizingAll}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-pink-200 bg-pink-50 px-3 py-1.5 text-xs font-semibold text-pink-700 transition hover:bg-pink-100 disabled:opacity-50"
+              onClick={() => setActiveTab("workspace")}
+              className={`rounded-md px-2.5 py-1 transition ${
+                activeTab === "workspace"
+                  ? "bg-white text-blue-700 shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
             >
-              <Sparkles size={14} />
-              {optimizing ? "Optimizing…" : `Optimize ${activeTrip.label}`}
+              Directions ({trips.length})
             </button>
-
-            {trips.length > 1 && (
-              <button
-                type="button"
-                onClick={handleOptimizeAllTrips}
-                disabled={optimizing || optimizingAll}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Layers size={14} />
-                {optimizingAll ? "Optimizing All…" : "Optimize All Trips"}
-              </button>
-            )}
-
             <button
               type="button"
-              onClick={() => void handleSaveRoutePlan()}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-pink-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-pink-700 disabled:opacity-50"
+              onClick={() => setActiveTab("management")}
+              className={`rounded-md px-2.5 py-1 transition ${
+                activeTab === "management"
+                  ? "bg-white text-blue-700 shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
             >
-              <Save size={14} />
-              {saving ? "Saving…" : form.id ? "Update Plan" : "Save Route Plan"}
-            </button>
-
-            <button
-              type="button"
-              onClick={resetRouteCreationState}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
-              title="Reset workspace"
-            >
-              <RotateCcw size={13} />
-              Reset
+              Saved Plans ({plans.length})
             </button>
           </div>
-        </div>
 
-        {activeTab === "workspace" && (
-          <div className="border-t border-slate-100 bg-slate-50/90 px-4 py-2 sm:px-6">
-            <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {trips.map((trip) => {
-                  const isCurrent = trip.tripId === activeTrip.tripId;
-                  return (
-                    <div
-                      key={trip.tripId}
-                      className={`inline-flex items-center rounded-lg border text-xs font-semibold transition ${
-                        isCurrent
-                          ? "border-pink-300 bg-white text-pink-700 shadow-2xs"
-                          : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white"
-                      }`}
+          {activeTab === "workspace" && (
+            <div className="flex flex-wrap items-center gap-1">
+              {trips.map((trip) => {
+                const isCurrent = trip.tripId === activeTrip.tripId;
+                return (
+                  <div
+                    key={trip.tripId}
+                    className={`inline-flex items-center rounded-md border text-[11px] font-semibold transition ${
+                      isCurrent
+                        ? "border-blue-300 bg-blue-50/80 text-blue-700"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTripId(trip.tripId);
+                        setTrips((current) =>
+                          current.map((item) =>
+                            item.tripId === trip.tripId ? { ...item, selectedStopId: null } : item
+                          )
+                        );
+                      }}
+                      className="flex items-center gap-1 px-2 py-1"
                     >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          trip.form.purpose === "company_supply"
+                            ? "bg-indigo-500"
+                            : "bg-blue-600"
+                        }`}
+                      />
+                      <span>{trip.label}</span>
+                    </button>
+                    {trips.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setActiveTripId(trip.tripId);
-                          setTrips((current) => current.map((item) => item.tripId === trip.tripId
-                            ? { ...item, selectedStopId: null }
-                            : item));
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-1.5"
+                        onClick={() => handleRemoveTrip(trip.tripId)}
+                        aria-label={`Remove ${trip.label}`}
+                        className="pr-1.5 text-slate-400 hover:text-rose-600"
                       >
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            trip.form.purpose === "company_supply"
-                              ? "bg-indigo-500"
-                              : "bg-pink-500"
-                          }`}
-                        />
-                        <span>{trip.label}</span>
-                        <span className="text-[10px] font-normal text-slate-400">
-                          · {trip.form.stops.length} stop{trip.form.stops.length === 1 ? "" : "s"}
-                        </span>
+                        <X size={11} />
                       </button>
-                      {trips.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveTrip(trip.tripId)}
-                          aria-label={`Remove ${trip.label}`}
-                          className="pr-2 pl-1 text-slate-400 hover:text-rose-600"
-                        >
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={handleAddTrip}
-                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-pink-300 bg-pink-50/60 px-2.5 py-1.5 text-xs font-semibold text-pink-700 hover:bg-pink-50"
-                >
-                  <Plus size={13} /> Add Trip
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDuplicateTrip}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                >
-                  <Copy size={12} /> Duplicate Trip
-                </button>
-              </div>
-
-              {trips.length > 1 && (
-                <div className="flex items-center gap-1.5 text-xs">
-                  <span className="text-[11px] font-medium text-slate-500">Map view:</span>
-                  <button
-                    type="button"
-                    onClick={() => setMapScope("active")}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                      mapScope === "active"
-                        ? "bg-slate-800 text-white"
-                        : "border border-slate-200 bg-white text-slate-600"
-                    }`}
-                  >
-                    {activeTrip.label} Only
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMapScope("all")}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                      mapScope === "all"
-                        ? "bg-slate-800 text-white"
-                        : "border border-slate-200 bg-white text-slate-600"
-                    }`}
-                  >
-                    All {trips.length} Trips
-                  </button>
-                </div>
-              )}
+                    )}
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={handleAddTrip}
+                className="inline-flex items-center gap-0.5 rounded-md border border-dashed border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-blue-400 hover:text-blue-700"
+              >
+                <Plus size={12} /> Trip
+              </button>
+              <button
+                type="button"
+                onClick={handleDuplicateTrip}
+                title="Duplicate active trip"
+                className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+              >
+                <Copy size={11} />
+              </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {trips.length > 1 && activeTab === "workspace" && (
+            <button
+              type="button"
+              disabled={saving || optimizing || optimizingAll}
+              onClick={() => void handleOptimizeAllTrips()}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Layers size={12} />
+              {optimizingAll ? "Optimizing All…" : "Optimize All"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleSaveRoutePlan()}
+            disabled={saving || optimizing || optimizingAll}
+            className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            <Save size={12} />
+            {saving ? "Saving…" : form.id ? "Update Plan" : "Save Plan"}
+          </button>
+          <button
+            type="button"
+            onClick={resetRouteCreationState}
+            title="Reset workspace"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+          >
+            <RotateCcw size={12} />
+          </button>
+        </div>
       </header>
 
-      <div className="mx-auto max-w-[1600px] space-y-2 px-4 pt-3 sm:px-6">
-        {loadError && (
-          <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
-            <span className="flex items-center gap-2 font-medium">
-              <AlertTriangle size={15} /> {loadError}
+      {/* Floating Status / Error Banners */}
+      {(loadError || parcelLoadError || saveWarning || notice || formError || roadError) && (
+        <div className="z-30 space-y-1 border-b border-slate-200 bg-white/95 px-3 py-1.5 text-xs">
+          {loadError && (
+            <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-rose-800">
+              <span className="flex items-center gap-1.5 font-medium">
+                <AlertTriangle size={14} /> {loadError}
+              </span>
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="rounded bg-rose-700 px-2 py-0.5 text-[11px] font-semibold text-white"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {parcelLoadError && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800">
+              Parcel list warning: {parcelLoadError}
+            </div>
+          )}
+          {saveWarning && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-amber-900" role="status">
+              Route saved. Parcel links are pending: {saveWarning}
+            </div>
+          )}
+          {notice && (
+            <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-emerald-900">
+              <span className="flex items-center gap-1.5 font-medium">
+                <CheckCircle2 size={14} className="text-emerald-600" /> {notice}
+              </span>
+              <button
+                type="button"
+                onClick={() => setNotice("")}
+                className="text-emerald-700 hover:text-emerald-900"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
+          {formError && (
+            <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-rose-800">
+              <span className="flex items-center gap-1.5 font-medium">
+                <AlertTriangle size={14} /> {formError}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFormError("")}
+                className="text-rose-700 hover:text-rose-900"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
+          {roadError && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800">
+              {roadError}
+            </div>
+          )}
+        </div>
+      )}
+
+      {todayScheduledPlans.length > 0 && (
+        <section
+          aria-label="Today's scheduled route reminders"
+          className="z-20 border-b border-rose-100 bg-rose-50/70 px-3 py-2"
+          role="status"
+        >
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-rose-700 shadow-sm ring-1 ring-rose-100">
+              <CalendarClock size={15} />
             </span>
-            <button
-              type="button"
-              onClick={() => void loadData()}
-              className="rounded-md bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white"
-            >
-              Retry
-            </button>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <h2 className="text-xs font-bold text-slate-900">Today&apos;s route schedule</h2>
+                <p className="text-[11px] text-slate-600">
+                  {todayScheduledPlans.length} scheduled {todayScheduledPlans.length === 1 ? "route" : "routes"} · review and operate each trip on time.
+                </p>
+              </div>
+              <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                {todayScheduledPlans.map((plan) => {
+                  const title = String(plan.name || plan.route_name || "Scheduled route");
+                  const purpose = inferPurposeFromPlan(plan);
+                  const operationState = scheduledOperationLabel(plan, scheduleClock);
+                  const done = operationState === "Completed";
+                  const inProgress = operationState === "In progress";
+                  return (
+                    <li key={String(plan.id || title)} className="flex max-w-full items-center gap-2 rounded-lg border border-rose-100 bg-white px-2.5 py-1.5 shadow-sm">
+                      <span className="shrink-0 text-[10px] font-bold text-slate-500">
+                        {new Date(String(plan.scheduled_at)).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}
+                      </span>
+                      <PurposeBadge purpose={purpose} />
+                      <span className="max-w-[220px] truncate text-[11px] font-semibold text-slate-800" title={title}>{title}</span>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${done ? "bg-emerald-50 text-emerald-700" : inProgress ? "bg-sky-50 text-sky-700" : "bg-amber-50 text-amber-800"}`}>
+                        {operationState}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadPlanIntoTrip(plan)}
+                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                      >
+                        Open route
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </div>
-        )}
-        {parcelLoadError && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-            Parcel list warning: {parcelLoadError}
-          </div>
-        )}
-        {notice && (
-          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
-            <span className="flex items-center gap-2 font-medium">
-              <CheckCircle2 size={15} className="text-emerald-600" /> {notice}
-            </span>
-            <button
-              type="button"
-              onClick={() => setNotice("")}
-              className="text-emerald-700 hover:text-emerald-900"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-        {formError && (
-          <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
-            <span className="flex items-center gap-2 font-medium">
-              <AlertTriangle size={15} /> {formError}
-            </span>
-            <button
-              type="button"
-              onClick={() => setFormError("")}
-              className="text-rose-700 hover:text-rose-900"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-        {roadError && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-            {roadError}
-          </div>
-        )}
-      </div>
+        </section>
+      )}
 
       {loading ? (
-        <div className="mx-auto max-w-[1600px] p-6">
-          <SkeletonMap className="h-[480px] w-full rounded-2xl" />
+        <div className="flex-1 p-4">
+          <SkeletonMap className="h-full w-full rounded-xl" />
         </div>
       ) : activeTab === "workspace" ? (
-        <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 p-4 sm:p-6 lg:grid-cols-12">
-          <section className="space-y-4 lg:col-span-5">
-            {/* 1. Transportation Purpose */}
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  1. Transportation Purpose
-                </span>
-                <span className="text-[11px] font-medium text-slate-400">
-                  {form.id ? `Editing Saved #${form.id}` : "Unsaved Route Preview"}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handlePurposeChange("business_parcel")}
-                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
-                    form.purpose === "business_parcel"
-                      ? "border-pink-400 bg-pink-50/70 ring-2 ring-pink-100"
-                      : "border-slate-200 bg-white hover:bg-slate-50"
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                    <Package size={14} className="text-pink-600" />
-                    Business Parcel
-                  </span>
-                  <span className="mt-1 text-[11px] leading-snug text-slate-500">
-                    Pickups, deliveries &amp; multi-stop business shipments
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handlePurposeChange("company_supply")}
-                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
-                    form.purpose === "company_supply"
-                      ? "border-indigo-400 bg-indigo-50/70 ring-2 ring-indigo-100"
-                      : "border-slate-200 bg-white hover:bg-slate-50"
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                    <Building2 size={14} className="text-indigo-600" />
-                    Company Supply
-                  </span>
-                  <span className="mt-1 text-[11px] leading-snug text-slate-500">
-                    Internal supplies, equipment &amp; facility transfers
-                  </span>
-                </button>
-              </div>
-
-              {form.purpose === "company_supply" ? (
-                <div className="mt-3 space-y-2.5 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="text-[11px] font-semibold text-slate-600">
-                      Supply Category
-                      <select
-                        value={form.supplyCategory}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, supplyCategory: e.target.value }))
-                        }
-                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                      >
-                        <option value="Operational Supplies">Operational Supplies</option>
-                        <option value="Warehouse Equipment">Warehouse Equipment</option>
-                        <option value="Packaging & Materials">Packaging &amp; Materials</option>
-                        <option value="Branch Replenishment">Branch Replenishment</option>
-                      </select>
-                    </label>
-                    <label className="text-[11px] font-semibold text-slate-600">
-                      Cargo Weight (kg)
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.5"
-                        value={form.loadKg}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, loadKg: e.target.value }))
-                        }
-                        placeholder="e.g., 350"
-                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                      />
-                    </label>
-                  </div>
-                  <label className="block text-[11px] font-semibold text-slate-600">
-                    Supply Manifest / Requisition Reference
-                    <input
-                      value={form.supplyManifest}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, supplyManifest: e.target.value }))
-                      }
-                      placeholder="e.g., SUP-NCR-2026-042 · Racks, scanners, crates"
-                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                    />
-                  </label>
-                </div>
-              ) : (
-                <div className="mt-3 rounded-xl border border-pink-100 bg-pink-50/40 p-3">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-700">
-                      Selected Parcels: {form.parcelIds.length}
-                    </span>
-                    <span className="text-slate-500">
-                      Parcel weight:{" "}
-                      {form.parcelIds
-                        .reduce((sum, id) => sum + (Number(parcelById.get(id)?.weight_kg) || 0), 0)
-                        .toFixed(1)}{" "}
-                      kg
-                    </span>
-                  </div>
-                  {form.parcelIds.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {form.parcelIds.map((pid) => {
-                        const p = parcelById.get(pid);
-                        const code = p?.tracking_number || p?.trackingNumber || pid;
-                        return (
-                          <span
-                            key={pid}
-                            className="inline-flex items-center gap-1 rounded-md border border-pink-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                          >
-                            {String(code)}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setForm((prev) => ({
-                                  ...prev,
-                                  parcelIds: prev.parcelIds.filter((x) => x !== pid),
-                                  stops: prev.stops.filter(
-                                    (s) => !s.parcelEvents?.some((ev) => ev.parcelId === pid)
-                                  ),
-                                }))
-                              }
-                              className="text-slate-400 hover:text-rose-600"
-                              aria-label={`Remove parcel ${String(code)}`}
-                            >
-                              <X size={11} />
-                            </button>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          {/* Left Google Maps-style Directions Panel */}
+          <aside
+            id="ftm-route-sidebar"
+            aria-label="Route planning controls"
+            className={`z-20 flex h-full shrink-0 flex-col border-r border-slate-200 bg-white shadow-xl transition-all duration-200 ${
+              sidebarOpen ? "w-full sm:w-[410px]" : "w-0 overflow-hidden border-r-0"
+            }`}
+          >
+            {/* Compact route controls; purpose and vehicle selection live together in Options. */}
+            <div className="flex justify-end border-b border-slate-200 px-3 py-1">
+              <button
+                type="button"
+                onClick={resetRouteCreationState}
+                title="Clear and reset route"
+                aria-label="Clear and reset route"
+                className="rounded-full p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X size={17} />
+              </button>
             </div>
+            {/* Scrollable Waypoints, Options & Route Summary */}
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <div className="flex gap-3">
+                {/* Connected Left Timeline Rail */}
+                <div className="flex w-5 flex-col items-center pt-3">
+                  <span className="h-3 w-3 rounded-full border-2 border-slate-600 bg-white" />
+                  {form.stops.map((stop) => (
+                    <React.Fragment key={stop.id}>
+                      <span className="my-1 h-6 border-l-2 border-dotted border-slate-400" />
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full border-2 bg-white ${
+                          stop.kind === "pickup"
+                            ? "border-amber-600"
+                            : "border-sky-600"
+                        }`}
+                      />
+                    </React.Fragment>
+                  ))}
+                  <span className="my-1 h-6 border-l-2 border-dotted border-slate-400" />
+                  <MapPin size={16} className="shrink-0 fill-rose-600 text-rose-600" />
+                </div>
 
-            {/* 2. Route & Vehicle-Type Optimization */}
-            <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  2. Route &amp; Vehicle-Type Optimization
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                  <Truck size={12} /> {activeVehicleSpec.label}
-                </span>
-              </div>
-
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <label className="text-[11px] font-semibold text-slate-600">
-                  Route Plan Name
-                  <input
-                    value={form.name}
-                    onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                    placeholder="e.g., Caloocan - Makati Morning Loop"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                  />
-                </label>
-
-                <label className="text-[11px] font-semibold text-slate-600">
-                  Route Pattern
-                  <select
-                    value={form.routeType}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, routeType: e.target.value as RouteType }))
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                  >
-                    {ROUTE_TYPES.map((rt) => (
-                      <option key={rt.value} value={rt.value}>
-                        {rt.value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <label className="text-[11px] font-semibold text-slate-600">
-                  Vehicle Type (Optimization Constraint)
-                  <select
-                    value={form.vehicleType}
-                    onChange={(e) =>
+                {/* Stacked Waypoint Input Rows */}
+                <div className="min-w-0 flex-1 space-y-2">
+                  <WaypointInputRow
+                    roleLabel="Choose starting point, or click map"
+                    point={form.origin}
+                    locations={locations}
+                    searchResults={searchResults.origin || []}
+                    searchBusy={searchBusy === "origin"}
+                    targetId="origin"
+                    placingTarget={placingTarget}
+                    onChange={(next) => setForm((prev) => ({ ...prev, origin: next }))}
+                    onChooseLocation={(loc) =>
                       setForm((prev) => ({
                         ...prev,
-                        vehicleType: e.target.value,
-                        optimization: null,
+                        origin: pointFromLocation(loc, prev.origin.kind),
                       }))
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                  >
-                    {vehicleTypeSpecs.map((spec) => (
-                      <option key={spec.type} value={spec.type}>
-                        {spec.label}
-                        {spec.maxCapacityKg ? ` (up to ${spec.maxCapacityKg} kg)` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="text-[11px] font-semibold text-slate-600">
-                  Scheduled Departure
-                  <input
-                    type="datetime-local"
-                    value={form.scheduledAt}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, scheduledAt: e.target.value }))
+                    onSearch={() => void handleSearchAddress("origin", form.origin.address)}
+                    onChooseResult={(res) => {
+                      const lat = Number(
+                        res.lat ?? res.properties?.lat ?? res.geometry?.coordinates?.[1]
+                      );
+                      const lng = Number(
+                        res.lon ?? res.properties?.lon ?? res.geometry?.coordinates?.[0]
+                      );
+                      if (!isWithinMetroManila(lat, lng)) {
+                        setFormError(
+                          "Choose an address whose coordinates are within Metro Manila."
+                        );
+                        setSearchResults((prev) => ({ ...prev, origin: [] }));
+                        return;
+                      }
+                      setFormError("");
+                      setForm((prev) => ({
+                        ...prev,
+                        origin: {
+                          ...prev.origin,
+                          locationId: `geocode:${Date.now()}`,
+                          name:
+                            prev.origin.name.trim() ||
+                            String(res.display_name || res.name || "Origin").split(",")[0],
+                          address: String(res.display_name || res.name || prev.origin.address),
+                          lat: Number.isFinite(lat) ? lat : null,
+                          lng: Number.isFinite(lng) ? lng : null,
+                        },
+                      }));
+                      setSearchResults((prev) => ({ ...prev, origin: [] }));
+                    }}
+                    onPlace={() =>
+                      setPlacingTarget((prev) => (prev === "origin" ? null : "origin"))
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
                   />
-                </label>
-              </div>
 
-              <div
-                className={`rounded-xl border p-2.5 text-[11px] ${
-                  !capacityCheck.valid
-                    ? "border-rose-200 bg-rose-50 text-rose-800"
-                    : "border-slate-100 bg-slate-50 text-slate-600"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong>{activeVehicleSpec.label}:</strong> {activeVehicleSpec.summary}
-                  </span>
-                  {capacityCheck.cap ? (
-                    <span className="font-semibold">
-                      Load: {capacityCheck.loadKg.toFixed(1)} / {capacityCheck.cap} kg
-                      {capacityCheck.ratio != null ? ` (${capacityCheck.ratio}%)` : ""}
-                    </span>
-                  ) : (
-                    <span>Load: {capacityCheck.loadKg.toFixed(1)} kg</span>
-                  )}
+                  {form.stops.map((stop, index) => (
+                    <div
+                      key={stop.id}
+                      draggable
+                      onDragStart={() => setDraggedStopIndex(index)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (draggedStopIndex !== null && draggedStopIndex !== index) {
+                          moveStop(draggedStopIndex, index);
+                        }
+                        setDraggedStopIndex(null);
+                      }}
+                    >
+                      <WaypointInputRow
+                        roleLabel={`Stop ${index + 1} (${stop.purpose})`}
+                        point={stop}
+                        locations={locations}
+                        searchResults={searchResults[stop.id] || []}
+                        searchBusy={searchBusy === stop.id}
+                        targetId={stop.id}
+                        placingTarget={placingTarget}
+                        canMoveUp={index > 0}
+                        canMoveDown={index < form.stops.length - 1}
+                        onChange={(next) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            stops: prev.stops.map((item) =>
+                              item.id === stop.id ? { ...item, ...next } : item
+                            ),
+                          }))
+                        }
+                        onChooseLocation={(loc) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            stops: prev.stops.map((item) =>
+                              item.id === stop.id
+                                ? { ...item, ...pointFromLocation(loc, item.kind) }
+                                : item
+                            ),
+                          }))
+                        }
+                        onSearch={() => void handleSearchAddress(stop.id, stop.address)}
+                        onChooseResult={(res) => {
+                          const lat = Number(
+                            res.lat ?? res.properties?.lat ?? res.geometry?.coordinates?.[1]
+                          );
+                          const lng = Number(
+                            res.lon ?? res.properties?.lon ?? res.geometry?.coordinates?.[0]
+                          );
+                          if (!isWithinMetroManila(lat, lng)) {
+                            setFormError(
+                              "Choose an address whose coordinates are within Metro Manila."
+                            );
+                            setSearchResults((prev) => ({ ...prev, [stop.id]: [] }));
+                            return;
+                          }
+                          setFormError("");
+                          setForm((prev) => ({
+                            ...prev,
+                            stops: prev.stops.map((item) =>
+                              item.id === stop.id
+                                ? {
+                                    ...item,
+                                    locationId: `geocode:${Date.now()}`,
+                                    name:
+                                      item.name.trim() ||
+                                      String(res.display_name || res.name || "Stop").split(
+                                        ","
+                                      )[0],
+                                    address: String(
+                                      res.display_name || res.name || item.address
+                                    ),
+                                    lat: Number.isFinite(lat) ? lat : null,
+                                    lng: Number.isFinite(lng) ? lng : null,
+                                  }
+                                : item
+                            ),
+                          }));
+                          setSearchResults((prev) => ({ ...prev, [stop.id]: [] }));
+                        }}
+                        onPlace={() =>
+                          setPlacingTarget((prev) => (prev === stop.id ? null : stop.id))
+                        }
+                        onMoveUp={() => moveStop(index, index - 1)}
+                        onMoveDown={() => moveStop(index, index + 1)}
+                        onRemove={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            stops: prev.stops.filter((_, i) => i !== index),
+                          }))
+                        }
+                      />
+                    </div>
+                  ))}
+
+                  <WaypointInputRow
+                    roleLabel="Choose destination"
+                    point={form.destination}
+                    locations={locations}
+                    searchResults={searchResults.destination || []}
+                    searchBusy={searchBusy === "destination"}
+                    targetId="destination"
+                    placingTarget={placingTarget}
+                    onChange={(next) => setForm((prev) => ({ ...prev, destination: next }))}
+                    onChooseLocation={(loc) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        destination: pointFromLocation(loc, prev.destination.kind),
+                      }))
+                    }
+                    onSearch={() =>
+                      void handleSearchAddress("destination", form.destination.address)
+                    }
+                    onChooseResult={(res) => {
+                      const lat = Number(
+                        res.lat ?? res.properties?.lat ?? res.geometry?.coordinates?.[1]
+                      );
+                      const lng = Number(
+                        res.lon ?? res.properties?.lon ?? res.geometry?.coordinates?.[0]
+                      );
+                      if (!isWithinMetroManila(lat, lng)) {
+                        setFormError(
+                          "Choose an address whose coordinates are within Metro Manila."
+                        );
+                        setSearchResults((prev) => ({ ...prev, destination: [] }));
+                        return;
+                      }
+                      setFormError("");
+                      setForm((prev) => ({
+                        ...prev,
+                        destination: {
+                          ...prev.destination,
+                          locationId: `geocode:${Date.now()}`,
+                          name:
+                            prev.destination.name.trim() ||
+                            String(res.display_name || res.name || "Destination").split(",")[0],
+                          address: String(
+                            res.display_name || res.name || prev.destination.address
+                          ),
+                          lat: Number.isFinite(lat) ? lat : null,
+                          lng: Number.isFinite(lng) ? lng : null,
+                        },
+                      }));
+                      setSearchResults((prev) => ({ ...prev, destination: [] }));
+                    }}
+                    onPlace={() =>
+                      setPlacingTarget((prev) =>
+                        prev === "destination" ? null : "destination"
+                      )
+                    }
+                  />
                 </div>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Actual driver &amp; vehicle unit assignment are handled in the separate Assignment module.
-                </p>
-                {!capacityCheck.valid && (
-                  <p className="mt-1 text-[10px] font-semibold text-rose-700">
-                    {capacityCheck.error}
-                  </p>
-                )}
               </div>
 
-              <AddressFields
-                title="Origin"
-                point={form.origin}
-                locations={locations}
-                searchResults={searchResults.origin || []}
-                searchBusy={searchBusy === "origin"}
-                targetId="origin"
-                placingTarget={placingTarget}
-                onChange={(next) => setForm((prev) => ({ ...prev, origin: next }))}
-                onChooseLocation={(loc) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    origin: pointFromLocation(loc, prev.origin.kind),
-                  }))
-                }
-                onSearch={() => void handleSearchAddress("origin", form.origin.address)}
-                onChooseResult={(res) => {
-                  const lat = Number(
-                    res.lat ?? res.properties?.lat ?? res.geometry?.coordinates?.[1]
-                  );
-                  const lng = Number(
-                    res.lon ?? res.properties?.lon ?? res.geometry?.coordinates?.[0]
-                  );
-                  if (!isWithinMetroManila(lat, lng)) {
-                    setFormError("Choose an address whose coordinates are within Metro Manila.");
-                    setSearchResults((prev) => ({ ...prev, origin: [] }));
-                    return;
-                  }
-                  setFormError("");
-                  setForm((prev) => ({
-                    ...prev,
-                    origin: {
-                      ...prev.origin,
-                      locationId: `geocode:${Date.now()}`,
-                      name:
-                        prev.origin.name.trim() ||
-                        String(res.display_name || res.name || "Origin").split(",")[0],
-                      address: String(res.display_name || res.name || prev.origin.address),
-                      lat: Number.isFinite(lat) ? lat : null,
-                      lng: Number.isFinite(lng) ? lng : null,
-                    },
-                  }));
-                  setSearchResults((prev) => ({ ...prev, origin: [] }));
-                }}
-                onPlace={() =>
-                  setPlacingTarget((prev) => (prev === "origin" ? null : "origin"))
-                }
-              />
+              {/* + Add destination & Options Action Row */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-8 text-xs">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const s = createStop("delivery", form.purpose);
+                      setForm((prev) => ({
+                        ...prev,
+                        stops: [...prev.stops, s],
+                        optimization: null,
+                        polyline: [],
+                      }));
+                      setSelectedStopId(s.id);
+                    }}
+                    className="inline-flex items-center gap-1.5 font-medium text-slate-700 hover:text-blue-700"
+                  >
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-700">
+                      <Plus size={12} />
+                    </span>
+                    Add destination
+                  </button>
 
-              <AddressFields
-                title="Destination"
-                point={form.destination}
-                locations={locations}
-                searchResults={searchResults.destination || []}
-                searchBusy={searchBusy === "destination"}
-                targetId="destination"
-                placingTarget={placingTarget}
-                onChange={(next) => setForm((prev) => ({ ...prev, destination: next }))}
-                onChooseLocation={(loc) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    destination: pointFromLocation(loc, prev.destination.kind),
-                  }))
-                }
-                onSearch={() =>
-                  void handleSearchAddress("destination", form.destination.address)
-                }
-                onChooseResult={(res) => {
-                  const lat = Number(
-                    res.lat ?? res.properties?.lat ?? res.geometry?.coordinates?.[1]
-                  );
-                  const lng = Number(
-                    res.lon ?? res.properties?.lon ?? res.geometry?.coordinates?.[0]
-                  );
-                  if (!isWithinMetroManila(lat, lng)) {
-                    setFormError("Choose an address whose coordinates are within Metro Manila.");
-                    setSearchResults((prev) => ({ ...prev, destination: [] }));
-                    return;
-                  }
-                  setFormError("");
-                  setForm((prev) => ({
-                    ...prev,
-                    destination: {
-                      ...prev.destination,
-                      locationId: `geocode:${Date.now()}`,
-                      name:
-                        prev.destination.name.trim() ||
-                        String(res.display_name || res.name || "Destination").split(",")[0],
-                      address: String(
-                        res.display_name || res.name || prev.destination.address
-                      ),
-                      lat: Number.isFinite(lat) ? lat : null,
-                      lng: Number.isFinite(lng) ? lng : null,
-                    },
-                  }));
-                  setSearchResults((prev) => ({ ...prev, destination: [] }));
-                }}
-                onPlace={() =>
-                  setPlacingTarget((prev) =>
-                    prev === "destination" ? null : "destination"
-                  )
-                }
-              />
-            </div>
-
-            {/* 3. Intermediate Stops */}
-            <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  3. Intermediate Stops ({form.stops.length})
-                </span>
-                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -2626,419 +3000,412 @@ export default function RoutePlanningWorkspace() {
                       setForm((prev) => ({ ...prev, stops: [...prev.stops, s] }));
                       setSelectedStopId(s.id);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                    className="text-[11px] font-medium text-amber-700 hover:underline"
                   >
-                    <Plus size={12} /> Pickup Stop
+                    + Pickup
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowOptions((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  <SlidersHorizontal size={12} />
+                  Options
+                </button>
+              </div>
+
+              {/* Always-visible shared purpose and vehicle controls */}
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="min-w-0 font-medium text-slate-600">
+                    Purpose
+                    <select
+                      value={form.purpose}
+                      onChange={(event) => handlePurposeChange(event.target.value as TransportPurpose)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                    >
+                      <option value="business_parcel">Business Parcel</option>
+                      <option value="company_supply">Company Supply</option>
+                    </select>
+                  </label>
+
+                  <label className="min-w-0 font-medium text-slate-600">
+                    Vehicle type
+                    <select
+                      value={form.vehicleType}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          vehicleType: event.target.value,
+                          optimization: null,
+                          polyline: [],
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                    >
+                      {!vehicleTypeSpecs.some((spec) => spec.type === form.vehicleType) && (
+                        <option value={form.vehicleType}>{form.vehicleType}</option>
+                      )}
+                      {vehicleTypeSpecs.map((spec) => (
+                        <option key={spec.type} value={spec.type}>
+                          {spec.label} · {vehicleAvailabilityKnown ? `${spec.availableCount} available` : "availability unavailable"} · {spec.maxCapacityKg ? `${spec.maxCapacityKg} kg` : "capacity not set"}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block text-[10px] font-normal leading-4 text-slate-500">
+                      {vehicleAvailabilityKnown
+                        ? `${activeVehicleSpec.registeredCount} registered · ${activeVehicleSpec.availableCount} available`
+                        : "Availability unavailable"}
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Expandable Route Options (Route Name, Type, Schedule, Cargo, Supply) */}
+              {showOptions && (
+                <div className="mt-3 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="font-medium text-slate-600">
+                      Route Name
+                      <input
+                        value={form.name}
+                        onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                        placeholder="e.g. North NCR Run"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </label>
+
+                    <label className="font-medium text-slate-600">
+                      Route type
+                      <select
+                        value={form.routeType}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, routeType: e.target.value as RouteType }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      >
+                        {ROUTE_TYPES.map((routeType) => (
+                          <option key={routeType.value} value={routeType.value}>
+                            {routeType.value}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    <label className="font-medium text-slate-600">
+                      Optimization
+                      <select
+                        value={form.optimizationMode}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            optimizationMode: e.target.value as OptimizationMode,
+                            optimization: null,
+                            polyline: [],
+                          }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      >
+                        <option value="fastest">Fastest by road time</option>
+                        <option value="shortest">Shortest by road distance</option>
+                        <option value="balanced">Balanced distance &amp; time</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="font-medium text-slate-600">
+                      Cargo Load (kg)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={form.loadKg}
+                        onChange={(e) => setForm((prev) => ({ ...prev, loadKg: e.target.value }))}
+                        placeholder={`${calculatedCargoKg.toFixed(1)} kg`}
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </label>
+
+                    <label className="font-medium text-slate-600">
+                      Departure
+                      <input
+                        type="datetime-local"
+                        value={form.scheduledAt}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, scheduledAt: e.target.value }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </label>
+                  </div>
+
+                  {form.purpose === "company_supply" && (
+                    <label className="block font-medium text-slate-600">
+                      Supply Manifest
+                      <input
+                        value={form.supplyManifest}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, supplyManifest: e.target.value }))
+                        }
+                        placeholder="Requisition / manifest notes"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </label>
+                  )}
+
+                  <div
+                    className={`rounded-lg border p-2 text-[11px] ${
+                      !capacityCheck.valid
+                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                        : "border-slate-200 bg-white text-slate-600"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>{activeVehicleSpec.label}</span>
+                      <span className="font-semibold">
+                        {capacityCheck.loadKg.toFixed(1)}
+                        {capacityCheck.cap ? ` / ${capacityCheck.cap} kg` : " kg"}
+                      </span>
+                    </div>
+                    {!capacityCheck.valid && (
+                      <p className="mt-1 text-[10px] font-semibold text-rose-700">
+                        {capacityCheck.error}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Primary Route Summary Card (Bottom of Left Panel) */}
+              <div className="mt-4 rounded-xl border border-slate-200 border-l-4 border-l-blue-600 bg-blue-50/40 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <PurposeBadge purpose={form.purpose} />
+                      <span className="text-[10px] font-semibold text-slate-500">
+                        {routingRoads
+                          ? "Routing…"
+                          : form.optimization?.engine || activeVehicleSpec.label}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-bold text-slate-900">
+                      {form.name || `${activeTrip.label} · ${form.routeType}`}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {form.stops.length === 0
+                        ? "Direct route"
+                        : `${form.stops.length} stop${form.stops.length === 1 ? "" : "s"}`} · ETA{" "}
+                      {estimatedArrival}
+                      {estimatedFuelLiters != null
+                        ? ` · ~${estimatedFuelLiters.toFixed(1)} L`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-emerald-700">
+                      {formatDuration(totalDurationMin)}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      {formatKm(totalRoadKm)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleOptimizeActiveTrip()}
+                    disabled={saving || optimizing || optimizingAll}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Sparkles size={13} />
+                    {optimizing ? "Optimizing…" : "Optimize Route"}
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const s = createStop("delivery", form.purpose);
-                      setForm((prev) => ({ ...prev, stops: [...prev.stops, s] }));
-                      setSelectedStopId(s.id);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100"
+                    onClick={() => void handleSaveRoutePlan()}
+                    disabled={saving || optimizing || optimizingAll}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    <Plus size={12} /> Delivery Stop
+                    <Save size={13} />
+                    {saving ? "Saving…" : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyRouteSummary}
+                    title="Copy route summary"
+                    className="rounded-lg border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
+                  >
+                    <Copy size={13} />
                   </button>
                 </div>
               </div>
+            </div>
+          </aside>
 
-              {form.stops.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
-                  No intermediate stops yet. Add a pickup or delivery stop, or pin a point on the map.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {form.stops.map((stop, idx) => {
-                    const isSelected = stop.id === selectedStop?.id;
-                    const outside =
-                      Number.isFinite(stop.lat) &&
-                      Number.isFinite(stop.lng) &&
-                      !isWithinMetroManila(stop.lat, stop.lng);
-                    return (
-                      <div
-                        key={stop.id}
-                        className={`rounded-xl border p-3 transition ${
-                          isSelected
-                            ? "border-pink-300 bg-pink-50/40"
-                            : "border-slate-200 bg-slate-50/50"
-                        }`}
+          {/* Collapse / Expand Sidebar Pill */}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-controls="ftm-route-sidebar"
+            aria-expanded={sidebarOpen}
+            aria-label={sidebarOpen ? "Collapse directions panel" : "Expand directions panel"}
+            className="z-30 my-auto flex h-12 w-5 shrink-0 items-center justify-center rounded-r-lg border border-l-0 border-slate-300 bg-white text-slate-600 shadow hover:bg-slate-50"
+          >
+            {sidebarOpen ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+          </button>
+
+          {/* Full-Bleed Map Canvas */}
+          <main className="relative min-w-0 flex-1 h-full">
+            {/* Top Floating Search / Filter & Parcel Pill Bar */}
+            <div className="pointer-events-none absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {form.purpose === "business_parcel" && (
+                  <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 shadow-md">
+                    <Search size={14} className="text-slate-400" />
+                    <input
+                      value={parcelQuery}
+                      onChange={(e) => setParcelQuery(e.target.value)}
+                      placeholder="Search tracking or address…"
+                      className="w-44 bg-transparent text-xs text-slate-800 outline-none sm:w-56"
+                    />
+                    {parcelQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setParcelQuery("")}
+                        className="text-slate-400 hover:text-slate-600"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedStopId(isSelected ? null : stop.id)}
-                            className="flex flex-1 items-start gap-2 text-left"
-                          >
-                            <GripVertical size={14} className="mt-0.5 shrink-0 text-slate-400" />
-                            <div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-[10px] font-bold text-white">
-                                  {idx + 1}
-                                </span>
-                                <span className="text-xs font-bold text-slate-900">
-                                  {stop.name || "Unnamed Stop"}
-                                </span>
-                                <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                                  {stop.purpose}
-                                </span>
-                                {outside && (
-                                  <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
-                                    Outside NCR
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-1 text-[11px] text-slate-500">
-                                {stop.address || "No address set"}
-                              </p>
-                            </div>
-                          </button>
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                )}
 
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() =>
-                                setForm((prev) => {
-                                  const next = [...prev.stops];
-                                  [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                                  return { ...prev, stops: next };
-                                })
-                              }
-                              aria-label="Move stop up"
-                              className="rounded p-1 text-slate-500 hover:bg-white disabled:opacity-30"
-                            >
-                              <ArrowUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === form.stops.length - 1}
-                              onClick={() =>
-                                setForm((prev) => {
-                                  const next = [...prev.stops];
-                                  [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                                  return { ...prev, stops: next };
-                                })
-                              }
-                              aria-label="Move stop down"
-                              className="rounded p-1 text-slate-500 hover:bg-white disabled:opacity-30"
-                            >
-                              <ArrowDown size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setForm((prev) => ({
-                                  ...prev,
-                                  stops: prev.stops.filter((s) => s.id !== stop.id),
-                                }))
-                              }
-                              aria-label="Delete stop"
-                              className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedStopId(null);
+                    setMapFocusRefresh((value) => value + 1);
+                  }}
+                  className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-md hover:bg-slate-50"
+                >
+                  <MapPin size={13} className="text-blue-600" />
+                  Fit route
+                </button>
 
-                        {isSelected && (
-                          <div className="mt-3 border-t border-slate-200/80 pt-3">
-                            <AddressFields
-                              title={`Edit Stop #${idx + 1}`}
-                              point={stop}
-                              locations={locations}
-                              searchResults={searchResults[stop.id] || []}
-                              searchBusy={searchBusy === stop.id}
-                              targetId={stop.id}
-                              placingTarget={placingTarget}
-                              onChange={(next) =>
-                                setForm((prev) => ({
-                                  ...prev,
-                                  stops: prev.stops.map((item) =>
-                                    item.id === stop.id ? { ...item, ...next } : item
-                                  ),
-                                }))
-                              }
-                              onChooseLocation={(loc) =>
-                                setForm((prev) => ({
-                                  ...prev,
-                                  stops: prev.stops.map((item) =>
-                                    item.id === stop.id
-                                      ? { ...item, ...pointFromLocation(loc, item.kind) }
-                                      : item
-                                  ),
-                                }))
-                              }
-                              onSearch={() => void handleSearchAddress(stop.id, stop.address)}
-                              onChooseResult={(res) => {
-                                const lat = Number(
-                                  res.lat ?? res.properties?.lat ?? res.geometry?.coordinates?.[1]
-                                );
-                                const lng = Number(
-                                  res.lon ?? res.properties?.lon ?? res.geometry?.coordinates?.[0]
-                                );
-                                if (!isWithinMetroManila(lat, lng)) {
-                                  setFormError("Choose an address whose coordinates are within Metro Manila.");
-                                  setSearchResults((prev) => ({ ...prev, [stop.id]: [] }));
-                                  return;
-                                }
-                                setFormError("");
-                                setForm((prev) => ({
-                                  ...prev,
-                                  stops: prev.stops.map((item) =>
-                                    item.id === stop.id
-                                      ? {
-                                          ...item,
-                                          locationId: `geocode:${Date.now()}`,
-                                          name:
-                                            item.name.trim() ||
-                                            String(
-                                              res.display_name || res.name || "Stop"
-                                            ).split(",")[0],
-                                          address: String(
-                                            res.display_name || res.name || item.address
-                                          ),
-                                          lat: Number.isFinite(lat) ? lat : null,
-                                          lng: Number.isFinite(lng) ? lng : null,
-                                        }
-                                      : item
-                                  ),
-                                }));
-                                setSearchResults((prev) => ({ ...prev, [stop.id]: [] }));
-                              }}
-                              onPlace={() =>
-                                setPlacingTarget((prev) => (prev === stop.id ? null : stop.id))
-                              }
-                            />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
+                {form.purpose === "business_parcel" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowParcelsDrawer((v) => !v)}
+                    aria-expanded={showParcelsDrawer}
+                    aria-label={`Parcel selection: ${form.parcelIds.length} selected, ${parcelLoadError ? "list unavailable" : `${allParcels.length} records loaded`}`}
+                    className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50"
+                  >
+                    <Package size={13} className="text-blue-600" />
+                    <span>{form.parcelIds.length} selected · {loading ? "Loading" : parcelLoadError ? "unavailable" : `${allParcels.length} records`}</span>
+                  </button>
+                )}
 
-          {/* Right Column: Interactive Map + Route Summary + Business Parcels */}
-          <section className="space-y-4 lg:col-span-7">
-            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <MapPin size={16} className="text-pink-600" />
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Metro Manila Route Map ({activeTrip.label})
-                  </h2>
-                  {routingRoads && (
-                    <span className="text-[11px] font-medium text-pink-600">
-                      Calculating OSRM roads…
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2.5 w-2.5 rounded-full bg-pink-700" /> Origin
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-600" /> Pickup
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2.5 w-2.5 rounded-full bg-sky-600" /> Delivery
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> Destination
-                  </span>
-                </div>
+                {trips.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMapScope((prev) => (prev === "active" ? "all" : "active"))
+                    }
+                    className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-md hover:bg-slate-50"
+                  >
+                    <Layers size={13} className="text-slate-600" />
+                    {mapScope === "all" ? `All ${trips.length} trips` : activeTrip.label}
+                  </button>
+                )}
               </div>
 
-              <div className="relative h-[420px] w-full bg-slate-100 sm:h-[460px]">
-                <LeafletMap
-                  markers={mapMarkers}
-                  paths={mapScope === "active" && activePolyline.length > 1 ? [activePolyline] : []}
-                  coloredPaths={mapRoutePaths}
-                  center={{ lat: 14.5736108, lng: 121.0329706 }}
-                  zoom={12}
-                  minZoom={10}
-                  maxZoom={19}
-                  zoomSnap={0.25}
-                  zoomDelta={0.5}
-                  focusKey={mapFocusKey}
-                  focusPoints={mapFocusPoints}
-                  focusZoom={selectedStopPoint ? 17 : undefined}
-                  focusMaxZoom={selectedStopPoint ? 19 : 14}
-                  onMarkerClick={(marker) => {
-                    const selection = trips.flatMap((trip) => trip.form.stops.map((stop) => ({
-                      trip,
-                      stop,
-                    }))).find(({ trip, stop }) => marker.id === `${trip.tripId}::${stop.id}`);
-                    if (!selection) return;
-                    setActiveTripId(selection.trip.tripId);
-                    setTrips((current) => current.map((item) => item.tripId === selection.trip.tripId
-                      ? { ...item, selectedStopId: selection.stop.id }
-                      : item));
-                  }}
-                  onMapClick={(latlng: LatLng) => {
-                    if (!placingTarget) return;
-                    const inside = isWithinMetroManila(latlng.lat, latlng.lng);
-                    if (!inside) {
-                      setFormError(
-                        `Pinned point (${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}) is outside Metro Manila.`
-                      );
-                      setPlacingTarget(null);
-                      return;
-                    }
-                    const label = `Pinned (${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)})`;
-                    if (placingTarget === "origin") {
-                      setForm((prev) => ({
-                        ...prev,
-                        origin: {
-                          ...prev.origin,
-                          locationId: `pin:${Date.now()}`,
-                          name: prev.origin.name.trim() || label,
-                          address: label,
-                          lat: latlng.lat,
-                          lng: latlng.lng,
-                        },
-                      }));
-                    } else if (placingTarget === "destination") {
-                      setForm((prev) => ({
-                        ...prev,
-                        destination: {
-                          ...prev.destination,
-                          locationId: `pin:${Date.now()}`,
-                          name: prev.destination.name.trim() || label,
-                          address: label,
-                          lat: latlng.lat,
-                          lng: latlng.lng,
-                        },
-                      }));
-                    } else {
-                      setForm((prev) => ({
-                        ...prev,
-                        stops: prev.stops.map((s) =>
-                          s.id === placingTarget
-                            ? {
-                                ...s,
-                                locationId: `pin:${Date.now()}`,
-                                name: s.name.trim() || label,
-                                address: label,
-                                lat: latlng.lat,
-                                lng: latlng.lng,
-                              }
-                            : s
-                        ),
-                      }));
-                    }
-                    setFormError("");
-                    setPlacingTarget(null);
-                  }}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 border-t border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-4">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Road Distance
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-900">
-                    {formatKm(totalRoadKm)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Est. Duration
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-900">
-                    {formatDuration(totalDurationMin)}
-                  </p>
-                </div>
-                <div>
-                  <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    <Fuel size={11} /> Est. Fuel ({activeVehicleSpec.label})
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-900">
-                    {estimatedFuelLiters != null
-                      ? `${estimatedFuelLiters.toFixed(2)} L`
-                      : "—"}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Optimizer Engine
-                  </p>
-                  <p className="mt-0.5 truncate text-xs font-bold text-slate-800">
-                    {form.optimization?.engine || "Not yet optimized"}
-                  </p>
-                  {form.optimization?.fallback && (
-                    <p className="text-[10px] font-medium text-amber-700">
-                      Fallback active
-                    </p>
-                  )}
-                </div>
+              <div className="pointer-events-auto hidden items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-[11px] text-slate-600 shadow-sm md:flex">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-blue-600" /> Origin
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" /> Pickup
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-sky-500" /> Delivery
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-rose-600" /> Dest
+                </span>
               </div>
             </div>
 
-            {form.purpose === "business_parcel" && (
-              <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            {placingTarget && (
+              <div className="pointer-events-none absolute top-14 left-1/2 z-20 -translate-x-1/2 rounded-full bg-slate-900/90 px-4 py-1.5 text-xs font-medium text-white shadow-lg">
+                Click on the Metro Manila map to place {placingTarget}
+              </div>
+            )}
+
+            {/* Floating Eligible Parcels Drawer */}
+            {form.purpose === "business_parcel" && showParcelsDrawer && (
+              <div className="absolute top-14 left-3 z-20 max-h-[65vh] w-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-2xl sm:w-96">
+                <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">
+                    <h3 className="text-xs font-bold text-slate-900">
                       Eligible Business Parcels
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Attach parcels to {activeTrip.label}. Pickup-before-delivery order is preserved during optimization.
+                    <p className="text-[10px] text-slate-500">
+                      Pickup before delivery order is preserved.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
-                      <Search
-                        size={13}
-                        className="absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400"
-                      />
-                      <input
-                        value={parcelQuery}
-                        onChange={(e) => setParcelQuery(e.target.value)}
-                        placeholder="Search tracking or address…"
-                        className="rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-xs text-slate-800"
-                      />
-                    </div>
+                  <div className="flex items-center gap-1.5">
                     <select
                       value={parcelStatusFilter}
                       onChange={(e) => setParcelStatusFilter(e.target.value)}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-700"
+                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px] text-slate-700"
                     >
-                      <option value="all">All statuses</option>
+                      <option value="all">All</option>
                       <option value="booked">Booked</option>
                       <option value="picked_up">Picked up</option>
                       <option value="in_transit">In transit</option>
                     </select>
+                    <button
+                      type="button"
+                      onClick={() => setShowParcelsDrawer(false)}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                    >
+                      <X size={14} />
+                    </button>
                   </div>
                 </div>
 
                 {filteredParcels.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-400">
+                  <p className="py-6 text-center text-xs text-slate-400">
                     No matching parcels found.
                   </p>
                 ) : (
-                  <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-100">
+                  <div className="divide-y divide-slate-100">
                     {filteredParcels.slice(0, 30).map((parcel) => {
                       const checked = form.parcelIds.includes(String(parcel.id));
-                      const eligible = checked || canCollectParcelOnRoute(parcel, {
-                        id: form.id || activeTrip.tripId,
-                        status: form.status,
-                        parcel_ids: [...form.parcelIds, String(parcel.id)],
-                        route_details: {
-                          origin: form.origin,
-                          destination: form.destination,
-                          stops: form.stops,
-                        },
-                        route_geojson: {
-                          route_geometry: {
-                            coordinates: form.polyline.map(({ lat, lng }) => [lng, lat]),
+                      const eligible =
+                        checked ||
+                        canCollectParcelOnRoute(parcel, {
+                          id: form.id || activeTrip.tripId,
+                          status: form.status,
+                          parcel_ids: form.parcelIds,
+                          route_details: {
+                            origin: form.origin,
+                            destination: form.destination,
+                            stops: form.stops,
                           },
-                        },
-                      });
+                          route_geojson: {
+                            route_geometry: {
+                              coordinates: form.polyline.map(({ lat, lng }) => [lng, lat]),
+                            },
+                          },
+                        });
                       const tracking =
                         parcel.tracking_number || parcel.trackingNumber || parcel.id;
                       const dest =
@@ -3049,38 +3416,42 @@ export default function RoutePlanningWorkspace() {
                       return (
                         <label
                           key={String(parcel.id)}
-                          className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-xs transition hover:bg-slate-50 ${
-                            checked ? "bg-pink-50/40" : ""
+                          className={`flex cursor-pointer items-start gap-2.5 py-2 text-xs transition hover:bg-slate-50 ${
+                            checked ? "bg-blue-50/40" : ""
                           }`}
                         >
-                          <div className="flex items-start gap-2.5">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={!eligible}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  const pickupPt = parcelLocation(parcel, "pickup");
-                                  const deliveryPt = parcelLocation(parcel, "delivery");
-                                  if (
-                                    !pickupPt ||
-                                    !validPoint(pickupPt) ||
-                                    !deliveryPt ||
-                                    !validPoint(deliveryPt)
-                                  ) {
-                                    setFormError(
-                                      `Parcel ${String(tracking)} needs valid pickup and delivery locations before it can be routed.`
-                                    );
-                                    return;
-                                  }
-                                  const rawWeightKg = Number(parcel.weight_kg);
-                                  const weightKg = Number.isFinite(rawWeightKg) && rawWeightKg > 0
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!eligible}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                const pickupPt = parcelLocation(parcel, "pickup");
+                                const deliveryPt = parcelLocation(parcel, "delivery");
+                                if (
+                                  !pickupPt ||
+                                  !validPoint(pickupPt) ||
+                                  !deliveryPt ||
+                                  !validPoint(deliveryPt)
+                                ) {
+                                  setFormError(
+                                    `Parcel ${String(
+                                      tracking
+                                    )} needs valid pickup and delivery locations before it can be routed.`
+                                  );
+                                  return;
+                                }
+                                const rawWeightKg = Number(parcel.weight_kg);
+                                const weightKg =
+                                  Number.isFinite(rawWeightKg) && rawWeightKg > 0
                                     ? rawWeightKg
                                     : undefined;
-                                  const addedStops: RouteStop[] = [];
-                                  addedStops.push({
+                                const addedStops: RouteStop[] = [
+                                  {
                                     ...pickupPt,
-                                    id: `stop-pickup-${parcel.id}-${crypto.randomUUID().slice(0, 6)}`,
+                                    id: `stop-pickup-${parcel.id}-${crypto
+                                      .randomUUID()
+                                      .slice(0, 6)}`,
                                     purpose: "Parcel pickup",
                                     arrival: "",
                                     departure: "",
@@ -3096,10 +3467,12 @@ export default function RoutePlanningWorkspace() {
                                         weightKg,
                                       },
                                     ],
-                                  });
-                                  addedStops.push({
+                                  },
+                                  {
                                     ...deliveryPt,
-                                    id: `stop-delivery-${parcel.id}-${crypto.randomUUID().slice(0, 6)}`,
+                                    id: `stop-delivery-${parcel.id}-${crypto
+                                      .randomUUID()
+                                      .slice(0, 6)}`,
                                     purpose: "Parcel delivery",
                                     arrival: "",
                                     departure: "",
@@ -3115,51 +3488,51 @@ export default function RoutePlanningWorkspace() {
                                         weightKg,
                                       },
                                     ],
-                                  });
-                                  setFormError("");
-                                  setForm((prev) => ({
-                                    ...prev,
-                                    parcelIds: [...prev.parcelIds, String(parcel.id)],
-                                    stops: [...prev.stops, ...addedStops],
-                                  }));
-                                } else {
-                                  setForm((prev) => ({
-                                    ...prev,
-                                    parcelIds: prev.parcelIds.filter(
-                                      (id) => id !== String(parcel.id)
-                                    ),
-                                    stops: prev.stops.filter(
-                                      (s) =>
-                                        !s.parcelEvents?.some(
-                                          (ev) => ev.parcelId === String(parcel.id)
-                                        )
-                                    ),
-                                  }));
-                                }
-                              }}
-                              className="mt-0.5 rounded border-slate-300 text-pink-600 focus:ring-pink-500"
-                            />
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-slate-900">
-                                  {String(tracking)}
+                                  },
+                                ];
+                                setFormError("");
+                                setForm((prev) => ({
+                                  ...prev,
+                                  parcelIds: [...prev.parcelIds, String(parcel.id)],
+                                  stops: [...prev.stops, ...addedStops],
+                                }));
+                              } else {
+                                setForm((prev) => ({
+                                  ...prev,
+                                  parcelIds: prev.parcelIds.filter(
+                                    (id) => id !== String(parcel.id)
+                                  ),
+                                  stops: prev.stops.filter(
+                                    (s) =>
+                                      !s.parcelEvents?.some(
+                                        (ev) => ev.parcelId === String(parcel.id)
+                                      )
+                                  ),
+                                }));
+                              }
+                            }}
+                            className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-slate-900">
+                                {String(tracking)}
+                              </span>
+                              <StatusBadge status={String(parcel.status || "booked")} />
+                              {parcel.weight_kg != null && (
+                                <span className="text-[11px] text-slate-500">
+                                  {Number(parcel.weight_kg)} kg
                                 </span>
-                                <StatusBadge status={String(parcel.status || "booked")} />
-                                {parcel.weight_kg != null && (
-                                  <span className="text-[11px] text-slate-500">
-                                    {Number(parcel.weight_kg)} kg
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-0.5 text-[11px] text-slate-500">
-                                To: {String(dest)}
-                              </p>
-                              {!eligible && (
-                                <p className="text-[10px] text-amber-700">
-                                  Pickup must be on this route, and the parcel must be open and uncollected.
-                                </p>
                               )}
                             </div>
+                            <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                              To: {String(dest)}
+                            </p>
+                            {!eligible && (
+                              <p className="text-[10px] text-amber-700">
+                                Pickup must be on this route and uncollected.
+                              </p>
+                            )}
                           </div>
                         </label>
                       );
@@ -3168,150 +3541,228 @@ export default function RoutePlanningWorkspace() {
                 )}
               </div>
             )}
-          </section>
-        </main>
+
+            <LeafletMap
+              key={mapResetKey}
+              className="ftm-route-map relative z-0 h-full w-full"
+              markers={mapMarkers}
+              paths={mapScope === "active" && activePolyline.length > 1 ? [activePolyline] : []}
+              coloredPaths={mapRoutePaths}
+              center={{ lat: 14.5736108, lng: 121.0329706 }}
+              zoom={12}
+              minZoom={10}
+              maxZoom={19}
+              zoomSnap={0.25}
+              zoomDelta={0.5}
+              focusKey={mapFocusKey}
+              focusPoints={mapFocusPoints}
+              focusMaxZoom={13}
+              refreshTilesKey={refreshTilesKey}
+              onMarkerClick={(marker) => {
+                const selection = trips
+                  .flatMap((trip) => trip.form.stops.map((stop) => ({ trip, stop })))
+                  .find(({ trip, stop }) => marker.id === `${trip.tripId}::${stop.id}`);
+                if (!selection) return;
+                setActiveTripId(selection.trip.tripId);
+                setSidebarOpen(true);
+                setTrips((current) =>
+                  current.map((item) =>
+                    item.tripId === selection.trip.tripId
+                      ? { ...item, selectedStopId: selection.stop.id }
+                      : item
+                  )
+                );
+              }}
+              onMapClick={(latlng: LatLng) => {
+                if (!placingTarget) return;
+                const inside = isWithinMetroManila(latlng.lat, latlng.lng);
+                if (!inside) {
+                  setFormError(
+                    `Pinned point (${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(
+                      4
+                    )}) is outside Metro Manila.`
+                  );
+                  setPlacingTarget(null);
+                  return;
+                }
+                const locationId = `pin:${Date.now()}-${Math.random().toString(36).slice(2)}`;
+                const pendingLabel = "Resolving address";
+                if (placingTarget === "origin") {
+                  setForm((prev) => ({
+                    ...prev,
+                    origin: {
+                      ...prev.origin,
+                      locationId,
+                      name: pendingLabel,
+                      address: pendingLabel,
+                      lat: latlng.lat,
+                      lng: latlng.lng,
+                    },
+                  }));
+                } else if (placingTarget === "destination") {
+                  setForm((prev) => ({
+                    ...prev,
+                    destination: {
+                      ...prev.destination,
+                      locationId,
+                      name: pendingLabel,
+                      address: pendingLabel,
+                      lat: latlng.lat,
+                      lng: latlng.lng,
+                    },
+                  }));
+                } else {
+                  setForm((prev) => ({
+                    ...prev,
+                    stops: prev.stops.map((s) =>
+                      s.id === placingTarget
+                        ? {
+                            ...s,
+                            locationId,
+                            name: pendingLabel,
+                            address: pendingLabel,
+                            lat: latlng.lat,
+                            lng: latlng.lng,
+                          }
+                        : s
+                    ),
+                  }));
+                }
+                setFormError("");
+                setPlacingTarget(null);
+                void resolvePinnedAddress(placingTarget, locationId, latlng);
+              }}
+            />
+
+            {form.polyline.length < 2 && (
+              <div
+                className="pointer-events-none absolute top-14 right-3 z-10 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow"
+                role="status"
+              >
+                {routingRoads
+                  ? "Loading road network…"
+                  : roadError
+                    ? "Road geometry unavailable · showing stops only"
+                    : "Select origin & destination for road route"}
+              </div>
+            )}
+
+            <div className="absolute bottom-6 left-4 z-10">
+              <button
+                type="button"
+                onClick={() => setShowMapLayers((open) => !open)}
+                aria-expanded={showMapLayers}
+                aria-haspopup="menu"
+                className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-lg hover:bg-slate-50"
+              >
+                <Layers size={15} className="text-slate-700" />
+                <span>Layers</span>
+              </button>
+              {showMapLayers && <div role="menu" aria-label="Map layers" className="absolute bottom-full left-0 mb-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800"><span>Street map</span><Check size={14} className="text-emerald-600" /></div>
+                <button type="button" role="menuitem" onClick={() => { setRefreshTilesKey((key) => key + 1); setShowMapLayers(false); }} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50"><RefreshCw size={13} /> Reload map tiles</button>
+              </div>}
+            </div>
+          </main>
+        </div>
       ) : (
         /* Saved Plans & History */
-        <section className="mx-auto max-w-[1600px] space-y-4 p-4 sm:p-6">
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Saved Route Plans &amp; History
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Inspect persisted route plans, load them into a trip, or delete obsolete plans.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search
-                    size={13}
-                    className="absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400"
-                  />
-                  <input
-                    value={savedRouteQuery}
-                    onChange={(e) => setSavedRouteQuery(e.target.value)}
-                    placeholder="Search route plans…"
-                    className="rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-800"
-                  />
+        <section className="ftm-saved-plans flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6">
+          <div className="mx-auto w-full max-w-[1480px]">
+            <header className="ftm-saved-header">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="ftm-saved-heading-icon"><RouteIcon size={19} /></span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#a0144d]">Route library</p>
+                  <h2 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Saved Route Plans</h2>
+                  <p className="mt-1 text-xs text-slate-500">Review route details, load a plan into a trip, or remove an outdated plan.</p>
                 </div>
-                <select
-                  value={purposeFilter}
-                  onChange={(e) =>
-                    setPurposeFilter(e.target.value as "all" | TransportPurpose)
-                  }
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
-                >
+              </div>
+              <div className="ftm-saved-count"><strong>{filteredPlans.length}</strong><span>{filteredPlans.length === 1 ? "plan" : "plans"} shown</span><span className="ftm-saved-count-total">of {plans.length}</span></div>
+            </header>
+
+            <div className="ftm-saved-toolbar" role="search" aria-label="Filter saved route plans">
+              <label className="ftm-saved-search">
+                <Search size={16} aria-hidden="true" />
+                <span className="sr-only">Search route plans</span>
+                <input
+                  value={savedRouteQuery}
+                  onChange={(e) => setSavedRouteQuery(e.target.value)}
+                  placeholder="Search route name or location"
+                />
+              </label>
+              <label className="ftm-saved-filter">
+                <span>Purpose</span>
+                <select value={purposeFilter} onChange={(e) => setPurposeFilter(e.target.value as "all" | TransportPurpose)}>
                   <option value="all">All purposes</option>
                   <option value="business_parcel">Business Parcel</option>
                   <option value="company_supply">Company Supply</option>
                 </select>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
-                >
+              </label>
+              <label className="ftm-saved-filter">
+                <span>Status</span>
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                   <option value="all">All statuses</option>
-                  {PLAN_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
+                  {PLAN_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
                 </select>
-                <select
-                  value={routeTypeFilter}
-                  onChange={(e) => setRouteTypeFilter(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
-                >
+              </label>
+              <label className="ftm-saved-filter">
+                <span>Route type</span>
+                <select value={routeTypeFilter} onChange={(e) => setRouteTypeFilter(e.target.value)}>
                   <option value="all">All route types</option>
-                  {ROUTE_TYPES.map((rt) => (
-                    <option key={rt.value} value={rt.value}>
-                      {rt.value}
-                    </option>
-                  ))}
+                  {ROUTE_TYPES.map((rt) => <option key={rt.value} value={rt.value}>{rt.value}</option>)}
                 </select>
-              </div>
+              </label>
             </div>
 
             {filteredPlans.length === 0 ? (
-              <p className="mt-4 rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
-                No saved route plans match the current filter.
-              </p>
+              <div className="ftm-saved-empty">
+                <span className="ftm-saved-empty-icon"><RouteIcon size={20} /></span>
+                <h3>{plans.length ? "No matching route plans" : "No saved routes yet"}</h3>
+                <p>{plans.length ? "Try changing your search or filters." : "Create and save a route to keep it available here."}</p>
+                <button type="button" onClick={() => setActiveTab("workspace")} className="ftm-saved-primary">Open route planner</button>
+              </div>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      <th className="py-2.5 pr-3">Route Plan</th>
-                      <th className="px-3 py-2.5">Purpose</th>
-                      <th className="px-3 py-2.5">Origin → Destination</th>
-                      <th className="px-3 py-2.5">Stops</th>
-                      <th className="px-3 py-2.5">Scheduled</th>
-                      <th className="px-3 py-2.5">Status</th>
-                      <th className="py-2.5 pl-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredPlans.map((plan) => {
-                      const details = planDetails(plan);
-                      const purpose = inferPurposeFromPlan(plan);
-                      const originLabel =
-                        details.origin?.name || details.origin?.address || "—";
-                      const destLabel =
-                        details.destination?.name || details.destination?.address || "—";
-                      const stopCount = Array.isArray(details.stops)
-                        ? details.stops.length
-                        : 0;
-                      return (
-                        <tr key={String(plan.id)} className="hover:bg-slate-50/80">
-                          <td className="py-3 pr-3 font-bold text-slate-900">
-                            {String(plan.name || plan.route_name || `Route ${plan.id}`)}
-                          </td>
-                          <td className="px-3 py-3">
+              <div className="ftm-saved-list" aria-label="Saved route plans">
+                {filteredPlans.map((plan) => {
+                  const details = planDetails(plan);
+                  const purpose = inferPurposeFromPlan(plan);
+                  const originLabel = String(details.origin?.name || details.origin?.address || "Origin not set");
+                  const destLabel = String(details.destination?.name || details.destination?.address || "Destination not set");
+                  const stopCount = Array.isArray(details.stops) ? details.stops.length : 0;
+                  const planTitle = String(plan.name || plan.route_name || `Route ${plan.id}`);
+                  const vehicleType = String(details.vehicle_type || plan.vehicle_type || "Vehicle type not set");
+                  const routeType = String(details.route_type || plan.route_type || "Custom route");
+                  return (
+                    <article key={String(plan.id)} className="ftm-saved-route-card">
+                      <div className="ftm-saved-route-content">
+                        <div className="ftm-saved-route-title-row">
+                          <h3 title={planTitle}>{planTitle}</h3>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                             <PurposeBadge purpose={purpose} />
-                          </td>
-                          <td className="px-3 py-3 text-slate-600">
-                            {String(originLabel)} → {String(destLabel)}
-                          </td>
-                          <td className="px-3 py-3 text-slate-700">{stopCount}</td>
-                          <td className="px-3 py-3 text-slate-500">
-                            {formatDate(plan.scheduled_at)}
-                          </td>
-                          <td className="px-3 py-3">
                             <StatusBadge status={mapRouteStatusToUi(plan)} />
-                          </td>
-                          <td className="py-3 pl-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setInspectPlan(plan)}
-                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                              >
-                                Details
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleLoadPlanIntoTrip(plan)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-pink-200 bg-pink-50 px-2.5 py-1 text-[11px] font-semibold text-pink-700 hover:bg-pink-100"
-                              >
-                                <Eye size={12} /> Load into {activeTrip.label}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(plan)}
-                                aria-label={`Delete plan ${String(plan.name || plan.id)}`}
-                                className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          </div>
+                        </div>
+                        <div className="ftm-saved-route-path">
+                          <div className="ftm-saved-endpoint"><span className="ftm-saved-origin-dot" /><span><small>Origin</small><strong title={originLabel}>{originLabel}</strong></span></div>
+                          <span className="ftm-saved-path-connector" aria-hidden="true" />
+                          <div className="ftm-saved-endpoint"><span className="ftm-saved-destination-dot" /><span><small>Destination</small><strong title={destLabel}>{destLabel}</strong></span></div>
+                        </div>
+                        <div className="ftm-saved-route-meta">
+                          <span><strong>{stopCount}</strong> intermediate {stopCount === 1 ? "stop" : "stops"}</span>
+                          <span>{routeType}</span>
+                          <span>{vehicleType}</span>
+                          <span>{formatDate(plan.scheduled_at)}</span>
+                        </div>
+                      </div>
+                      <div className="ftm-saved-route-actions">
+                        <button type="button" onClick={() => setInspectPlan(plan)} className="ftm-saved-secondary"><Eye size={14} /> Details</button>
+                        <button type="button" onClick={() => handleLoadPlanIntoTrip(plan)} className="ftm-saved-primary" aria-label={`Load ${planTitle} into ${activeTrip.label}`}><span>Load into {activeTrip.label}</span><ChevronRight size={15} /></button>
+                        <button type="button" onClick={() => setDeleteTarget(plan)} aria-label={`Delete plan ${planTitle}`} title="Delete route plan" className="ftm-saved-delete"><Trash2 size={15} /></button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -3345,8 +3796,7 @@ export default function RoutePlanningWorkspace() {
                   "—"}
               </p>
               <p className="mt-1">
-                <strong>Intermediate Stops:</strong>{" "}
-                {planDetails(inspectPlan).stops?.length ?? 0}
+                <strong>Intermediate Stops:</strong> {planDetails(inspectPlan).stops?.length ?? 0}
               </p>
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -3360,7 +3810,7 @@ export default function RoutePlanningWorkspace() {
               <button
                 type="button"
                 onClick={() => handleLoadPlanIntoTrip(inspectPlan)}
-                className="rounded-lg bg-pink-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-pink-700"
+                className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
               >
                 Load into {activeTrip.label}
               </button>
@@ -3370,10 +3820,7 @@ export default function RoutePlanningWorkspace() {
       )}
 
       {deleteTarget && (
-        <Modal
-          title="Delete Saved Route Plan?"
-          onClose={() => setDeleteTarget(null)}
-        >
+        <Modal title="Delete Saved Route Plan?" onClose={() => setDeleteTarget(null)}>
           <div className="space-y-4 text-xs text-slate-700">
             <p>
               Are you sure you want to delete{" "}
@@ -3403,275 +3850,5 @@ export default function RoutePlanningWorkspace() {
         </Modal>
       )}
     </div>
-  );
-}
-
-/**
- * Map-first layout for the FTM Route Planning page.
- * Presentation only: no data fetching, optimizer, OSRM or save logic lives here,
- * so the existing state and API calls in RoutePlanningWorkspace stay as they are.
- */
-export type TripCardData = {
-  id: string;
-  label: string;
-  purpose: "company_supply" | "business_parcel";
-  stopCount: number;
-  distanceKm: number | null;
-  saved: boolean;
-};
-
-const PURPOSE_STYLE = {
-  company_supply: { bar: "bg-indigo-500", icon: Building2, name: "Company supply" },
-  business_parcel: { bar: "bg-pink-500", icon: Package, name: "Business parcel" },
-} as const;
-
-export function TripRail({
-  trips,
-  activeId,
-  onSelect,
-  onAdd,
-  onDuplicate,
-  onRemove,
-}: {
-  trips: TripCardData[];
-  activeId: string;
-  onSelect: (id: string) => void;
-  onAdd: () => void;
-  onDuplicate: () => void;
-  onRemove: (id: string) => void;
-}) {
-  return (
-    <nav aria-label="Trips" className="flex items-stretch gap-2 overflow-x-auto pb-1">
-      {trips.map((trip) => {
-        const active = trip.id === activeId;
-        const style = PURPOSE_STYLE[trip.purpose];
-        const Icon = style.icon;
-        return (
-          <div
-            key={trip.id}
-            className={`group relative flex min-w-[168px] items-stretch overflow-hidden rounded-xl border bg-white transition ${
-              active ? "border-slate-900 shadow-sm" : "border-slate-200 hover:border-slate-300"
-            }`}
-          >
-            <span className={`w-1.5 shrink-0 ${style.bar}`} aria-hidden />
-            <button
-              type="button"
-              onClick={() => onSelect(trip.id)}
-              aria-current={active ? "true" : undefined}
-              className="flex-1 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pink-500"
-            >
-              <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                <Icon size={13} className="text-slate-500" />
-                {trip.label}
-                {!trip.saved && <span className="size-1.5 rounded-full bg-amber-400" title="Unsaved" />}
-              </span>
-              <span className="mt-0.5 block text-xs tabular-nums text-slate-500">
-                {trip.stopCount} {trip.stopCount === 1 ? "stop" : "stops"}
-                {trip.distanceKm != null ? `, ${trip.distanceKm.toFixed(1)} km` : ""}
-              </span>
-            </button>
-            {trips.length > 1 && (
-              <button
-                type="button"
-                onClick={() => onRemove(trip.id)}
-                aria-label={`Remove ${trip.label}`}
-                className="px-2 text-slate-300 hover:text-rose-600 focus-visible:text-rose-600"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-        );
-      })}
-      <button
-        type="button"
-        onClick={onAdd}
-        className="flex min-w-[96px] items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 px-3 text-sm font-medium text-slate-600 hover:border-pink-400 hover:text-pink-700"
-      >
-        <Plus size={14} /> Add trip
-      </button>
-      <button
-        type="button"
-        onClick={onDuplicate}
-        className="flex items-center justify-center gap-1 rounded-xl px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-      >
-        <Copy size={13} /> Duplicate
-      </button>
-    </nav>
-  );
-}
-
-export function CapacityMeter({ loadKg, capacityKg }: { loadKg: number; capacityKg: number | null }) {
-  if (!capacityKg) {
-    return <span className="text-sm font-semibold tabular-nums text-slate-900">{loadKg.toFixed(1)} kg</span>;
-  }
-  const ratio = loadKg / capacityKg;
-  const tone = ratio > 1 ? "bg-rose-500" : ratio > 0.85 ? "bg-amber-500" : "bg-emerald-500";
-  return (
-    <div className="min-w-[120px]">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold tabular-nums text-slate-900">{loadKg.toFixed(1)} kg</span>
-        <span className={`text-xs tabular-nums ${ratio > 1 ? "font-semibold text-rose-600" : "text-slate-500"}`}>
-          of {capacityKg}
-        </span>
-      </div>
-      <div
-        role="meter"
-        aria-label="Vehicle load"
-        aria-valuemin={0}
-        aria-valuemax={capacityKg}
-        aria-valuenow={Math.round(loadKg)}
-        className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200"
-      >
-        <div className={`h-full rounded-full ${tone}`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function Metric({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-0.5">{children}</dd>
-    </div>
-  );
-}
-
-export function RouteSummaryBar({
-  distanceKm,
-  durationLabel,
-  fuelLiters,
-  vehicleLabel,
-  loadKg,
-  capacityKg,
-  engine,
-  fallback,
-}: {
-  distanceKm: string;
-  durationLabel: string;
-  fuelLiters: number | null;
-  vehicleLabel: string;
-  loadKg: number;
-  capacityKg: number | null;
-  engine: string | null;
-  fallback: boolean;
-}) {
-  const value = "text-sm font-semibold tabular-nums text-slate-900";
-  return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:grid-cols-5">
-      <Metric label="Road distance"><span className={value}>{distanceKm}</span></Metric>
-      <Metric label="Travel time"><span className={value}>{durationLabel}</span></Metric>
-      <Metric label={`Fuel (${vehicleLabel})`}>
-        <span className={`${value} inline-flex items-center gap-1`}>
-          <Fuel size={12} className="text-slate-400" />
-          {fuelLiters != null ? `${fuelLiters.toFixed(1)} L` : "n/a"}
-        </span>
-      </Metric>
-      <Metric label="Load"><CapacityMeter loadKg={loadKg} capacityKg={capacityKg} /></Metric>
-      <Metric label="Optimizer">
-        {engine ? (
-          <span className="flex items-center gap-1 text-sm font-semibold text-slate-900">
-            <span className="truncate">{engine}</span>
-            {fallback && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
-                <AlertTriangle size={10} /> Fallback
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="text-sm text-slate-400">Not optimized yet</span>
-        )}
-      </Metric>
-    </dl>
-  );
-}
-
-export type PanelTab = { id: string; label: string; count?: number };
-
-export function PanelTabs({
-  tabs,
-  active,
-  onChange,
-  children,
-}: {
-  tabs: PanelTab[];
-  active: string;
-  onChange: (id: string) => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white">
-      <div role="tablist" aria-label="Route setup" className="flex gap-1 border-b border-slate-200 p-1.5">
-        {tabs.map((tab) => {
-          const selected = tab.id === active;
-          return (
-            <button
-              key={tab.id}
-              role="tab"
-              id={`tab-${tab.id}`}
-              aria-selected={selected}
-              aria-controls={`panel-${tab.id}`}
-              type="button"
-              onClick={() => onChange(tab.id)}
-              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-pink-500 ${
-                selected ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {tab.label}
-              {tab.count != null && (
-                <span className={`ml-1.5 text-xs tabular-nums ${selected ? "text-slate-300" : "text-slate-400"}`}>
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <div
-        role="tabpanel"
-        id={`panel-${active}`}
-        aria-labelledby={`tab-${active}`}
-        className="flex-1 space-y-3 overflow-y-auto p-3"
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** Left: setup panel. Right: sticky map with the summary floating over its bottom edge. */
-export function PlannerLayout({
-  tripRail,
-  notices,
-  panel,
-  map,
-  summary,
-}: {
-  tripRail: ReactNode;
-  notices?: ReactNode;
-  panel: ReactNode;
-  map: ReactNode;
-  summary: ReactNode;
-}) {
-  return (
-    <main className="mx-auto max-w-[1680px] space-y-3 p-3 sm:p-5">
-      {tripRail}
-      {notices && <div className="space-y-2">{notices}</div>}
-      <div className="grid gap-4 lg:grid-cols-[minmax(380px,460px)_minmax(0,1fr)]">
-        <section aria-label="Route setup" className="lg:h-[calc(100vh-13rem)] lg:min-h-[560px]">
-          {panel}
-        </section>
-        <section
-          aria-label="Route map"
-          className="relative h-[520px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 lg:sticky lg:top-24 lg:h-[calc(100vh-13rem)] lg:min-h-[560px]"
-        >
-          {map}
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-[500]">
-            <div className="pointer-events-auto">{summary}</div>
-          </div>
-        </section>
-      </div>
-    </main>
   );
 }

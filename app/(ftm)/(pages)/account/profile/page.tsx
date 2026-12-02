@@ -16,6 +16,7 @@ import { signOut } from "../../../lib/auth";
 import { supabase } from "../../../lib/supabase/supabaseClient";
 import { getDashboardRouteForRole, getRoleForAuthUser, normalizeRole, type AppRole } from "../../../lib/roleAccess";
 import { PERMISSIONS, type PermissionModule } from "../../../lib/permissions";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 
 type ProfileRecord = Awaited<ReturnType<typeof getCurrentProfile>>;
 type Row = Record<string, unknown>;
@@ -78,6 +79,7 @@ export default function ProfilePage() {
   const [draftPhone, setDraftPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  useAutoDismissNotice(notice, setNotice, "");
   const [modal, setModal] = useState<"avatar" | "password" | "sessions" | null>(null);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -173,7 +175,6 @@ export default function ProfilePage() {
 
   function flash(message: string) {
     setNotice(message);
-    window.setTimeout(() => setNotice(""), 3500);
   }
 
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {

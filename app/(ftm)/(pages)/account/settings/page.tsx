@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentRole, getDashboardRouteForRole, getRoleForAuthUser } from "../../../lib/roleAccess";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import GlobalNavbar from "../../../components/global/GlobalNavbar";
 import GlobalFooter from "../../../components/global/GlobalFooter";
 import ThemeToggle from "../../../components/global/ThemeToggle";
@@ -290,6 +291,7 @@ export default function ProfilePage() {
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  useAutoDismissNotice(statusMessage, setStatusMessage, null);
   const [statusTone, setStatusTone] = useState<"good" | "bad">("good");
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings>(() => {
     const synced = readFtmSettings();
@@ -351,7 +353,6 @@ export default function ProfilePage() {
   const showToast = useCallback((message: string, tone: "good" | "bad" = "good") => {
     setStatusMessage(message);
     setStatusTone(tone);
-    setTimeout(() => setStatusMessage(null), 4000);
   }, []);
 
   const loadPasskeyDevices = useCallback(async () => {

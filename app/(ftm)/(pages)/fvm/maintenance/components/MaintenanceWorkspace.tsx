@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarPlus, Filter, Plus, RefreshCw, Search, Wrench, X } from "lucide-react";
 import { fetchJson, updateVehicle } from "../../../../lib/api";
+import { useAutoDismissNotice } from "../../../../lib/useAutoDismissNotice";
 import { getCurrentRole, hasAppPermission } from "../../../../lib/roleAccess";
 import MaintenanceCalendar from "./MaintenanceCalendar";
 import MaintenanceOverview from "./MaintenanceOverview";
@@ -38,6 +39,7 @@ export default function MaintenanceWorkspace() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [success, setSuccess] = useState("");
+  useAutoDismissNotice(success, setSuccess, "");
   const [search, setSearch] = useState("");
   const [vehicleFilter, setVehicleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -213,7 +215,6 @@ export default function MaintenanceWorkspace() {
       setEditing(null);
       setSuccess(result.vehicle_status_warning || (saved.length > 1 ? `${saved.length} recurring services scheduled.` : `${result.maintenance_type} ${isEditing ? "updated" : "scheduled"}.`));
       notifyCostDataChanged();
-      window.setTimeout(() => setSuccess(""), 5000);
       await loadData(true);
     } catch (error) {
       setFormError(errorText(error));
@@ -239,7 +240,6 @@ export default function MaintenanceWorkspace() {
       setConfirm(null);
       setSuccess(updated.vehicle_status_warning || `${updated.maintenance_type} marked ${status === "in_progress" ? "in progress" : "cancelled"}.`);
       notifyCostDataChanged();
-      window.setTimeout(() => setSuccess(""), 5000);
       await loadData(true);
     } catch (error) {
       setLoadError(errorText(error));
@@ -256,7 +256,6 @@ export default function MaintenanceWorkspace() {
       await updateVehicle(vehicleId, policy);
       setPolicyDialogOpen(false);
       setSuccess("Maintenance intervals saved. The backend recalculated this vehicle's next service thresholds.");
-      window.setTimeout(() => setSuccess(""), 5000);
       await loadData(true);
     } catch (error) {
       setPolicyError(errorText(error));

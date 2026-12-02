@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import {
   Activity,
   AlertTriangle,
@@ -407,6 +408,7 @@ export default function DriverPerformancePage() {
   const [incidentError, setIncidentError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  useAutoDismissNotice(exportMessage, setExportMessage, null);
   const [comparisonIds, setComparisonIds] = useState<string[]>([]);
   const [searchForComparison, setSearchForComparison] = useState("");
   const [page, setPage] = useState(1);
@@ -669,7 +671,6 @@ export default function DriverPerformancePage() {
     } catch {
       setExportMessage("The report could not be exported. Please try again.");
     }
-    window.setTimeout(() => setExportMessage(null), 3500);
   };
 
   const toggleComparison = (id: string) => {

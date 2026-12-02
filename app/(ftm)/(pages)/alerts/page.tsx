@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import GlobalNavbar from "../../components/global/GlobalNavbar";
 import GlobalFooter from "../../components/global/GlobalFooter";
-import { getAlertHistory, getAlerts, updateAlertStatus } from "../../lib/api";
+import { getAlerts, updateAlertStatus } from "../../lib/api";
+import { useAutoDismissNotice } from "../../lib/useAutoDismissNotice";
 import { supabase } from "../../lib/supabase/supabaseClient";
+import { MaintenanceNotificationsPage, SafetyEventsPage, SystemHistoryPage } from "./MonitoringPages";
 
 // Types & Data Definitions
-type AlertTab = "overview" | "active" | "maintenance" | "safety" | "history";
-type Severity = "critical" | "high" | "medium" | "low";
+type AlertTab = "active" | "maintenance" | "safety" | "history";
+type Severity = "critical" | "high" | "medium" | "low" | "info";
 
 interface ActiveAlert {
   id: string;
@@ -22,7 +24,7 @@ interface ActiveAlert {
   time: string;
   vessel: string;
   message: string;
-  actions: Array<"acknowledge" | "details" | "ticket">;
+  actions: Array<"acknowledge" | "details">;
   status?: string;
   category?: string;
   actionUrl?: string | null;
@@ -30,62 +32,12 @@ interface ActiveAlert {
   sourceId?: string | null;
   driverId?: string | null;
   tripId?: string | null;
+  vehicleId?: string | null;
+  bookingId?: string | null;
+  assignedTo?: string | null;
+  location?: string | null;
+  recommendation?: string | null;
 }
-interface MaintenanceCard {
-  id: string;
-  status: "overdue" | "upcoming" | "routine";
-  statusLabel: string;
-  due: string;
-  title: string;
-  description: string;
-  vessel: string;
-  wide?: boolean;
-  actionUrl?: string | null;
-}
-
-interface SafetyEvent {
-  id: string;
-  icon: string;
-  title: string;
-  time: string;
-  severity: Severity;
-  vehicle: string;
-  driver: string;
-  location: string;
-  actionUrl?: string | null;
-  detail: {
-    incidentType: string | null | undefined;
-    incidentDescription: string | null | undefined;
-    speedBefore?: string;
-    speedAfter?: string;
-    driverName: string;
-    driverId: string;
-    absActivation: string;
-    weather: string;
-    loadStatus: string;
-    coordinates: string;
-  };
-}
-
-interface HistoryRow {
-  id: string;
-  alertId?: string;
-  timestamp: string;
-  subsystem:
-  | "FVM"
-  | "Fuel"
-  | "VRDS"
-  | "Dispatch"
-  | "Tracking"
-  | "Bulk Handling"
-  | "Fleet"
-  | "Safety"
-  | "Notifications";
-  description: string;
-  severity: Severity;
-  ttr: string;
-}
-
 interface CanonicalAlertRecord {
   id: string;
   alert_type?: string | null;
@@ -97,8 +49,10 @@ interface CanonicalAlertRecord {
   vehicle_id?: string | null;
   driver_id?: string | null;
   trip_id?: string | null;
+  booking_id?: string | null;
   created_at?: string | null;
   action_required?: boolean | null;
+  assigned_to?: string | null;
   metadata?: Record<string, unknown> | null;
   action_url?: string | null;
   source_type?: string | null;
@@ -106,7 +60,8 @@ interface CanonicalAlertRecord {
 }
 
 function mapCanonicalAlert(alert: CanonicalAlertRecord): ActiveAlert {
-  const severity = String(alert.severity || "MEDIUM").toLowerCase() as Severity;
+  const rawSeverity = String(alert.severity || "MEDIUM").toLowerCase();
+  const severity: Severity = ["critical", "high", "medium", "low", "info"].includes(rawSeverity) ? rawSeverity as Severity : "low";
   const label =
     severity === "critical"
       ? "Critical"
@@ -114,7 +69,7 @@ function mapCanonicalAlert(alert: CanonicalAlertRecord): ActiveAlert {
         ? "High"
         : severity === "medium"
           ? "Medium"
-          : "Low";
+        : severity === "info" ? "Info" : "Low";
   const metadataReason =
     typeof alert.metadata?.reason === "string" ? alert.metadata.reason : null;
   const reason =
@@ -130,17 +85,14 @@ function mapCanonicalAlert(alert: CanonicalAlertRecord): ActiveAlert {
     severity,
     label,
     subsystem: alert.category || alert.alert_type || "Operations",
-    time: alert.created_at
-      ? new Date(alert.created_at).toLocaleString()
+    time: (typeof alert.metadata?.reported_at === "string" ? alert.metadata.reported_at : alert.created_at)
+      ? new Date(typeof alert.metadata?.reported_at === "string" ? alert.metadata.reported_at : alert.created_at || "").toLocaleString()
       : "Recent",
     vessel:
       alert.vehicle_id ||
       (alert.trip_id ? `Trip ${alert.trip_id}` : "Operational Unit"),
     message: alert.message || alert.title || "Alert details are unavailable.",
-    actions:
-      severity === "critical"
-        ? ["acknowledge", "details", "ticket"]
-        : ["acknowledge", "details"],
+    actions: ["acknowledge", "details"],
     status: alert.status ?? undefined,
     category: alert.category ?? undefined,
     actionUrl:
@@ -156,6 +108,11 @@ function mapCanonicalAlert(alert: CanonicalAlertRecord): ActiveAlert {
     sourceId: alert.source_id,
     driverId: alert.driver_id,
     tripId: alert.trip_id,
+    vehicleId: alert.vehicle_id,
+    bookingId: alert.booking_id,
+    assignedTo: alert.assigned_to,
+    location: typeof alert.metadata?.location === "string" ? alert.metadata.location : null,
+    recommendation: typeof alert.metadata?.recommended_action === "string" ? alert.metadata.recommended_action : null,
   };
 }
 
@@ -165,6 +122,7 @@ const severityBadge: Record<Severity, string> = {
   high: "bg-pink-100 text-pink-700 border-pink-200",
   medium: "bg-amber-100 text-amber-700 border-amber-200",
   low: "bg-slate-100 text-slate-700 border-slate-200",
+  info: "bg-blue-50 text-blue-700 border-blue-200",
 };
 
 const severityBorder: Record<Severity, string> = {
@@ -172,6 +130,7 @@ const severityBorder: Record<Severity, string> = {
   high: "border-l-pink-500",
   medium: "border-l-amber-500",
   low: "border-l-slate-400",
+  info: "border-l-blue-400",
 };
 
 // Root Component
@@ -204,7 +163,7 @@ function AlertsPageContent() {
       requestedTab === "safety" ||
       requestedTab === "history"
       ? requestedTab
-      : "overview";
+      : "active";
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50/50 text-slate-800 font-sans selection:bg-pink-500 selection:text-white">
@@ -212,92 +171,15 @@ function AlertsPageContent() {
 
       {/* Main Content Area - Maximized Width */}
       <main className="flex-1 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
-        {tab === "overview" && <MonitoringHub />}
         {tab === "active" && <ActiveAlerts />}
-        {tab === "maintenance" && <MaintenanceNotifications />}
-        {tab === "safety" && <SafetyEventsView />}
-        {tab === "history" && <SystemHistoryView />}
+        {tab === "maintenance" && <MaintenanceNotificationsPage />}
+        {tab === "safety" && <SafetyEventsPage />}
+        {tab === "history" && <SystemHistoryPage />}
       </main>
 
       {/* Footer */}
       <GlobalFooter />
     </div>
-  );
-}
-
-function MonitoringHub() {
-  const cards = [
-    {
-      href: "/alerts?tab=active",
-      icon: "warning",
-      title: "Active Alerts",
-      description: "Review current operational alerts.",
-      accent: "border-rose-200 hover:border-rose-400 hover:bg-rose-50/60",
-      iconTone: "bg-rose-100 text-rose-600",
-    },
-    {
-      href: "/alerts?tab=maintenance",
-      icon: "build",
-      title: "Maintenance Notifications",
-      description: "Review maintenance notices.",
-      accent: "border-amber-200 hover:border-amber-400 hover:bg-amber-50/60",
-      iconTone: "bg-amber-100 text-amber-600",
-    },
-    {
-      href: "/alerts?tab=safety",
-      icon: "health_and_safety",
-      title: "Safety Events",
-      description: "Inspect recent safety events.",
-      accent: "border-pink-200 hover:border-pink-400 hover:bg-pink-50/60",
-      iconTone: "bg-pink-100 text-pink-600",
-    },
-    {
-      href: "/alerts?tab=history",
-      icon: "history",
-      title: "System History",
-      description: "Review historical system events.",
-      accent: "border-slate-200 hover:border-slate-400 hover:bg-slate-50",
-      iconTone: "bg-slate-100 text-slate-600",
-    },
-  ];
-
-  return (
-    <section className="space-y-8">
-      <AlertHero
-        badge="FTM Alert Operations Hub"
-        icon="notifications_active"
-        title="Operational Alerts & Event Monitoring"
-        description="Review active risks, maintenance readiness, safety events, and system history from one connected workspace."
-      />
-
-      <div className="grid gap-5 md:grid-cols-2">
-        {cards.map((card) => (
-          <Link
-            key={card.href}
-            href={card.href}
-            className={`group rounded-2xl border bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 ${card.accent}`}
-          >
-            <div className="flex items-start justify-between gap-5">
-              <span
-                className={`material-symbols-outlined flex h-12 w-12 items-center justify-center rounded-xl text-2xl ${card.iconTone}`}
-              >
-                {card.icon}
-              </span>
-              <span className="material-symbols-outlined text-slate-300 transition group-hover:translate-x-1 group-hover:text-pink-500">
-                arrow_forward
-              </span>
-            </div>
-            <h2 className="mt-6 text-xl font-bold text-slate-900">
-              {card.title}
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">{card.description}</p>
-            <span className="mt-6 inline-flex items-center text-xs font-bold uppercase tracking-[0.16em] text-pink-600">
-              Open monitoring view
-            </span>
-          </Link>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -319,74 +201,43 @@ function AlertHero({
     tone?: string;
   }>;
 }) {
-  return (
-    <section className="relative overflow-hidden rounded-3xl border border-pink-200/80 bg-gradient-to-br from-white via-pink-50/40 to-pink-100/30 p-6 shadow-sm backdrop-blur-md md:p-8">
-      <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-pink-300/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-pink-400/10 blur-3xl" />
-      <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-        <div className="max-w-2xl">
-          <div className="inline-flex items-center gap-2 rounded-full border border-pink-200 bg-pink-100 px-3.5 py-1.5 text-xs font-semibold text-pink-700">
-            <span className="material-symbols-outlined text-[16px]">
-              {icon}
-            </span>
-            {badge}
-          </div>
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
-            {title}
-          </h1>
-          <p className="mt-3 text-base leading-relaxed text-slate-600 sm:text-lg">
-            {description}
-          </p>
-        </div>
-        {metrics.length > 0 && (
-          <div className="grid w-full grid-cols-2 gap-3.5 lg:max-w-2xl xl:grid-cols-4">
-            {metrics.map((metric) => (
-              <div
-                key={metric.label}
-                className="rounded-2xl border border-pink-100 bg-white/80 p-4 shadow-sm"
-              >
-                <span className="block text-xs font-bold uppercase tracking-wide text-slate-400">
-                  {metric.label}
-                </span>
-                <strong
-                  className={`mt-3 block text-3xl font-black ${metric.tone || "text-slate-900"
-                    }`}
-                >
-                  {metric.value}
-                </strong>
-                <span className="mt-1 block text-xs text-slate-500">
-                  {metric.description}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_3px_12px_rgba(15,23,42,.05)] md:p-6">
+    <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+      <div className="max-w-2xl">
+        <div className="inline-flex items-center gap-2 rounded-full border border-pink-100 bg-pink-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[.14em] text-pink-700"><span className="material-symbols-outlined text-[15px]">{icon}</span>{badge}</div>
+        <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+        <p className="mt-1.5 text-sm leading-6 text-slate-600">{description}</p>
       </div>
-    </section>
-  );
+      {!!metrics.length && <div className="grid w-full grid-cols-2 gap-2.5 xl:max-w-[820px] xl:grid-cols-5">
+        {metrics.map((metric) => <div key={metric.label} className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+          <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">{metric.label}</span>
+          <strong className={`mt-1 block text-2xl font-bold ${metric.tone || "text-slate-900"}`}>{metric.value}</strong>
+          <span className="mt-0.5 block text-[11px] text-slate-500">{metric.description}</span>
+        </div>)}
+      </div>}
+    </div>
+  </section>;
 }
 
 // Active Alerts Tab Component
 function ActiveAlerts() {
-  const PRIORITIES = ["All Priorities", "Critical", "High", "Medium", "Low"];
-  const SUBSYSTEMS = [
-    "All Subsystems",
-    "Dispatch Dashboard",
-    "Tracking Sync",
-    "Bulk Handling",
-    "Fleet Support",
-  ];
+  const PRIORITIES = ["All Priorities", "Critical", "High", "Medium", "Low", "Info"];
+  const SUBSYSTEMS = ["All Categories", "FLEET", "MAINTENANCE", "OPERATIONS", "SAFETY"];
 
   const [priority, setPriority] = useState(PRIORITIES[0]);
   const [subsystem, setSubsystem] = useState(SUBSYSTEMS[0]);
+  const [searchText, setSearchText] = useState("");
   const [alerts, setAlerts] = useState<ActiveAlert[]>([]);
+  const [page, setPage] = useState(0);
+  const pageSize = 20;
+  const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Modals & Notices
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  useAutoDismissNotice(noticeMessage, setNoticeMessage, null);
   const [detailsTarget, setDetailsTarget] = useState<ActiveAlert | null>(null);
-  const [ticketTarget, setTicketTarget] = useState<ActiveAlert | null>(null);
   const [confirmAcknowledge, setConfirmAcknowledge] =
     useState<ActiveAlert | null>(null);
 
@@ -394,7 +245,7 @@ function ActiveAlerts() {
     let active = true;
 
     const loadAlerts = () =>
-      getAlerts({ status: "ACTIVE" })
+      getAlerts({ status: "ACTIVE", limit: 200 })
         .then((items: CanonicalAlertRecord[]) => {
           if (!active) return;
           const mappedAlerts = (Array.isArray(items) ? items : []).map(
@@ -411,7 +262,7 @@ function ActiveAlerts() {
             setLoadError("Unable to load alerts. Please try again.");
           }
         })
-        .finally(() => { });
+        .finally(() => { if (active) setLoading(false); });
 
     void loadAlerts();
     const intervalId = window.setInterval(() => void loadAlerts(), 30000);
@@ -436,10 +287,14 @@ function ActiveAlerts() {
       const priorityMatch =
         priority === "All Priorities" || alert.label === priority;
       const subsystemMatch =
-        subsystem === "All Subsystems" || alert.subsystem === subsystem;
-      return priorityMatch && subsystemMatch;
+        subsystem === "All Categories" || String(alert.category || alert.subsystem).toUpperCase() === subsystem;
+      const needle = searchText.trim().toLowerCase();
+      const searchMatch = !needle || `${alert.id} ${alert.title} ${alert.reason} ${alert.vessel} ${alert.driverId || ""} ${alert.tripId || ""} ${alert.sourceId || ""} ${alert.assignedTo || ""} ${alert.location || ""} ${alert.recommendation || ""}`.toLowerCase().includes(needle);
+      return priorityMatch && subsystemMatch && searchMatch;
     });
-  }, [priority, subsystem, alerts]);
+  }, [priority, subsystem, searchText, alerts]);
+  const pageCount = Math.max(1, Math.ceil(filteredAlerts.length / pageSize));
+  const visibleAlerts = filteredAlerts.slice(page * pageSize, (page + 1) * pageSize);
 
   const categoryChart = useMemo(() => {
     const counts = new Map<string, number>();
@@ -476,9 +331,18 @@ function ActiveAlerts() {
     }
   };
 
+  const resolveAlert = async (alert: ActiveAlert) => {
+    try {
+      await updateAlertStatus(alert.id, "RESOLVED");
+      setAlerts((previous) => previous.filter((item) => item.id !== alert.id));
+      showNotice(`Alert ${alert.id} resolved.`);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "Unable to resolve alert.");
+    }
+  };
+
   const showNotice = (msg: string) => {
     setNoticeMessage(msg);
-    setTimeout(() => setNoticeMessage(null), 3000);
   };
 
   return (
@@ -503,7 +367,7 @@ function ActiveAlerts() {
         metrics={[
           {
             label: "Critical alerts",
-            value: String(
+            value: loading ? "..." : String(
               alerts.filter((alert) => alert.severity === "critical").length
             ),
             description: "Immediate intervention",
@@ -511,7 +375,7 @@ function ActiveAlerts() {
           },
           {
             label: "High alerts",
-            value: String(
+            value: loading ? "..." : String(
               alerts.filter((alert) => alert.severity === "high").length
             ),
             description: "Important problems",
@@ -519,7 +383,7 @@ function ActiveAlerts() {
           },
           {
             label: "Medium alerts",
-            value: String(
+            value: loading ? "..." : String(
               alerts.filter((alert) => alert.severity === "medium").length
             ),
             description: "Require attention",
@@ -527,24 +391,28 @@ function ActiveAlerts() {
           },
           {
             label: "Low alerts",
-            value: String(
+            value: loading ? "..." : String(
               alerts.filter((alert) => alert.severity === "low").length
             ),
             description: "Minor issues",
             tone: "text-slate-600",
           },
+          {
+            label: "Informational",
+            value: loading ? "..." : String(alerts.filter((alert) => alert.severity === "info").length),
+            description: "For awareness",
+            tone: "text-blue-600",
+          },
         ]}
       />
 
       {/* Filter Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pink-100 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pink-100 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center rounded-full border border-pink-200 bg-pink-50 px-3 py-1.5 text-xs font-semibold text-pink-700">
-            Alert filters
-          </span>
+          <label className="relative min-w-[220px] flex-1"><span className="sr-only">Search active alerts</span><input value={searchText} onChange={(event) => { setSearchText(event.target.value); setPage(0); }} placeholder="Search alerts, vehicle, driver, trip..." className="w-full rounded-xl border border-pink-100 bg-white px-3 py-2 text-xs outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-100" /></label>
           <select
             value={priority}
-            onChange={(e) => setPriority(e.target.value)}
+            onChange={(e) => { setPriority(e.target.value); setPage(0); }}
             className="rounded-xl border border-pink-100 bg-pink-50/30 px-3 py-2 text-xs font-semibold text-slate-700 focus:border-pink-500 focus:outline-none"
           >
             {PRIORITIES.map((p) => (
@@ -553,7 +421,7 @@ function ActiveAlerts() {
           </select>
           <select
             value={subsystem}
-            onChange={(e) => setSubsystem(e.target.value)}
+            onChange={(e) => { setSubsystem(e.target.value); setPage(0); }}
             className="rounded-xl border border-pink-100 bg-pink-50/30 px-3 py-2 text-xs font-semibold text-slate-700 focus:border-pink-500 focus:outline-none"
           >
             {SUBSYSTEMS.map((s) => (
@@ -561,10 +429,7 @@ function ActiveAlerts() {
             ))}
           </select>
         </div>
-
-        <span className="text-xs font-medium text-slate-500">
-          Live updates enabled
-        </span>
+        <div className="flex items-center gap-3"><span className="text-xs font-medium text-slate-500">{loading ? "Refreshing" : `Live | Updated ${lastUpdated || "just now"}`}</span><button type="button" onClick={() => window.location.reload()} className="rounded-lg border border-pink-200 px-3 py-2 text-xs font-semibold text-pink-700 hover:bg-pink-50">Refresh</button></div>
       </div>
 
       {loadError && (
@@ -582,7 +447,7 @@ function ActiveAlerts() {
         <div className="lg:col-span-7 overflow-hidden rounded-3xl border border-pink-200/80 bg-white shadow-sm">
           <div className="p-4 border-b border-pink-100 bg-pink-50/40 flex justify-between items-center">
             <h2 className="font-bold text-slate-900 text-sm tracking-wide">
-              Live Delivery Stream
+              Active operational issues
             </h2>
             <span className="text-xs font-semibold text-pink-600 bg-white px-2.5 py-1 rounded-full border border-pink-200">
               Showing {filteredAlerts.length}
@@ -590,12 +455,12 @@ function ActiveAlerts() {
           </div>
 
           <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
-            {filteredAlerts.length === 0 ? (
+            {loading && alerts.length === 0 ? <div role="status" className="p-12 text-center text-sm text-slate-500">Loading active alerts - </div> : filteredAlerts.length === 0 ? (
               <div className="p-12 text-center text-slate-400 text-sm">
                 No active alerts match your selected filters.
               </div>
             ) : (
-              filteredAlerts.map((alert) => (
+              visibleAlerts.map((alert) => (
                 <div
                   key={alert.id}
                   className={`p-5 border-l-4 ${severityBorder[alert.severity]} hover:bg-pink-50/30 transition-all group`}
@@ -611,7 +476,7 @@ function ActiveAlerts() {
                         {alert.subsystem}
                       </span>
                       <span className="text-xs text-slate-400">
-                        • {alert.time}
+                         -  {alert.time}
                       </span>
                     </div>
                     <span className="text-xs font-mono font-bold text-slate-400 bg-slate-50 px-2 py-1 rounded border border-slate-100">
@@ -630,6 +495,16 @@ function ActiveAlerts() {
                       {alert.reason}
                     </span>
                   </p>
+
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                    {alert.driverId && <span>Driver <strong className="text-slate-700">{alert.driverId}</strong></span>}
+                    {alert.tripId && <span>Trip <strong className="text-slate-700">{alert.tripId}</strong></span>}
+                    {alert.sourceId && <span>Source <strong className="font-mono text-slate-700">{alert.sourceId}</strong></span>}
+                    {alert.status && <span>Status <strong className="text-slate-700">{alert.status.replace(/_/g, " ")}</strong></span>}
+                    {alert.assignedTo && <span>Assigned <strong className="text-slate-700">{alert.assignedTo}</strong></span>}
+                    {alert.location && <span>Location <strong className="text-slate-700">{alert.location}</strong></span>}
+                  </div>
+                  {alert.recommendation && <p className="mt-2 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-2 text-xs text-amber-900"><strong>Recommended action:</strong> {alert.recommendation}</p>}
 
                   <div className="flex items-center gap-2 pt-1">
                     {alert.actions.includes("acknowledge") && (
@@ -650,20 +525,16 @@ function ActiveAlerts() {
                         Details
                       </button>
                     )}
-                    {alert.actions.includes("ticket") && (
-                      <button
-                        type="button"
-                        onClick={() => setTicketTarget(alert)}
-                        className="text-pink-600 hover:text-pink-700 text-xs font-semibold px-2 py-1.5 hover:underline"
-                      >
-                        + Create Ticket
-                      </button>
-                    )}
+                    <button type="button" onClick={() => void resolveAlert(alert)} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">Resolve</button>
+                    {alert.vehicleId && <Link href={`/fvm/inventory?vehicle=${encodeURIComponent(alert.vehicleId)}`} className="px-2 py-1.5 text-xs font-semibold text-pink-700 hover:underline">Vehicle details</Link>}
+                    {alert.tripId && <Link href="/vrds/missions" className="px-2 py-1.5 text-xs font-semibold text-pink-700 hover:underline">Trip details</Link>}
+                    {alert.bookingId && <Link href="/vrds/bookings" className="px-2 py-1.5 text-xs font-semibold text-pink-700 hover:underline">Booking details</Link>}
                   </div>
                 </div>
               ))
             )}
           </div>
+          {filteredAlerts.length > pageSize && <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500"><span>Page {page + 1} of {pageCount}</span><div className="flex gap-2"><button disabled={!page} onClick={() => setPage((value) => Math.max(0, value - 1))} className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Previous</button><button disabled={page + 1 >= pageCount} onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))} className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Next</button></div></div>}
         </div>
 
         {/* Live alert distribution chart */}
@@ -825,404 +696,6 @@ function ActiveAlerts() {
         </Modal>
       )}
 
-      {ticketTarget && (
-        <Modal
-          title={`Create Ticket for ${ticketTarget.id}`}
-          onClose={() => setTicketTarget(null)}
-        >
-          <div className="space-y-3">
-            <input
-              type="text"
-              placeholder="Ticket Title"
-              defaultValue={`Issue Resolution: ${ticketTarget.id}`}
-              className="w-full border border-slate-200 rounded-xl p-2.5 text-xs focus:outline-none focus:border-pink-500"
-            />
-            <textarea
-              placeholder="Resolution Details & Operator Notes"
-              rows={3}
-              className="w-full border border-slate-200 rounded-xl p-2.5 text-xs focus:outline-none focus:border-pink-500"
-            />
-          </div>
-          <div className="flex justify-end gap-3 mt-6">
-            <button
-              onClick={() => setTicketTarget(null)}
-              className="px-4 py-2 rounded-xl text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => {
-                setTicketTarget(null);
-                showNotice(`Ticket created for ${ticketTarget.id}`);
-              }}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-pink-600 hover:bg-pink-700 text-white shadow-md shadow-pink-200"
-            >
-              Submit Ticket
-            </button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
-
-// Maintenance View Component
-function MaintenanceNotifications() {
-  const [maintenanceItems, setMaintenanceItems] = useState<MaintenanceCard[]>(
-    []
-  );
-
-  useEffect(() => {
-    let active = true;
-
-    getAlerts({ category: "MAINTENANCE" })
-      .then((items: CanonicalAlertRecord[]) => {
-        if (!active) return;
-
-        const maintenanceNotes = items.slice(0, 4).map((item) => {
-          const statusType: MaintenanceCard["status"] = String(
-            item.alert_type ?? ""
-          )
-            .toLowerCase()
-            .includes("overdue")
-            ? "overdue"
-            : String(item.severity ?? "").toLowerCase() === "info"
-              ? "routine"
-              : "upcoming";
-
-          return {
-            id: item.id,
-            status: statusType,
-            statusLabel: item.status ?? item.alert_type ?? "Maintenance",
-            due: item.created_at
-              ? `Created ${new Date(item.created_at).toLocaleDateString()}`
-              : "Scheduled soon",
-            title: item.title ?? "Maintenance update",
-            description:
-              item.message ?? "Review maintenance alert details.",
-            vessel: item.vehicle_id ?? "Maintenance",
-            actionUrl: item.action_url || "/fvm/maintenance",
-          };
-        });
-
-        setMaintenanceItems(maintenanceNotes);
-      })
-      .catch((error: unknown) => {
-        console.error("Failed to load maintenance notifications:", error);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  return (
-    <div className="space-y-6">
-      <AlertHero
-        badge="FTM Fleet Maintenance"
-        icon="build"
-        title="Maintenance Notifications"
-        description="Review due, overdue, and vehicle service alerts from the connected fleet maintenance records."
-      />
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {maintenanceItems.length === 0 ? (
-          <div className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-            No maintenance notifications.
-          </div>
-        ) : (
-          maintenanceItems.map((card, idx) => (
-            <div
-              key={idx}
-              className={`bg-white p-6 rounded-2xl border border-pink-100 shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${card.wide ? "md:col-span-2" : ""
-                }`}
-            >
-              <div>
-                <div className="flex justify-between items-center mb-3">
-                  <span
-                    className={`text-xs px-2.5 py-1 rounded-full font-bold border ${card.status === "overdue"
-                        ? "bg-rose-100 text-rose-700 border-rose-200"
-                        : "bg-pink-100 text-pink-700 border-pink-200"
-                      }`}
-                  >
-                    {card.statusLabel}
-                  </span>
-                  <span className="text-xs font-mono text-slate-400">
-                    {card.vessel}
-                  </span>
-                </div>
-                <h3 className="font-bold text-slate-900 text-base mb-2">
-                  {card.title}
-                </h3>
-                <p className="text-slate-600 text-xs leading-relaxed">
-                  <span className="font-semibold text-slate-500">
-                    Reason:
-                  </span>{" "}
-                  {card.description}
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center text-xs">
-                <span className="text-slate-400 font-medium">{card.due}</span>
-                <Link
-                  href={card.actionUrl || "/fvm/maintenance"}
-                  className="text-pink-600 font-semibold hover:underline"
-                >
-                  Open maintenance →
-                </Link>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-// Safety Events Component
-function SafetyEventsView() {
-  const [safetyEventItems, setSafetyEventItems] = useState<SafetyEvent[]>([]);
-
-  useEffect(() => {
-    let active = true;
-
-    getAlerts({ category: "SAFETY" })
-      .then((incidents: CanonicalAlertRecord[]) => {
-        if (!active) return;
-
-        const liveEvents: SafetyEvent[] = incidents.slice(0, 4).map((incident) => ({
-          id: incident.id,
-          icon: String(incident.alert_type || "")
-            .toUpperCase()
-            .includes("ACCIDENT")
-            ? "car_crash"
-            : String(incident.alert_type || "")
-              .toUpperCase()
-              .includes("BREAKDOWN")
-              ? "speed"
-              : "route",
-          title: incident.title || "Safety Incident",
-          time: incident.created_at
-            ? new Date(incident.created_at).toLocaleString()
-            : "Recent",
-          severity: String(incident.severity || "MEDIUM").toLowerCase() as Severity,
-          vehicle: incident.vehicle_id || "Vehicle unavailable",
-          driver: incident.driver_id || "Driver unavailable",
-          location:
-            typeof incident.metadata?.location === "string"
-              ? incident.metadata.location
-              : "Location unavailable",
-          actionUrl: incident.action_url || "/driver/safety",
-          detail: {
-            incidentType: incident.alert_type,
-            incidentDescription: incident.message,
-            driverName: incident.driver_id || "Driver unavailable",
-            driverId: incident.driver_id || "Driver unavailable",
-            absActivation: "Unavailable",
-            weather: "Unavailable",
-            loadStatus: "Unavailable",
-            coordinates:
-              typeof incident.metadata?.latitude === "number" &&
-                typeof incident.metadata?.longitude === "number"
-                ? `${incident.metadata.latitude}, ${incident.metadata.longitude}`
-                : "Location unavailable",
-          },
-        }));
-
-        setSafetyEventItems(liveEvents);
-      })
-      .catch((error: unknown) => {
-        console.error("Failed to load safety events:", error);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  return (
-    <div className="space-y-6">
-      <AlertHero
-        badge="FTM Safety Operations"
-        icon="health_and_safety"
-        title="Safety Events & Incident Logs"
-        description="Review driver-reported incidents, vehicle breakdowns, route issues, and other connected safety events."
-      />
-
-      <div className="grid grid-cols-1 gap-4">
-        {safetyEventItems.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-            No safety events recorded.
-          </div>
-        ) : (
-          safetyEventItems.map((evt) => (
-            <div
-              key={evt.id}
-              className="bg-white p-6 rounded-2xl border border-pink-100 shadow-sm flex flex-col md:flex-row justify-between gap-6"
-            >
-              <div className="space-y-2 max-w-xl">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-pink-700 bg-pink-100 px-2.5 py-1 rounded-md border border-pink-200">
-                    {evt.id}
-                  </span>
-                  <h3 className="font-bold text-slate-900 text-base">
-                    {evt.title}
-                  </h3>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Location: {evt.location} • Time: {evt.time}
-                </p>
-                <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <span className="font-semibold text-slate-500">Reason:</span>{" "}
-                  {evt.detail.incidentDescription || "No description available"}
-                </p>
-              </div>
-
-              <div className="flex flex-col justify-between border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6 min-w-[200px] text-xs space-y-2">
-                <div>
-                  <span className="text-slate-400 block">Operator Name</span>
-                  <span className="font-semibold text-slate-800">
-                    {evt.driver}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Vehicle Target</span>
-                  <span className="font-semibold text-slate-800">
-                    {evt.vehicle}
-                  </span>
-                </div>
-                <Link
-                  href={evt.actionUrl || "/driver/safety"}
-                  className="bg-pink-50 hover:bg-pink-100 text-pink-700 font-semibold py-2 text-center rounded-xl transition-all border border-pink-200/80"
-                >
-                  Open safety record
-                </Link>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-// System History Component
-function SystemHistoryView() {
-  const [historyItems, setHistoryItems] = useState<HistoryRow[]>([]);
-
-  useEffect(() => {
-    let active = true;
-
-    getAlertHistory()
-      .then((history: unknown) => {
-        if (!active) return;
-
-        const rows: HistoryRow[] = (
-          Array.isArray(history) ? history : []
-        )
-          .map(
-            (entry: {
-              id: string;
-              created_at?: string;
-              description?: string;
-              action?: string;
-              alerts?: CanonicalAlertRecord;
-            }) => ({
-              id: entry.id,
-              alertId: entry.alerts?.id,
-              timestamp: entry.created_at
-                ? new Date(entry.created_at).toLocaleString()
-                : "Recent",
-              subsystem: (entry.alerts?.category ||
-                "Notifications") as HistoryRow["subsystem"],
-              description:
-                entry.description ||
-                `${entry.action}: ${entry.alerts?.title || "Alert"}`,
-              severity: String(
-                entry.alerts?.severity || "MEDIUM"
-              ).toLowerCase() as Severity,
-              ttr: "N/A",
-            })
-          )
-          .sort((a, b) => {
-            const aTime = new Date(a.timestamp).getTime() || 0;
-            const bTime = new Date(b.timestamp).getTime() || 0;
-            return bTime - aTime;
-          })
-          .slice(0, 6);
-
-        setHistoryItems(rows);
-      })
-      .catch((error: unknown) => {
-        console.error("Failed to load system history:", error);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  return (
-    <div className="space-y-6">
-      <AlertHero
-        badge="FTM System History"
-        icon="history"
-        title="Alert & Operational History"
-        description="Review the append-only timeline of alert creation, acknowledgement, assignment, and resolution actions."
-      />
-
-      <div className="bg-white rounded-2xl border border-pink-100 shadow-sm overflow-hidden">
-        <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="bg-pink-50/50 border-b border-pink-100 text-slate-500 font-bold uppercase tracking-wider">
-              <th className="p-4">Event ID</th>
-              <th className="p-4">Timestamp</th>
-              <th className="p-4">Subsystem</th>
-              <th className="p-4">Description</th>
-              <th className="p-4">TTR</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 font-medium">
-            {historyItems.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="p-12 text-center text-sm text-slate-500">
-                  No alert history available.
-                </td>
-              </tr>
-            ) : (
-              historyItems.map((row) => (
-                <tr key={row.id} className="hover:bg-pink-50/20 transition-all">
-                  <td className="p-4 font-mono font-bold text-slate-700">
-                    {row.id}
-                  </td>
-                  <td className="p-4 text-slate-500">{row.timestamp}</td>
-                  <td className="p-4">
-                    <span className="bg-slate-100 text-slate-700 px-2 py-1 rounded font-semibold">
-                      {row.subsystem}
-                    </span>
-                  </td>
-                  <td className="p-4 text-slate-800 max-w-md">
-                    {row.alertId ? (
-                      <Link
-                        href={`/alerts?tab=active&alert=${encodeURIComponent(
-                          row.alertId
-                        )}`}
-                        className="hover:text-pink-700 hover:underline"
-                      >
-                        {row.description}
-                      </Link>
-                    ) : (
-                      row.description
-                    )}
-                  </td>
-                  <td className="p-4 font-mono text-pink-600 font-bold">
-                    {row.ttr}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }
@@ -1244,9 +717,10 @@ function Modal({
           <h3 className="font-bold text-slate-900 text-base">{title}</h3>
           <button
             onClick={onClose}
+            aria-label="Close dialog"
             className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200 text-xs font-bold"
           >
-            ✕
+            x
           </button>
         </div>
         {children}

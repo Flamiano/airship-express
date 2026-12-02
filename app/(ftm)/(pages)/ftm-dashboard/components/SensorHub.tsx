@@ -1,84 +1,29 @@
-import type { DashboardVehicle, DashboardTrip } from "../page";
+import type { DashboardVehicle } from "../page";
 
-export default function SensorHub({ vehicles, trips }: { vehicles: DashboardVehicle[]; trips: DashboardTrip[] }) {
-  const locatedVehicles = vehicles.filter((vehicle) => vehicle.locationLat != null && vehicle.locationLng != null);
-  
-  let displayLocation = "Airship Express Hub - Binondo, Manila";
-  
-  // Try to get location name from first active trip
-  const activeTrip = trips.find(t => 
-    /transit|assigned|scheduled|dispatch|active|in_transit|moving/i.test(t.status || "")
-  );
-  
-  if (activeTrip) {
-    // Prefer pickup location, then destination
-    const pickupLocation = activeTrip.pickup_location || activeTrip.pickup_zone || activeTrip.fromLocation;
-    const destinationLocation = activeTrip.destination_location || activeTrip.destination_zone || activeTrip.toLocation;
-    
-    if (pickupLocation) {
-      displayLocation = pickupLocation;
-    } else if (destinationLocation) {
-      displayLocation = destinationLocation;
-    }
-  }
+export default function SensorHub({ vehicles }: { vehicles: DashboardVehicle[]; trips?: unknown[] }) {
+  const locatedVehicles = vehicles
+    .filter((vehicle) => Number.isFinite(Number(vehicle.locationLat)) && Number.isFinite(Number(vehicle.locationLng)) && vehicle.locationLat != null && vehicle.locationLng != null && !(Number(vehicle.locationLat) === 0 && Number(vehicle.locationLng) === 0))
+    .sort((a, b) => (Date.parse(b.locationRecordedAt || "") || 0) - (Date.parse(a.locationRecordedAt || "") || 0));
+  const latestVehicle = locatedVehicles[0];
+  const latestTime = latestVehicle?.locationRecordedAt ? Date.parse(latestVehicle.locationRecordedAt) : NaN;
+  const capacityValues = vehicles.map((vehicle) => Number(vehicle.capacityKg)).filter((value) => Number.isFinite(value) && value > 0);
+  const capacity = capacityValues.reduce((sum, value) => sum + value, 0);
+  const trackingShare = vehicles.length ? Math.round(locatedVehicles.length / vehicles.length * 100) : null;
 
-  if (displayLocation === "Airship Express Hub - Binondo, Manila" && locatedVehicles.length > 0) {
-    const vehicle = locatedVehicles[0];
-    displayLocation = `${Number(vehicle.locationLat).toFixed(4)}, ${Number(vehicle.locationLng).toFixed(4)}`;
-  }
-  
-  const capacity = vehicles.reduce((total, vehicle) => total + Number(vehicle.capacityKg || 0), 0);
-  const displayNodeCount = locatedVehicles.length;
-  const displayCapacity = capacity;
-  
-  return (
-    <section className="panel p-4 rounded-sm bg-panel-gradient h-48 flex-shrink-0 flex flex-col">
-      <h2 className="panel-title text-sm font-semibold mb-4 text-text uppercase tracking-wider">
-        Sensor Hub
-      </h2>
-      <div className="flex items-center justify-between flex-1">
-        <div className="relative w-20 h-20">
-          <div
-            className="w-full h-full rounded-full border-4 border-surface-bright relative flex items-center justify-center bg-white shadow-inner"
-            style={{
-              borderTopColor: "#b80049",
-              borderRightColor: "#b80049",
-              transform: "rotate(-45deg)",
-            }}
-          >
-            <div className="text-center" style={{ transform: "rotate(45deg)" }}>
-              <span className="data-value text-xl leading-none block">{displayNodeCount}</span>
-              <span className="text-[9px] text-text-muted uppercase font-semibold">Nodes</span>
-            </div>
-          </div>
-        </div>
-        <div className="flex-1 ml-6 space-y-4">
-          <div>
-            <div className="flex justify-between text-xs mb-1">
-              <span className="flex items-center gap-1 font-medium text-text">
-                <span className="w-2 h-2 rounded-full bg-brand" /> Location
-              </span>
-              <span className="text-brand font-bold">{displayLocation}</span>
-            </div>
-            <div className="stat-bar w-full">
-              <div className="stat-fill w-full" />
-            </div>
-            <div className="text-text-muted text-xs mt-0.5">Latest vehicle location</div>
-          </div>
-          <div>
-            <div className="flex justify-between text-xs mb-1">
-              <span className="flex items-center gap-1 font-medium text-text">
-                <span className="w-2 h-2 rounded-full bg-accent1" /> Vehicle Capacity
-              </span>
-              <span className="text-accent1 font-bold">{displayCapacity.toLocaleString()} kg</span>
-            </div>
-            <div className="stat-bar w-full">
-              <div className="stat-fill w-full !bg-accent1" />
-            </div>
-            <div className="text-text-muted text-xs mt-0.5">Registered vehicle capacity</div>
-          </div>
-        </div>
+  return <section className="panel flex h-48 flex-shrink-0 flex-col rounded-2xl bg-panel-gradient p-4">
+    <h2 className="panel-title mb-4 text-sm font-semibold uppercase tracking-wider text-text">Sensor Hub</h2>
+    <div className="flex min-h-0 flex-1 items-center justify-between gap-4">
+      <div className="relative grid h-20 w-20 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(#b80049 0% ${trackingShare ?? 0}%, #e2e8f0 ${trackingShare ?? 0}% 100%)` }}>
+        <div className="grid h-[68px] w-[68px] place-content-center rounded-full bg-white text-center shadow-inner"><span className="data-value text-xl leading-none">{locatedVehicles.length}</span><span className="text-[9px] font-semibold uppercase text-text-muted">Tracked</span></div>
       </div>
-    </section>
-  );
+      <div className="min-w-0 flex-1 space-y-3">
+        <div>
+          <div className="flex items-center justify-between gap-2 text-xs"><span className="flex shrink-0 items-center gap-1.5 font-medium text-text"><span className="h-2 w-2 rounded-full bg-brand" />Latest location</span><span className="truncate text-right font-semibold text-brand">{latestVehicle ? `${Number(latestVehicle.locationLat).toFixed(5)}, ${Number(latestVehicle.locationLng).toFixed(5)}` : "No telemetry"}</span></div>
+          <p className="mt-1 text-[10px] text-text-muted">{latestVehicle?.plate_number || latestVehicle?.plateNumber || "Vehicle not identified"}{Number.isFinite(latestTime) ? ` · ${new Date(latestTime).toLocaleString("en-PH", { dateStyle: "short", timeStyle: "short" })}` : " · Time unavailable"}</p>
+        </div>
+        <div className="flex items-start justify-between gap-2 border-t border-outline-variant pt-2 text-xs"><span className="font-medium text-text">Registered capacity</span><span className="text-right font-semibold text-text">{capacityValues.length ? `${capacity.toLocaleString("en-PH")} kg` : "No capacity data"}</span></div>
+        <p className="text-[10px] text-text-muted">{vehicles.length ? `${locatedVehicles.length} of ${vehicles.length} vehicles reporting location${capacityValues.length < vehicles.length ? ` · capacity recorded for ${capacityValues.length}` : ""}` : "No vehicles loaded"}</p>
+      </div>
+    </div>
+  </section>;
 }

@@ -31,14 +31,20 @@ const roleAccess = loadTypeScriptModule("../lib/roleAccess.ts", {
   "./permissions": permissions.exports,
 });
 
-test("an authorized same-app next route is used after login", () => {
+test("login always uses the role dashboard, even when a next route is present", () => {
   assert.equal(
     roleAccess.exports.getPostLoginRoute("dispatcher", "/vrds/route-planning?view=map"),
-    "/vrds/route-planning?view=map"
+    "/vrds/dashboard"
   );
 });
 
-test("inaccessible or external next routes fall back to the role dashboard", () => {
+test("each FTM role lands on its configured dashboard", () => {
+  assert.equal(roleAccess.exports.getPostLoginRoute("admin"), "/dashboard");
+  assert.equal(roleAccess.exports.getPostLoginRoute("fleet_manager"), "/fvm");
+  assert.equal(roleAccess.exports.getPostLoginRoute("dispatcher"), "/vrds/dashboard");
+});
+
+test("requested in-app or external routes cannot override the role dashboard", () => {
   assert.equal(roleAccess.exports.getPostLoginRoute("dispatcher", "/users"), "/vrds/dashboard");
   assert.equal(roleAccess.exports.getPostLoginRoute("dispatcher", "//outside.example"), "/vrds/dashboard");
   assert.equal(roleAccess.exports.getPostLoginRoute("dispatcher", "https://outside.example"), "/vrds/dashboard");

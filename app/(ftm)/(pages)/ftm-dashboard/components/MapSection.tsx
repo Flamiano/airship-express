@@ -229,6 +229,7 @@ export default function MapSection({
   routePlans = [],
   isFullscreen: externalFullscreen,
   onToggleFullscreen,
+  fillContainer = false,
 }: {
   trips: DashboardTrip[];
   vehicles: DashboardVehicle[];
@@ -238,6 +239,7 @@ export default function MapSection({
   routePlans?: DataRecord[];
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  fillContainer?: boolean;
 }) {
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<string | null>(null);
   const [isMissionModalOpen, setIsMissionModalOpen] = useState(false);
@@ -669,7 +671,7 @@ export default function MapSection({
   return (
     <>
       {/* Header - Hidden in fullscreen */}
-      {!isFullscreen && (
+      {!isFullscreen && !fillContainer && (
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 gap-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Live Fleet Map</h3>
@@ -687,7 +689,7 @@ export default function MapSection({
         </div>
       )}
 
-      {selectedDelivery && <section aria-label="Selected mission summary" className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-pink-100 bg-white px-4 py-3 text-[10px] text-slate-600 shadow-sm">
+      {selectedDelivery && <section aria-label="Selected mission summary" className={`${fillContainer ? "absolute bottom-28 left-3 right-3 top-auto z-[10001] max-w-none sm:bottom-auto sm:left-auto sm:right-3 sm:top-14 sm:max-w-[min(600px,calc(100%-300px))]" : "mb-3"} flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-pink-100 bg-white/95 px-4 py-3 text-[10px] text-slate-600 shadow-sm backdrop-blur-sm`}>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-2.5 py-1 font-bold text-pink-700"><Activity className="h-3 w-3" />{selectedDelivery.status}</span>
         <span className="inline-flex items-center gap-1.5"><UserRound className="h-3 w-3 text-pink-600" />{selectedDelivery.driverName}</span>
         {selectedDelivery.vehiclePlate && <span className="inline-flex items-center gap-1.5"><Truck className="h-3 w-3 text-pink-600" />{selectedDelivery.vehiclePlate}</span>}
@@ -700,7 +702,7 @@ export default function MapSection({
 
       <div
         style={isFullscreen ? { position: 'fixed', inset: 0, zIndex: 9999 } : undefined}
-        className={isFullscreen ? "relative h-screen w-screen overflow-hidden bg-slate-950" : "relative h-[520px] w-full overflow-hidden rounded-xl border border-pink-100 bg-gradient-to-br from-blue-50 to-blue-100 mb-4"}
+        className={isFullscreen ? "relative h-screen w-screen overflow-hidden bg-slate-950" : fillContainer ? "relative h-full min-h-0 w-full overflow-hidden rounded-2xl border border-pink-200 bg-slate-100" : "relative h-[520px] w-full overflow-hidden rounded-xl border border-pink-100 bg-gradient-to-br from-blue-50 to-blue-100 mb-4"}
       >
         <LeafletMap
           markers={mapMarkers}
@@ -708,7 +710,7 @@ export default function MapSection({
           focusKey={selectedDeliveryId ? `${selectedDeliveryId}:${selectedDelivery?.currentPos?.lat ?? ""},${selectedDelivery?.currentPos?.lng ?? ""}:${selectedDelivery?.originPos?.lat ?? ""},${selectedDelivery?.originPos?.lng ?? ""}:${mapFocusRequest}` : null}
           focusPoints={selectedDelivery ? [selectedDelivery.currentPos, selectedDelivery.originPos].filter((point): point is LatLng => Boolean(point)) : []}
           routeColor="#ec4899"
-          className={isFullscreen ? "w-full h-full min-h-screen pointer-events-auto" : "h-full w-full rounded-xl overflow-hidden border border-pink-100 bg-gradient-to-br from-blue-50 to-blue-100"}
+          className={isFullscreen ? "w-full h-full min-h-screen pointer-events-auto" : fillContainer ? "absolute inset-0 h-full w-full pointer-events-auto" : "h-full w-full rounded-xl overflow-hidden border border-pink-100 bg-gradient-to-br from-blue-50 to-blue-100"}
           onMarkerClick={(marker) => {
             const deliveryId = deliveries.find((delivery) =>
               marker.id === delivery.id || marker.id.startsWith(`${delivery.id}-`)
@@ -719,11 +721,11 @@ export default function MapSection({
           }}
         />
 
-        <div className="pointer-events-none absolute left-3 top-3 z-[10000] w-[260px] max-w-[calc(100%-1.5rem)] rounded-2xl border border-pink-100 bg-white/90 backdrop-blur-md p-3 shadow-xl shadow-pink-500/10">
+        <div className="pointer-events-none absolute left-3 top-3 z-[10000] max-h-[calc(100%-1.5rem)] w-[260px] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-pink-100 bg-white/90 p-3 shadow-xl shadow-pink-500/10 backdrop-blur-md">
           <div className="pointer-events-auto">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-pink-700">Tracking</div>
-              <div className="flex items-center gap-2"><span className="text-[10px] font-medium text-slate-500">{filteredDeliveries.length} active</span><button type="button" onClick={focusRoute} disabled={!canFocusRoute} className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[9px] font-bold text-sky-800 hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-40"><Crosshair className="h-3 w-3" />Focus route</button></div>
+              <div className="flex items-center gap-1.5"><span className="text-[10px] font-medium text-slate-500">{filteredDeliveries.length} active</span>{fillContainer && <button type="button" onClick={() => setShowOnlyTrackingVehicles((value) => !value)} aria-pressed={showOnlyTrackingVehicles} className="rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[9px] font-bold text-slate-700 hover:border-pink-200 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300">{showOnlyTrackingVehicles ? "Tracking" : "All"}</button>}<button type="button" onClick={focusRoute} disabled={!canFocusRoute} className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[9px] font-bold text-sky-800 hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-40"><Crosshair className="h-3 w-3" />Focus route</button></div>
             </div>
             <div className="space-y-2">
               {vehicleCards.length > 0 ? vehicleCards.map((vehicle) => (
@@ -809,10 +811,28 @@ export default function MapSection({
             </button>
           </>
         )}
+
+        {fillContainer && (
+          <>
+            <div className="pointer-events-none absolute bottom-12 left-3 z-[10000] grid max-w-[46%] grid-cols-2 gap-1.5 sm:bottom-3 sm:flex sm:max-w-[45%] sm:flex-wrap">
+              {stats.map((stat) => (
+                <div key={stat.label} className="flex min-w-[76px] items-center gap-2 rounded-xl border border-white bg-white/95 px-2.5 py-2 text-slate-700 shadow-md backdrop-blur-sm">
+                  <span className="material-symbols-outlined text-[16px] text-[#b80049]" aria-hidden="true">{stat.icon}</span>
+                  <span><span className="block text-sm font-bold leading-tight">{stat.value}</span><span className="block text-[9px] text-slate-500">{stat.label}</span></span>
+                </div>
+              ))}
+            </div>
+            <div className="pointer-events-none absolute bottom-8 right-3 z-[10000] hidden max-w-[48%] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-xl border border-white bg-white/95 px-3 py-2 text-[10px] font-semibold text-slate-700 shadow-md backdrop-blur-sm sm:flex">
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#b80049]" />Located vehicle</span>
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Pickup</span>
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" />Delivery</span>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Stats Grid - Hidden during fullscreen */}
-      {!isFullscreen && (
+      {!isFullscreen && !fillContainer && (
         <>
           <div className="grid grid-cols-4 gap-3 mb-4">
             {stats.map((stat) => (

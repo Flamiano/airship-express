@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useAutoDismissNotice } from "../../lib/useAutoDismissNotice";
 import { isValidElement, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -222,6 +223,7 @@ export default function FuelOverviewPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sourceWarnings, setSourceWarnings] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismissNotice(notice, setNotice, null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [vehicleFilter, setVehicleFilter] = useState("all");
@@ -432,7 +434,6 @@ export default function FuelOverviewPage() {
     link.click();
     URL.revokeObjectURL(link.href);
     setNotice(`Exported ${filteredRows.length} filtered fuel record${filteredRows.length === 1 ? "" : "s"}.`);
-    window.setTimeout(() => setNotice(null), 3500);
   }
 
   async function reviewFuelEntry(id: string, action: "verify_receipt" | "approve" | "reject") {
@@ -440,14 +441,12 @@ export default function FuelOverviewPage() {
     if (!entry) return;
     if (entry.isLegacyFuelLog) {
       setNotice("Legacy fuel records are read-only; review actions are available for cost-ledger records.");
-      window.setTimeout(() => setNotice(null), 3500);
       return;
     }
     const reviewNotes = action === "reject" ? window.prompt("Reason for rejection") : null;
     if (action === "reject" && !reviewNotes?.trim()) return;
     if (action === "approve" && (entry.liters == null || entry.pricePerLiter == null || !entry.receipt)) {
       setNotice("Fuel approval requires recorded liters, price per liter, and a receipt.");
-      window.setTimeout(() => setNotice(null), 3500);
       return;
     }
     setReviewBusy(id);
@@ -477,7 +476,6 @@ export default function FuelOverviewPage() {
       setNotice(error instanceof Error ? error.message.replace(/^Request failed \d+: /, "") : "Could not update the fuel expense.");
     } finally {
       setReviewBusy(null);
-      window.setTimeout(() => setNotice(null), 3500);
     }
   }
 

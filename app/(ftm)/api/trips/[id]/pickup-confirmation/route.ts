@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
 import { normalizeTrip, updateRemoteParcelStatus } from "../../../../lib/server/ftmTrips";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await updateRemoteParcelStatus(context.serviceClient, trip.booking_id, "picked_up");
   }
   if (body.picked_up_parcel_ids?.length) {
-    const parcels = createFtmParcelClient();
+    const parcels = createFtmOwnedParcelClient();
     if (parcels) await parcels.from("parcels").update({ status: "picked_up" }).in("id", body.picked_up_parcel_ids);
   }
   return NextResponse.json(normalizeTrip(data));

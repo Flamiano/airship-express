@@ -4,6 +4,7 @@ import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
 import { buildVehiclePayload, getNextVehicleId, normalizeVehicle } from "../../lib/server/ftmVehicles";
 import { isOperationalTrip } from "../../lib/parcelTypes";
+import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
 
 export const dynamic = "force-dynamic";
 
@@ -101,11 +102,77 @@ export async function GET(request: Request) {
   const { data: routePlans } = routePlanIds.length
     ? await context.serviceClient.from("route_plans").select("*").in("id", routePlanIds)
     : { data: [] };
+  const routePlanById = new Map((routePlans || []).map((plan) => [String(plan.id), plan] as const));
   const routeNameByPlanId = new Map((routePlans || []).map((plan) => {
     const details = plan.route_details || plan.routeDetails || {};
-    const routeName = details.route_name || plan.route_name || plan.routeName || plan.pickup_location || null;
+    const routeName = details.route_name || details.routeName || details.name || plan.name || plan.route_name || plan.routeName || null;
     return [String(plan.id), routeName ? String(routeName) : ""];
   }));
+  const activeBookingIds = [...new Set([...activeTripByVehicle.values()].map((trip) => String(trip.booking_id || "")).filter(Boolean))];
+  const { data: bookings } = activeBookingIds.length
+    ? await context.serviceClient.from("bookings").select("*").in("id", activeBookingIds)
+    : { data: [] };
+  const bookingById = new Map((bookings || []).map((booking) => [String(booking.id), booking] as const));
+  const bookingRoutePlanIds = [...new Set((bookings || []).map((booking) => String(booking.route_plan_id || "")).filter((id) => id && !routePlanById.has(id)))];
+  if (bookingRoutePlanIds.length) {
+    const { data: bookingRoutePlans } = await context.serviceClient.from("route_plans").select("*").in("id", bookingRoutePlanIds);
+    (bookingRoutePlans || []).forEach((plan) => {
+      routePlanById.set(String(plan.id), plan);
+      const details = (plan.route_details || plan.routeDetails || {}) as Record<string, unknown>;
+      const label = details.route_name || details.routeName || details.name || plan.name || plan.route_name || plan.routeName || "";
+      routeNameByPlanId.set(String(plan.id), String(label));
+    });
+  }
+  const activeTripIds = [...new Set([...activeTripByVehicle.values()].map((trip) => String(trip.id || "")).filter(Boolean))];
+  const { data: tripStops } = activeTripIds.length
+    ? await context.serviceClient.from("trip_stops").select("trip_id,sequence,name,latitude,longitude,status").in("trip_id", activeTripIds).order("sequence", { ascending: true })
+    : { data: [] };
+  const tripStopsById = new Map<string, Array<Record<string, unknown>>>();
+  (tripStops || []).forEach((stop) => {
+    const key = String(stop.trip_id);
+    tripStopsById.set(key, [...(tripStopsById.get(key) || []), stop]);
+  });
+  const getParcelIds = (trip: Record<string, unknown>, booking: Record<string, unknown> | undefined, routePlan: Record<string, unknown> | undefined) => {
+    const cargoDescription = String(booking?.cargo_description || "");
+    const encodedIds = cargoDescription.match(/parcel_ids=([^;\s]+)/i)?.[1]?.split(",").map((id) => id.trim()).filter(Boolean) || [];
+    const bookingIds = Array.isArray(booking?.parcel_ids) ? booking.parcel_ids.map(String) : [];
+    const details = (routePlan?.route_details || routePlan?.routeDetails || {}) as Record<string, unknown>;
+    const routeIds = Array.isArray(details.included_parcel_ids) ? details.included_parcel_ids.map(String) : [];
+    const tripIds = Array.isArray(trip.parcel_ids) ? trip.parcel_ids.map(String) : [];
+    return [...new Set([...bookingIds, ...encodedIds, ...routeIds, ...tripIds].filter(Boolean))];
+  };
+  const parcelIdsByTrip = new Map<string, string[]>();
+  for (const [vehicleId, trip] of activeTripByVehicle) {
+    const booking = bookingById.get(String(trip.booking_id || ""));
+    const routePlan = routePlanById.get(String(trip.route_plan_id || booking?.route_plan_id || ""));
+    parcelIdsByTrip.set(vehicleId, getParcelIds(trip, booking, routePlan));
+  }
+  const allActiveParcelIds = [...new Set([...parcelIdsByTrip.values()].flat())];
+  const parcelSummaryById = new Map<string, { type: string; weightKg: number | null }>();
+  let parcelSummaryAvailable = false;
+  if (allActiveParcelIds.length) {
+    try {
+      const parcelClient = createFtmOwnedParcelClient();
+      if (parcelClient) {
+        const { data: parcelRows, error: parcelError } = await parcelClient
+          .from("parcels")
+          .select("id,parcel_type,weight_kg")
+          .in("id", allActiveParcelIds);
+        if (!parcelError) {
+          parcelSummaryAvailable = true;
+          (parcelRows || []).forEach((parcel) => {
+            const weight = Number(parcel.weight_kg);
+            parcelSummaryById.set(String(parcel.id), {
+              type: String(parcel.parcel_type || "Parcel"),
+              weightKg: Number.isFinite(weight) && weight > 0 ? weight : null,
+            });
+          });
+        }
+      }
+    } catch (error) {
+      console.warn("Vehicle details could not load the linked parcel summary:", error instanceof Error ? error.message : error);
+    }
+  }
   const driverIds = [...new Set([
     ...[...assignmentDriversByVehicle.values()].flatMap((ids) => [...ids]),
     ...[...activeTripByVehicle.values()].map((trip) => String(trip.driver_id || "")).filter(Boolean),
@@ -119,15 +186,61 @@ export async function GET(request: Request) {
     const normalized = normalizeVehicle(vehicle);
     const vehicleId = String(normalized.id || normalized.vehicle_id || "");
     const activeTrip = activeTripByVehicle.get(vehicleId) || null;
+    const booking = activeTrip ? bookingById.get(String(activeTrip.booking_id || "")) : null;
+    const routePlanId = String(activeTrip?.route_plan_id || booking?.route_plan_id || "");
+    const routePlan = activeTrip ? routePlanById.get(routePlanId) : null;
     const assignmentDriverIds = assignmentDriversByVehicle.get(vehicleId) || new Set<string>();
     const assignmentConflict = assignmentDriverIds.size > 1 && !activeTrip;
     const driverId = String(activeTrip?.driver_id || canonicalDriverByVehicle.get(vehicleId) || (assignmentDriverIds.size === 1 ? [...assignmentDriverIds][0] : "") || "") || null;
     const routeName = activeTrip
-      ? activeTrip.route_name || activeTrip.routeName || routeNameByPlanId.get(String(activeTrip.route_plan_id || "")) || null
+      ? routeNameByPlanId.get(routePlanId)
+        || (routePlan ? `Route plan ${String(routePlan.id || routePlanId).slice(0, 8)}` : activeTrip.route_name || activeTrip.routeName || null)
       : null;
+    const routeDetails = (routePlan?.route_details || routePlan?.routeDetails || {}) as Record<string, unknown>;
+    const activeParcelIds = parcelIdsByTrip.get(vehicleId) || [];
+    const parcelTypeCounts = new Map<string, number>();
+    let parcelWeightKg = 0;
+    let knownParcelWeights = 0;
+    activeParcelIds.forEach((id) => {
+      const summary = parcelSummaryById.get(id);
+      if (!summary) return;
+      parcelTypeCounts.set(summary.type, (parcelTypeCounts.get(summary.type) || 0) + 1);
+      if (summary.weightKg != null) { parcelWeightKg += summary.weightKg; knownParcelWeights += 1; }
+    });
+    const manifest = routeDetails.supply_manifest ?? routeDetails.supplyManifest ?? booking?.supply_manifest ?? booking?.cargo_description ?? null;
+    const purpose = String(routeDetails.transport_purpose || routeDetails.purpose || booking?.transport_purpose || "").toLowerCase();
+    const stops = (activeTrip && tripStopsById.get(String(activeTrip.id))?.length
+      ? tripStopsById.get(String(activeTrip.id))
+      : Array.isArray(routeDetails.stops) && routeDetails.stops.length
+        ? routeDetails.stops
+        : Array.isArray(routePlan?.delivery_destinations) ? routePlan.delivery_destinations : []) || [];
     return {
       ...normalized,
-      active_trip: activeTrip ? { ...activeTrip, route_name: routeName } : null,
+      active_trip: activeTrip ? {
+        ...activeTrip,
+        route_name: routeName,
+        transport_context: {
+          type: purpose.includes("supply") ? "company_supply" : activeParcelIds.length || purpose.includes("parcel") ? "business_parcel" : "unclassified",
+          booking_reference: booking?.id || activeTrip.booking_id || null,
+          route_reference: routePlan?.id || activeTrip.route_plan_id || null,
+          pickup_location: activeTrip.from_location || booking?.pickup_location || routePlan?.pickup_location || null,
+          destination: activeTrip.to_location || booking?.dropoff_location || null,
+          stops,
+          progress: activeTrip.progress == null ? null : Number(activeTrip.progress),
+          estimated_arrival: activeTrip.estimated_arrival || activeTrip.eta_at || routePlan?.expected_arrival || routePlan?.planned_delivery_date || null,
+          actual_arrival: activeTrip.actual_arrival || activeTrip.completed_at || null,
+          status: activeTrip.status || null,
+          cargo_weight_kg: activeTrip.load_kg ?? booking?.cargo_weight ?? routeDetails.cargo_weight_kg ?? null,
+          parcel_count: activeParcelIds.length,
+          parcel_type_counts: [...parcelTypeCounts].map(([type, count]) => ({ type, count })),
+          parcel_weight_kg: knownParcelWeights === activeParcelIds.length && activeParcelIds.length > 0 ? parcelWeightKg : null,
+          parcel_summary_available: parcelSummaryAvailable,
+          supply_category: routeDetails.supply_category || routeDetails.supplyCategory || null,
+          supply_manifest: manifest,
+          supply_units: routeDetails.supply_units || routeDetails.supplyUnits || null,
+          transport_purpose: purpose || null,
+        },
+      } : null,
       driver_id: driverId,
       driver: (driverId && driverNameById.get(driverId)) || activeTrip?.driver_name || null,
       assignment_conflict: assignmentConflict,
@@ -158,8 +271,12 @@ export async function POST(request: Request) {
   const courierId = airshipCourier.id;
   payload.courier_id = airshipCourier.id;
   payload.courier = AIRSHIP_COURIER_NAME;
-  payload.status = "Available";
-  payload.availability = "available";
+  const requestedStatus = String(body.status || "Available").trim();
+  if (!["Available", "Under Maintenance", "Inactive"].includes(requestedStatus)) {
+    return NextResponse.json({ error: "Choose Available, Under Maintenance, or Inactive as the initial vehicle status." }, { status: 400 });
+  }
+  payload.status = requestedStatus;
+  payload.availability = requestedStatus === "Available" ? "available" : requestedStatus === "Inactive" ? "inactive" : "maintenance";
   payload.assignment_status = payload.courier_id ? "pending" : null;
   if (typeof payload.id !== "string" || typeof payload.plate_number !== "string" || typeof payload.vehicle_type !== "string") {
     return NextResponse.json({ error: "id, plate_number, and vehicle_type are required" }, { status: 400 });
@@ -235,6 +352,8 @@ export async function PATCH(request: Request) {
     ["plate_number", "plate_number"], ["vehicle_type", "vehicle_type"], ["manufacturer", "manufacturer"],
     ["model", "model"], ["year", "year"], ["capacity_kg", "capacity_kg"], ["fuel_type", "fuel_type"],
     ["mileage", "mileage"], ["registration_expiry", "registration_expiry"], ["insurance_expiry", "insurance_expiry"],
+    ["acquisition_date", "acquisition_date"], ["or_cr_number", "or_cr_number"],
+    ["insurance_provider", "insurance_provider"], ["insurance_policy_number", "insurance_policy_number"],
     ["vin_number", "vin_number"], ["engine_number", "engine_number"], ["last_service", "last_service"],
     ["maintenance_interval_days", "maintenance_interval_days"], ["maintenance_interval_km", "maintenance_interval_km"],
     ["maintenance_due_soon_km", "maintenance_due_soon_km"], ["maintenance_recurring_fault_limit", "maintenance_recurring_fault_limit"], ["maintenance_base_date", "maintenance_base_date"],

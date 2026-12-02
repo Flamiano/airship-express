@@ -35,7 +35,6 @@ export function buildBookingPayload(record: RecordValue = {}) {
     route_plan_id: record.route_plan_id ?? record.routePlanId ?? null,
     courier_id: record.courier_id ?? record.courierId ?? null,
     courier: record.courier || null,
-    booking_date: record.booking_date || record.bookingDate || null,
     pickup_location: record.pickup_location || record.pickupLocation || null,
     pickup_latitude: record.pickup_latitude ?? record.pickupLatitude ?? null,
     pickup_longitude: record.pickup_longitude ?? record.pickupLongitude ?? null,

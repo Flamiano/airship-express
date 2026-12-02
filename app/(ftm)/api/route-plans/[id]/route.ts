@@ -3,8 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasPermission } from "../../../lib/permissions";
 import { getRouteLocationCoordinates, isWithinMetroManila } from "../../../lib/metroManilaGeo";
 import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../../lib/server/ftmSupabase";
-import { syncRouteParcelLinks, validateRouteParcelSelection, validateRouteParcelSuggestions } from "../../../lib/server/ftmParcels";
+import { createFtmOwnedParcelClient } from "../../../lib/server/ftmSupabase";
+import { FTM_PARCELS_SCHEMA_SETUP, syncRouteParcelLinks, validateRouteParcelSelection, validateRouteParcelSuggestions } from "../../../lib/server/ftmParcels";
 import { isRoutePlanSchemaUnavailable, normalizeRoutePlan } from "../../../lib/server/ftmRoutePlans";
 import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../../lib/server/ftmCourier";
 
@@ -66,7 +66,7 @@ async function ensureRoutePlanBooking(supabase: SupabaseClient, routePlan: Recor
   }
 
   if (parcelIds.length) {
-    const parcelClient = createFtmParcelClient();
+    const parcelClient = createFtmOwnedParcelClient();
     if (!parcelClient) throw new Error("The parcel database is not configured, so route parcels could not be linked to the booking.");
     const { error: parcelLinkError } = await parcelClient.from("parcels")
       .update({ booking_id: bookingId })
@@ -166,7 +166,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (includedParcelIds !== undefined) {
     if (!Array.isArray(includedParcelIds)) return NextResponse.json({ error: "included_parcel_ids must be an array." }, { status: 400 });
     if (includedParcelIds.length) {
-      const parcelClient = createFtmParcelClient();
+    const parcelClient = createFtmOwnedParcelClient();
       if (!parcelClient) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
       const selection = await validateRouteParcelSelection(context.serviceClient, parcelClient, includedParcelIds.map(String), id);
       if (!selection.valid) return NextResponse.json({ error: selection.error }, { status: 409 });
@@ -174,7 +174,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
   if (suggestedParcelIds !== undefined) {
     if (!Array.isArray(suggestedParcelIds)) return NextResponse.json({ error: "suggested_parcel_ids must be an array." }, { status: 400 });
-    const parcelClient = suggestedParcelIds.length ? createFtmParcelClient() : null;
+    const parcelClient = suggestedParcelIds.length ? createFtmOwnedParcelClient() : null;
     if (suggestedParcelIds.length && !parcelClient) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
     const effectiveDetails = routeDetailsValue !== undefined
       ? routeDetails
@@ -196,7 +196,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       const autoLinkedIds = autoLinkedSuggestions.map(({ parcel }) => String(parcel.id));
       if (autoLinkedIds.length) {
         const combinedIds = Array.from(new Set([...(Array.isArray(includedParcelIds) ? includedParcelIds.map(String) : []), ...autoLinkedIds]));
-        const parcelClientForSelection = createFtmParcelClient();
+        const parcelClientForSelection = createFtmOwnedParcelClient();
         if (!parcelClientForSelection) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
         const selection = await validateRouteParcelSelection(context.serviceClient, parcelClientForSelection, combinedIds, id);
         if (!selection.valid) return NextResponse.json({ error: selection.error }, { status: 409 });
@@ -264,9 +264,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (error) return NextResponse.json({ error: `Unable to update route plan: ${error.message}` }, { status: 500 });
   if (!data) return NextResponse.json({ error: "Route plan not found." }, { status: 404 });
   if (Array.isArray(includedParcelIds)) {
-    const parcelClient = createFtmParcelClient();
+    const parcelClient = createFtmOwnedParcelClient();
     const linkResult = parcelClient ? await syncRouteParcelLinks(parcelClient, String(data.id), includedParcelIds.map(String)) : { error: "Parcel database is not configured." };
-    if (linkResult.error) return NextResponse.json({ error: linkResult.error, route_plan: normalizeRoutePlan(data) }, { status: 500 });
+    if (linkResult.error) {
+      const parcelTableMissing = /public\.parcels.*(schema cache|does not exist|could not find)|could not find the table 'public\.parcels'/i.test(linkResult.error);
+      return NextResponse.json({
+        ...normalizeRoutePlan(data),
+        parcel_link_warning: linkResult.error,
+        ...(parcelTableMissing ? { parcel_setup_sql: FTM_PARCELS_SCHEMA_SETUP } : {}),
+      }, { status: 200 });
+    }
   }
   const status = String(updates.status || data.status || "").toLowerCase();
   if (status === "in_progress") {

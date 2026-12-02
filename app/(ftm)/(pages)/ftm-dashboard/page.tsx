@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ArrowUp } from "lucide-react";
 import Link from "next/link";
+import type { DashboardMode, DashboardNavigation, DashboardView } from "../../components/global/GlobalNavbar";
 import GlobalNavbar from "../../components/global/GlobalNavbar";
 import GlobalFooter from "../../components/global/GlobalFooter";
 import { firstNameOf, useFtmProfile } from "../../components/global/useFtmProfile";
@@ -48,11 +50,16 @@ export type DashboardVehicle = {
   locationLng?: number | null;
   locationRecordedAt?: string | null;
   locationSource?: string | null;
+  updated_at?: string | null;
+  updatedAt?: string | null;
 };
 
 export type DashboardTrip = {
   id?: string;
   status?: string | null;
+  transport_purpose?: string | null;
+  purpose?: string | null;
+  bookings?: { transport_purpose?: string | null; purpose?: string | null; cargo_description?: string | null; parcel_ids?: unknown[] | null } | null;
   driverId?: string | null;
   driver_id?: string | null;
   driver?: string | null;
@@ -61,6 +68,7 @@ export type DashboardTrip = {
   vehicleId?: string | null;
   vehicle_id?: string | null;
   fromLocation?: string | null;
+  from_location?: string | null;
   toLocation?: string | null;
   pickup_location?: string | null;
   destination_location?: string | null;
@@ -107,12 +115,20 @@ export type DashboardTrip = {
   eta_at?: string | null;
   actual_departure?: string | null;
   routePlan?: {
-    routeDetails?: { schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
-    route_details?: { schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    route_type?: string | null;
+    expected_arrival?: string | null;
+    transport_purpose?: string | null;
+    purpose?: string | null;
+    route_details?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    routeDetails?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
   } | null;
   route_plan?: {
-    routeDetails?: { schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
-    route_details?: { schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    route_type?: string | null;
+    expected_arrival?: string | null;
+    transport_purpose?: string | null;
+    purpose?: string | null;
+    route_details?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    routeDetails?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
   } | null;
   actual_distance_km?: number | string | null;
   odometer_start_km?: number | string | null;
@@ -175,10 +191,14 @@ type DashboardCostEntry = {
   category?: string | null;
   amount?: number | string | null;
   cost?: number | string | null;
+  description?: string | null;
+  remarks?: string | null;
+  category_details?: string | Record<string, unknown> | null;
 };
 
 type DashboardFuelLog = {
   liters?: number | string | null;
+  loggedAt?: string | null;
 };
 
 export type DashboardBooking = {
@@ -211,27 +231,37 @@ function getMeasuredTripDistanceKm(trip: DashboardTrip) {
   return Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start ? end - start : null;
 }
 
-const calculateFuelConsumptionData = (trips: DashboardTrip[]) => {
-  const litersByDate = new Map<string, number>();
-  trips.forEach((trip) => {
-    const liters = getMeasuredTripFuelLiters(trip);
-    const rawDate = trip.actual_arrival || trip.actual_departure || trip.updatedAt || trip.updated_at || trip.createdAt || trip.created_at;
-    if (liters == null || !rawDate) return;
-    const date = new Date(rawDate);
-    if (Number.isNaN(date.getTime())) return;
+const calculateFuelLogData = (logs: DashboardFuelLog[]) => {
+  const now = new Date();
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + index);
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    litersByDate.set(key, (litersByDate.get(key) || 0) + liters);
+    return { key, day: date.toLocaleDateString("en-PH", { weekday: "short" }), consumption: 0 };
   });
-  if (!litersByDate.size) return [];
-  const today = new Date();
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6 + index);
+  const byDate = new Map(days.map((day) => [day.key, day]));
+  let hasMeasurement = false;
+  logs.forEach((log) => {
+    if (!log.loggedAt) return;
+    const date = new Date(log.loggedAt);
+    if (!Number.isFinite(date.getTime())) return;
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    return { day: date.toLocaleDateString("en-PH", { weekday: "short" }), consumption: litersByDate.get(key) ?? null };
+    const day = byDate.get(key);
+    const liters = Number(log.liters);
+    if (!day || log.liters == null || !Number.isFinite(liters) || liters < 0) return;
+    day.consumption += liters;
+    hasMeasurement = true;
   });
+  return hasMeasurement ? days : [];
 };
 
 const isFuelCategory = (value?: string | null) => /fuel|energy/i.test(String(value ?? ""));
+const isRevenueCategory = (value?: string | null) => /^\s*revenue\s*$/i.test(String(value ?? ""));
+
+function costEntrySearchText(entry: DashboardCostEntry) {
+  const details = entry.category_details;
+  const detailText = typeof details === "string" ? details : JSON.stringify(details || {});
+  return [entry.category, entry.description, entry.remarks, detailText].filter(Boolean).join(" ").toLowerCase();
+}
 
 function isDashboardCompletedTrip(trip: DashboardTrip) {
   return /^(complete|completed|delivered|finished|arrived)$/i.test(String(trip.status || "").trim().replace(/[_-]+/g, " "));
@@ -248,7 +278,11 @@ function tripCompletionTime(trip: DashboardTrip) {
 
 function tripDeliveryDeadline(trip: DashboardTrip) {
   const plan = trip.routePlan ?? trip.route_plan;
-  const value = plan?.routeDetails?.schedule?.window_end ?? plan?.route_details?.schedule?.window_end;
+  const value = plan?.routeDetails?.schedule?.window_end
+    ?? plan?.route_details?.schedule?.window_end
+    ?? plan?.routeDetails?.schedule?.expected_arrival
+    ?? plan?.route_details?.schedule?.expected_arrival
+    ?? plan?.expected_arrival;
   if (!value) return null;
   const date = new Date(String(value));
   return Number.isFinite(date.getTime()) ? date : null;
@@ -267,16 +301,19 @@ const calculateCostBreakdownData = (costEntries: DashboardCostEntry[]) => {
     "Maintenance": 0,
     "Driver Payroll": 0,
     "Insurance & Tolls": 0,
+    "Other recorded costs": 0,
   };
 
   costEntries.forEach(entry => {
     const category = entry.category || "Other";
+    if (isRevenueCategory(category)) return;
     const amount = Number(entry.amount ?? entry.cost ?? 0);
     if (!Number.isFinite(amount)) return;
     if (isFuelCategory(category)) breakdown["Fuel & Energy"] += amount;
     else if (category.toLowerCase().includes("maintenance") || category.toLowerCase().includes("service")) breakdown.Maintenance += amount;
-    else if (category.toLowerCase().includes("payroll") || category.toLowerCase().includes("driver")) breakdown["Driver Payroll"] += amount;
+    else if (category.toLowerCase().includes("payroll") || category.toLowerCase().includes("driver") || category.toLowerCase().includes("salary")) breakdown["Driver Payroll"] += amount;
     else if (category.toLowerCase().includes("toll") || category.toLowerCase().includes("insurance")) breakdown["Insurance & Tolls"] += amount;
+    else breakdown["Other recorded costs"] += amount;
   });
 
   const total = Object.values(breakdown).reduce((sum, value) => sum + value, 0);
@@ -288,14 +325,14 @@ const calculateCostBreakdownData = (costEntries: DashboardCostEntry[]) => {
       name,
       amount,
       value: Math.round((amount / total) * 100),
-      color: name === "Fuel & Energy" ? "#b80049" : name === "Maintenance" ? "#ec2188" : name === "Driver Payroll" ? "#f472b6" : "#fda4af",
+      color: name === "Fuel & Energy" ? "#b80049" : name === "Maintenance" ? "#ec2188" : name === "Driver Payroll" ? "#f472b6" : name === "Insurance & Tolls" ? "#fda4af" : "#94a3b8",
     }));
 };
 
 const calculateFleetUtilizationData = (vehicles: DashboardVehicle[]) => {
-  const vehiclesByType = new Map<string, { active?: number; idle?: number; maintenance?: number }>();
+  const vehiclesByType = new Map<string, { active?: number; idle?: number; maintenance?: number; unclassified?: number }>();
   vehicles.forEach((vehicle) => {
-    const category = String(vehicle.vehicleType || vehicle.vehicle_type || "").trim();
+    const category = String(vehicle.vehicleType || vehicle.vehicle_type || "Unspecified type").trim();
     const status = String(vehicle.status || vehicle.availability || "").trim().toLowerCase().replace(/[_-]+/g, " ");
     if (!category) return;
     const state = /maintenance|service|repair|out of service/.test(status)
@@ -304,8 +341,7 @@ const calculateFleetUtilizationData = (vehicles: DashboardVehicle[]) => {
         ? "idle"
         : /active|moving|in transit|assigned|on trip|in use/.test(status)
           ? "active"
-          : null;
-    if (!state) return;
+        : "unclassified";
     const counts = vehiclesByType.get(category) || {};
     counts[state] = (counts[state] || 0) + 1;
     vehiclesByType.set(category, counts);
@@ -332,15 +368,19 @@ const calculateDeliveryPerformanceData = (trips: DashboardTrip[]) => {
   }).filter((month): month is NonNullable<typeof month> => month !== null);
 };
 
-const calculateWarehouseThroughputData = (bookings: DashboardBooking[]) => {
-  return [6, 9, 12, 15, 18, 21].map((hour) => {
-    const inWindow = bookings.filter((booking) => {
-      const date = booking.created_at ? new Date(booking.created_at) : null;
-      return date && !Number.isNaN(date.getTime()) && date.getHours() >= hour && date.getHours() < hour + 3;
-    });
-    const outbound = inWindow.filter((booking) => /dispatched|assigned|in transit|delivered/i.test(String(booking.status ?? ""))).length;
-    return { hour: `${String(hour).padStart(2, "0")}:00`, inbound: inWindow.length, outbound, capacity: bookings.length };
+const calculateBookingActivityData = (bookings: DashboardBooking[]) => {
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const data = Array.from({ length: 8 }, (_, index) => ({ hour: `${String(index * 3).padStart(2, "0")}:00`, bookings: 0 }));
+  let datedBookings = 0;
+  bookings.forEach((booking) => {
+    if (!booking.created_at) return;
+    const created = new Date(booking.created_at);
+    if (!Number.isFinite(created.getTime()) || created < todayStart || created > now) return;
+    datedBookings += 1;
+    data[Math.floor(created.getHours() / 3)].bookings += 1;
   });
+  return datedBookings ? data : [];
 };
 
 const calculateDriverPerformanceData = (trips: DashboardTrip[], drivers: DashboardDriver[]) => {
@@ -350,99 +390,33 @@ const calculateDriverPerformanceData = (trips: DashboardTrip[], drivers: Dashboa
     const name = driver.full_name || driver.fullName || driver.name || driver.displayName;
     if (name) ids.forEach((id) => driverNames.set(id, String(name)));
   });
-  const performance = new Map<string, { completed: number; delayed: number; active: number }>();
+  const performance = new Map<string, { driver: string; completed: number; delayed: number; active: number }>();
   trips.forEach((trip) => {
     const driverId = trip.driverId || trip.driver_id;
     const tripLabel = trip.driverName || trip.driver;
     const isIdentifier = (value: unknown) => /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(value || ""));
     const driver = (driverId ? driverNames.get(String(driverId)) : null)
       || (!isIdentifier(tripLabel) ? tripLabel : null);
-    const displayName = driver || "Unassigned driver";
-    const entry = performance.get(displayName) || { completed: 0, delayed: 0, active: 0 };
+    if (!driver) return;
+    const displayName = String(driver);
+    const key = driverId ? String(driverId) : displayName.toLowerCase();
+    const entry = performance.get(key) || { driver: displayName, completed: 0, delayed: 0, active: 0 };
     const status = String(trip.status ?? "").toLowerCase();
-    if (/completed|delivered|arrived/.test(status)) entry.completed += 1;
-    else if (/delayed|late|exception/.test(status)) entry.delayed += 1;
-    else entry.active += 1;
-    performance.set(displayName, entry);
+    if (isCompletedTripStatus(status)) entry.completed += 1;
+    else if (/delayed|late|exception|issue|critical|failed/.test(status)) entry.delayed += 1;
+    else if (isOperationalTrip({ status })) entry.active += 1;
+    else return;
+    performance.set(key, entry);
   });
 
   return Array.from(performance.entries())
-    .sort(([, first], [, second]) => (second.completed + second.active) - (first.completed + first.active))
+    .sort(([, first], [, second]) => (second.completed + second.active + second.delayed) - (first.completed + first.active + first.delayed))
     .slice(0, 5)
-    .map(([driver, data]) => ({ driver: driver.length > 16 ? `${driver.slice(0, 13)}...` : driver, ...data }));
+    .map(([, data]) => ({ ...data, driver: data.driver.length > 16 ? `${data.driver.slice(0, 13)}...` : data.driver }));
 };
 
 
-// ---- Side-menu dashboard helpers (sparklines, week-over-week, fleet status donut) ----
-function parseDate(value?: string | null) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
-function tripCreatedAt(trip: DashboardTrip) {
-  return parseDate(trip.createdAt ?? trip.created_at ?? null);
-}
-
-function inRange(date: Date | null, start: Date, end: Date) {
-  return !!date && date >= start && date < end;
-}
-
-/** One value per calendar day, oldest first, ending today. */
-function dailySeries<T>(now: Date, days: number, valueFor: (start: Date, end: Date) => T): T[] {
-  return Array.from({ length: days }, (_, index) => {
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - index));
-    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
-    return valueFor(start, end);
-  });
-}
-
-function carryForward(values: Array<number | null>): number[] {
-  let last = 0;
-  return values.map((value) => {
-    if (value != null) last = value;
-    return last;
-  });
-}
-
-/** Last 7 days vs the 7 before; null when there is nothing to compare against. */
-function weekOverWeek(series: number[], average = false) {
-  const recent = series.slice(-7);
-  const previous = series.slice(-14, -7);
-  const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / (average ? Math.max(values.length, 1) : 1);
-  const before = total(previous);
-  if (!before) return null;
-  const change = ((total(recent) - before) / before) * 100;
-  const rounded = Math.round(change * 10) / 10;
-  return `${rounded >= 0 ? "+" : "−"}${Math.abs(rounded)}%`;
-}
-
-function Sparkline({ values, title }: { values: number[]; title: string }) {
-  const data = values.slice(-8);
-  const width = 120;
-  const height = 36;
-  const max = Math.max(...data, 0);
-  const min = Math.min(...data, 0);
-  const points = data.map((value, index) => [
-    index * (width / Math.max(data.length - 1, 1)),
-    height - 4 - ((value - min) / (max - min || 1)) * (height - 8),
-  ]);
-  const path = points.map((point, index) => `${index ? "L" : "M"}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(" ");
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="shrink-0" role="img" aria-label={title}>
-      <title>{title}</title>
-      <defs>
-        <linearGradient id="ftmSparkFill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#b80049" stopOpacity="0.25" />
-          <stop offset="1" stopColor="#b80049" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${path} L${width} ${height} L0 ${height}Z`} fill="url(#ftmSparkFill)" />
-      <path d={path} fill="none" stroke="#b80049" strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
+// ---- Fleet status donut helper ----
 type DonutPart = { label: string; count: number; percent: number; color: string };
 
 function Donut({ parts, size, thickness }: { parts: DonutPart[]; size: number; thickness: number }) {
@@ -485,39 +459,32 @@ function calculateFleetStatus(vehicles: DashboardVehicle[]) {
     else if (/active|moving|in transit|assigned|on trip|in use/.test(status)) counts.inUse += 1;
     else counts.other += 1;
   });
-  const total = vehicles.length;
-  const pct = (count: number) => (total ? Math.round((count / total) * 100) : 0);
+  const total = counts.inUse + counts.available + counts.maintenance;
+  const pct = (count: number) => (vehicles.length ? Math.round((count / vehicles.length) * 100) : 0);
   const parts: DonutPart[] = [
     { label: "In use", count: counts.inUse, percent: pct(counts.inUse), color: "#b80049" },
     { label: "Available", count: counts.available, percent: pct(counts.available), color: "#10b981" },
     { label: "Maintenance", count: counts.maintenance, percent: pct(counts.maintenance), color: "#f59e0b" },
   ];
   if (counts.other) parts.push({ label: "Other", count: counts.other, percent: pct(counts.other), color: "#cbd5e1" });
-  return { total, utilized: pct(counts.inUse), parts };
+  const utilized = total ? Math.round((counts.inUse / total) * 100) : 0;
+  return { total: vehicles.length, classifiedTotal: total, utilized, parts };
 }
 
 const KPI_IDS = [
-  "active-vehicles",
-  "in-transit",
-  "pending-bookings",
-  "total-vehicles",
-  "completed-trips",
-  "total-bookings",
-  "total-drivers",
-  "fleet-efficiency",
-  "on-time-rate",
-  "system-health",
-  "total-parcels",
-  "total-fuel",
-  "operating-cost",
-  "driver-allowance",
-  "mobile-data",
+  "active-vehicles", "in-transit", "pending-bookings", "on-time-rate", "total-vehicles",
+  "available-vehicles", "vehicles-in-use", "vehicles-maintenance", "completed-trips", "delayed-trips",
+  "total-bookings", "total-drivers", "total-parcels", "fleet-utilization", "fleet-efficiency",
+  "total-fuel", "operating-cost", "driver-allowance", "mobile-data", "system-health",
 ] as const;
 
 export default function Home() {
   const [dashboardFullscreen, setDashboardFullscreen] = useState(false);
+  const [dashboardView, setDashboardView] = useState<DashboardView>("overview");
+  const [dashboardMode, setDashboardMode] = useState<DashboardMode>("focus");
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const profile = useFtmProfile();
-  const [hiddenKPIs, setHiddenKPIs] = useState<Set<string>>(new Set(KPI_IDS));
+  const [hiddenKPIs, setHiddenKPIs] = useState<Set<string>>(new Set());
 
   const [snapshot, setSnapshot] = useState<DashboardSnapshot>({
     vehicles: [],
@@ -526,11 +493,61 @@ export default function Home() {
     routePlans: [],
     drivers: [],
   });
+  const [snapshotLoaded, setSnapshotLoaded] = useState(false);
   const [fuelLogs, setFuelLogs] = useState<DashboardFuelLog[]>([]);
   const [costEntries, setCostEntries] = useState<DashboardCostEntry[]>([]);
   const [parcels, setParcels] = useState<DashboardParcel[]>([]);
   const [sourceErrors, setSourceErrors] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const updateVisibility = () => setShowBackToTop((dashboardMode === "scroll" || dashboardView !== "live-map") && window.scrollY > 240);
+    updateVisibility();
+    window.addEventListener("scroll", updateVisibility, { passive: true });
+    return () => window.removeEventListener("scroll", updateVisibility);
+  }, [dashboardMode, dashboardView]);
+
+  useEffect(() => {
+    const handleViewChange = (event: Event) => {
+      const navigation = (event as CustomEvent<DashboardNavigation>).detail;
+      if (!navigation || !["overview", "live-map", "activity", "analytics"].includes(navigation.view) || !["focus", "scroll"].includes(navigation.mode)) return;
+      setDashboardView(navigation.view);
+      setDashboardMode(navigation.mode);
+      setShowBackToTop(false);
+      if (navigation.mode === "scroll") {
+        const targets: Record<DashboardView, string> = { overview: "ftm-dashboard-top", "live-map": "ftm-live-map", activity: "ftm-mission-logs", analytics: "ftm-analytics" };
+        window.requestAnimationFrame(() => document.getElementById(targets[navigation.view])?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      } else {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    };
+    window.addEventListener("ftm-dashboard-view-change", handleViewChange);
+    return () => window.removeEventListener("ftm-dashboard-view-change", handleViewChange);
+  }, []);
+
+  useEffect(() => {
+    const handleActiveSection = (event: Event) => {
+      if (dashboardMode !== "scroll") return;
+      setDashboardView((event as CustomEvent<DashboardView>).detail);
+    };
+    window.addEventListener("ftm-dashboard-active-section", handleActiveSection);
+    return () => window.removeEventListener("ftm-dashboard-active-section", handleActiveSection);
+  }, [dashboardMode]);
+
+  useEffect(() => {
+    const handleKpiVisibilityShortcut = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        setHiddenKPIs(new Set());
+      } else if (event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        setHiddenKPIs(new Set(KPI_IDS));
+      }
+    };
+    window.addEventListener("keydown", handleKpiVisibilityShortcut);
+    return () => window.removeEventListener("keydown", handleKpiVisibilityShortcut);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -548,6 +565,7 @@ export default function Home() {
           routePlans: Array.isArray(data.routePlans) ? data.routePlans : [],
           drivers: Array.isArray(data.drivers) ? data.drivers : [],
         });
+        setSnapshotLoaded(true);
         setParcels(Array.isArray(data.parcels) ? data.parcels : []);
         setFuelLogs(Array.isArray(data.fuelLogs) ? data.fuelLogs : []);
         setCostEntries(Array.isArray(data.costEntries) ? data.costEntries : []);
@@ -573,23 +591,6 @@ export default function Home() {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, []);
-
-  useEffect(() => {
-    const handleDashboardShortcuts = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-
-      if (event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        setHiddenKPIs(new Set());
-      } else if (event.key.toLowerCase() === "h") {
-        event.preventDefault();
-        setHiddenKPIs(new Set(KPI_IDS));
-      }
-    };
-
-    window.addEventListener("keydown", handleDashboardShortcuts);
-    return () => window.removeEventListener("keydown", handleDashboardShortcuts);
   }, []);
 
   if (error) {
@@ -623,19 +624,23 @@ export default function Home() {
     .map((trip) => [String(trip.id), trip])).values());
   const activeTrips = uniqueTrips.filter((trip) => isOperationalTrip({ id: trip.id, status: trip.status }));
   const activeTripsCount = activeTrips.length;
-  const activeVehiclesCount = uniqueVehicles.filter((vehicle) => /^(active|moving|in transit|assigned)$/i.test(String(vehicle.status ?? "").replace(/[_-]+/g, " ").trim())).length;
+  const fleetStatus = calculateFleetStatus(uniqueVehicles);
+  const activeVehiclesCount = fleetStatus.parts.find((part) => part.label === "In use")?.count ?? 0;
   const pendingBookingsCount = snapshot.bookings.filter((booking) => /^pending$/i.test(String(booking.status ?? "").trim())).length;
   const totalVehiclesCount = uniqueVehicles.length;
-  const totalTripsCount = uniqueTrips.length;
   const totalBookingsCount = snapshot.bookings.length;
-  const totalDriversCount = new Set(snapshot.drivers.map((driver) => driver.id).filter(Boolean)).size;
+  const assignedDriverIds = new Set([
+    ...uniqueVehicles.map((vehicle) => vehicle.driver_id).filter((id): id is string => Boolean(id)),
+    ...uniqueTrips.filter(isOperationalTrip).map((trip) => trip.driverId || trip.driver_id).filter((id): id is string => Boolean(id)),
+  ].map(String));
+  const driversAssignedCount = assignedDriverIds.size;
 
   // Calculate real metrics
-  const fuelConsumptionData = calculateFuelConsumptionData(uniqueTrips);
+  const fuelConsumptionData = calculateFuelLogData(fuelLogs);
   const costBreakdownData = calculateCostBreakdownData(costEntries);
   const fleetUtilizationData = calculateFleetUtilizationData(uniqueVehicles);
   const deliveryPerformanceData = calculateDeliveryPerformanceData(uniqueTrips);
-  const warehouseThroughputData = calculateWarehouseThroughputData(snapshot.bookings);
+  const bookingActivityData = calculateBookingActivityData(snapshot.bookings);
   const driverPerformanceData = calculateDriverPerformanceData(uniqueTrips, snapshot.drivers);
 
   // Calculate KPI values from real data
@@ -654,75 +659,33 @@ export default function Home() {
     ? (validOnTimeOutcomes.filter(Boolean).length / validOnTimeOutcomes.length * 100).toFixed(1)
     : null;
   
-  const systemHealth = snapshot.vehicles.length > 0 && snapshot.trips.length > 0
-    ? "Optimal" 
-    : (snapshot.vehicles.length > 0 ? "Good" : "Offline");
+  const dashboardDataHealth = sourceErrors.length > 0 ? "Partial" : "Connected";
 
   // Calculate parcel-related KPI values
   const totalParcelsCount = parcels.length;
   // Calculate fuel management KPI values
-  const totalFuelReported = fuelLogs.reduce((sum, log) => sum + (Number(log.liters) || 0), 0);
+  const validFuelLogs = fuelLogs.filter((log) => log.liters != null && Number.isFinite(Number(log.liters)) && Number(log.liters) >= 0);
+  const totalFuelReported = validFuelLogs.reduce((sum, log) => sum + Number(log.liters), 0);
   // Calculate cost analysis KPI values
-  const totalOperatingCost = costEntries.reduce((sum, entry) => sum + (Number(entry.amount ?? entry.cost ?? 0) || 0), 0);
-  const driverAllowanceCost = costEntries.filter((entry) => /driver\s*allowance|allowance/i.test(String(entry.category || ""))).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-  const mobileDataCost = costEntries.filter((entry) => /mobile\s*data|data\s*(?:&|and)?\s*internet|internet/i.test(String(entry.category || ""))).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-  const snapshotPercentage = (count: number, total: number) =>
-    total > 0 ? `${((count / total) * 100).toFixed(1)}%` : "—";
-  const kpiPercentages: Record<string, string> = {
-    "active-vehicles": snapshotPercentage(activeVehiclesCount, totalVehiclesCount),
-    "in-transit": snapshotPercentage(activeTripsCount, totalTripsCount),
-    "pending-bookings": snapshotPercentage(pendingBookingsCount, totalBookingsCount),
-    "total-vehicles": totalVehiclesCount > 0 ? "100%" : "—",
-    "completed-trips": snapshotPercentage(completedTrips, totalTripsCount),
-    "total-bookings": totalBookingsCount > 0 ? "100%" : "—",
-    "total-drivers": totalDriversCount > 0 ? "100%" : "—",
-    "fleet-efficiency": "—",
-    "on-time-rate": onTimeRate == null ? "—" : `${onTimeRate}%`,
-    "system-health": "—",
-    "total-parcels": totalParcelsCount > 0 ? "100%" : "—",
-    "total-fuel": "—",
-    "operating-cost": "—",
-  };
-
-  const toggleKPIVisibility = (kpiId: string) => {
-    const newHidden = new Set(hiddenKPIs);
-    if (newHidden.has(kpiId)) {
-      newHidden.delete(kpiId);
-    } else {
-      newHidden.add(kpiId);
-    }
-    setHiddenKPIs(newHidden);
-  };
-
-  const renderKPIValue = (kpiId: string, value: string | number) => {
-    if (hiddenKPIs.has(kpiId)) {
-      return "***";
-    }
-    return value;
-  };
-
-  const renderKPITrend = (kpiId: string) => (
-    <span className="ml-1 text-[10px] font-bold text-slate-400" title="Current snapshot percentage">
-      → {kpiPercentages[kpiId] ?? "—"}
-    </span>
-  );
-
+  const expenseEntries = costEntries.filter((entry) => !isRevenueCategory(entry.category));
+  const hasMissingExpenseAmounts = expenseEntries.some((entry) => entry.amount == null && entry.cost == null || !Number.isFinite(Number(entry.amount ?? entry.cost)));
+  const totalOperatingCost = expenseEntries.reduce((sum, entry) => {
+    const amount = Number(entry.amount ?? entry.cost);
+    return Number.isFinite(amount) ? sum + amount : sum;
+  }, 0);
+  const driverAllowanceCost = expenseEntries.filter((entry) => /allowance/i.test(costEntrySearchText(entry))).reduce((sum, entry) => {
+    const amount = Number(entry.amount ?? entry.cost);
+    return Number.isFinite(amount) ? sum + amount : sum;
+  }, 0);
+  const mobileDataCost = expenseEntries.filter((entry) => /mobile\s*data|data\s*(?:&|and)?\s*internet|internet|cellular\s*data/i.test(costEntrySearchText(entry))).reduce((sum, entry) => {
+    const amount = Number(entry.amount ?? entry.cost);
+    return Number.isFinite(amount) ? sum + amount : sum;
+  }, 0);
+  const allowanceEntries = expenseEntries.filter((entry) => /allowance/i.test(costEntrySearchText(entry)));
+  const dataExpenseEntries = expenseEntries.filter((entry) => /mobile\s*data|data\s*(?:&|and)?\s*internet|internet|cellular\s*data/i.test(costEntrySearchText(entry)));
+  const hasMissingAllowanceAmount = allowanceEntries.some((entry) => entry.amount == null && entry.cost == null || !Number.isFinite(Number(entry.amount ?? entry.cost)));
+  const hasMissingDataExpenseAmount = dataExpenseEntries.some((entry) => entry.amount == null && entry.cost == null || !Number.isFinite(Number(entry.amount ?? entry.cost)));
   const allowedNavPaths = profile.role ? getAllowedNavPaths(profile.role) : [];
-  const now = new Date();
-  const vehiclesOnTripsSeries = dailySeries(now, 14, (start, end) => new Set(uniqueTrips
-    .filter((trip) => inRange(tripCreatedAt(trip), start, end))
-    .map((trip) => trip.vehicleId || trip.vehicle_id)
-    .filter(Boolean)).size);
-  const tripsPerDaySeries = dailySeries(now, 14, (start, end) => uniqueTrips.filter((trip) => inRange(tripCreatedAt(trip), start, end)).length);
-  const bookingsPerDaySeries = dailySeries(now, 14, (start, end) => snapshot.bookings.filter((booking) => inRange(parseDate(booking.created_at), start, end)).length);
-  const onTimeSeries = carryForward(dailySeries(now, 14, (start, end) => {
-    const outcomes = completedTripRows
-      .filter((trip) => inRange(tripCompletionTime(trip), start, end))
-      .map(onTimeOutcome)
-      .filter((value): value is boolean => value !== null);
-    return outcomes.length ? Math.round((outcomes.filter(Boolean).length / outcomes.length) * 1000) / 10 : null;
-  }));
-  const fleetStatus = calculateFleetStatus(uniqueVehicles);
 
   if (dashboardFullscreen) {
     return (
@@ -741,141 +704,113 @@ export default function Home() {
     );
   }
 
-  const featuredKPIs: Array<{ id: string; label: string; icon: string; badge: string; badgeClass: string; value: string | number; series: number[]; change: string | null; caption: string }> = [
-    { id: "active-vehicles", label: "Active Vehicles", icon: "directions_car", badge: "Live", badgeClass: "bg-pink-50 text-pink-700", value: activeVehiclesCount, series: vehiclesOnTripsSeries, change: weekOverWeek(vehiclesOnTripsSeries), caption: "vehicles on trips / day" },
-    { id: "in-transit", label: "Active Trips", icon: "alt_route", badge: "Active", badgeClass: "bg-emerald-50 text-emerald-700", value: activeTripsCount, series: tripsPerDaySeries, change: weekOverWeek(tripsPerDaySeries), caption: "trips created / day" },
-    { id: "pending-bookings", label: "Pending Bookings", icon: "book_online", badge: "Queue", badgeClass: "bg-amber-50 text-amber-700", value: pendingBookingsCount, series: bookingsPerDaySeries, change: weekOverWeek(bookingsPerDaySeries), caption: "bookings created / day" },
-    { id: "on-time-rate", label: "On-Time Rate", icon: "trending_up", badge: "KPI", badgeClass: "bg-pink-50 text-pink-700", value: onTimeRate != null ? `${onTimeRate}%` : "No data", series: onTimeSeries, change: weekOverWeek(onTimeSeries, true), caption: "on-time % / day" },
+  const fleetCount = (label: string) => fleetStatus.parts.find((part) => part.label === label)?.count ?? 0;
+  const sourceUnavailable = (source: string) => sourceErrors.some((entry) => entry.toLowerCase().startsWith(`${source.toLowerCase()} unavailable:`));
+  const metricValue = (value: string | number, source?: string) => !snapshotLoaded ? "Loading" : source && sourceUnavailable(source) ? "Unavailable" : value;
+  const availableVehiclesCount = fleetCount("Available");
+  const vehiclesInUseCount = fleetCount("In use");
+  const maintenanceVehiclesCount = fleetCount("Maintenance");
+  const delayedTripsCount = uniqueTrips.filter((trip) => /delay|late|exception|failed|issue/i.test(String(trip.status || ""))).length;
+  const dashboardKpis: Array<{ id: string; label: string; icon: string; value: string | number; note: string; href: string }> = [
+    { id: "active-vehicles", label: "Active Vehicles", icon: "directions_car", value: metricValue(activeVehiclesCount), note: "In service", href: "/fvm/inventory" },
+    { id: "in-transit", label: "Active Trips", icon: "alt_route", value: metricValue(activeTripsCount), note: "Currently in progress", href: "/vrds/missions" },
+    { id: "pending-bookings", label: "Pending Bookings", icon: "book_online", value: metricValue(pendingBookingsCount, "Bookings"), note: "Awaiting action", href: "/vrds/bookings" },
+    { id: "on-time-rate", label: "On-Time Delivery Rate", icon: "trending_up", value: !snapshotLoaded ? "Loading" : onTimeRate == null ? "No data" : `${onTimeRate}%`, note: "Completed trips with recorded outcome", href: "/vrds/missions" },
+    { id: "total-vehicles", label: "Total Vehicles", icon: "local_shipping", value: metricValue(totalVehiclesCount), note: "Registered fleet", href: "/fvm/inventory" },
+    { id: "available-vehicles", label: "Available Vehicles", icon: "check_circle", value: metricValue(availableVehiclesCount), note: "Ready for dispatch", href: "/fvm/inventory" },
+    { id: "vehicles-in-use", label: "Vehicles In Use", icon: "local_shipping", value: metricValue(vehiclesInUseCount), note: "Assigned or on trip", href: "/fvm/inventory" },
+    { id: "vehicles-maintenance", label: "Vehicles Under Maintenance", icon: "build", value: metricValue(maintenanceVehiclesCount), note: "Service or repair status", href: "/fvm/maintenance" },
+    { id: "completed-trips", label: "Completed Trips", icon: "task_alt", value: metricValue(completedTrips), note: "Completed or delivered", href: "/vrds/history" },
+    { id: "delayed-trips", label: "Delayed Trips", icon: "schedule", value: metricValue(delayedTripsCount), note: "Marked delayed or exception", href: "/vrds/missions" },
+    { id: "total-bookings", label: "Total Bookings", icon: "receipt_long", value: metricValue(totalBookingsCount, "Bookings"), note: "All booking records", href: "/vrds/bookings" },
+    { id: "total-drivers", label: "Drivers Assigned", icon: "badge", value: metricValue(driversAssignedCount), note: "Distinct assigned drivers", href: "/driver/performance" },
+    { id: "total-parcels", label: "Total Parcels", icon: "inventory_2", value: metricValue(totalParcelsCount, "Parcels"), note: "Parcel records", href: "/vrds/parcels" },
+    { id: "fleet-utilization", label: "Fleet Utilization", icon: "donut_large", value: !snapshotLoaded ? "Loading" : !fleetStatus.classifiedTotal ? "No data" : `${fleetStatus.utilized}%`, note: "In-use share of vehicles with a known status", href: "/fvm/analytics" },
+    { id: "fleet-efficiency", label: "Fleet Efficiency", icon: "bolt", value: !snapshotLoaded ? "Loading" : efficiencyFuelLiters > 0 ? `${fleetEfficiency} km/L` : "No data", note: "Measured distance per fuel used", href: "/fvm/analytics" },
+    { id: "total-fuel", label: "Reported Fuel Volume", icon: "local_gas_station", value: metricValue(fuelLogs.length && !validFuelLogs.length ? "No data" : fuelLogs.length !== validFuelLogs.length ? "Incomplete" : `${totalFuelReported.toLocaleString("en-PH", { maximumFractionDigits: 1 })} L`, "Fuel records"), note: fuelLogs.length !== validFuelLogs.length ? "One or more fuel logs lack valid liters" : "All recorded fuel log liters", href: "/fuel" },
+    { id: "operating-cost", label: "Operating Cost", icon: "account_balance", value: metricValue(hasMissingExpenseAmounts ? "Incomplete" : `\u20B1${totalOperatingCost.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, "Cost entries"), note: hasMissingExpenseAmounts ? "Some expense amounts are missing" : "Recorded expenses · revenue excluded", href: "/cost" },
+    { id: "driver-allowance", label: "Driver Allowance", icon: "payments", value: metricValue(hasMissingAllowanceAmount ? "Incomplete" : `\u20B1${driverAllowanceCost.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, "Cost entries"), note: "Allowance identified in category or details", href: "/cost" },
+    { id: "mobile-data", label: "Data and Internet Expenses", icon: "wifi", value: metricValue(hasMissingDataExpenseAmount ? "Incomplete" : `\u20B1${mobileDataCost.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, "Cost entries"), note: "Identified from category and cost details", href: "/cost" },
+    { id: "system-health", label: "Dashboard Data Health", icon: "health_and_safety", value: snapshotLoaded ? dashboardDataHealth : "Loading", note: sourceErrors.length ? "One or more data sources reported errors" : "Dashboard API sources responded", href: "/alerts" },
   ];
-
-  const compactKPIs: Array<{ id: string; label: string; icon: string; badge: string; badgeClass: string; value: string | number }> = [
-    { id: "total-vehicles", label: "Total Vehicles", icon: "local_shipping", badge: "Fleet", badgeClass: "bg-pink-50 text-pink-700", value: totalVehiclesCount },
-    { id: "completed-trips", label: "Completed Trips", icon: "done", badge: "Done", badgeClass: "bg-emerald-50 text-emerald-700", value: completedTrips },
-    { id: "total-bookings", label: "Total Bookings", icon: "receipt_long", badge: "Orders", badgeClass: "bg-pink-50 text-pink-700", value: totalBookingsCount },
-    { id: "total-drivers", label: "Drivers Assigned", icon: "badge", badge: "Staff", badgeClass: "bg-pink-50 text-pink-700", value: totalDriversCount },
-    { id: "fleet-efficiency", label: "Fleet Efficiency", icon: "bolt", badge: "Avg", badgeClass: "bg-emerald-50 text-emerald-700", value: efficiencyFuelLiters > 0 ? `${fleetEfficiency} km/L` : fleetEfficiency },
-    { id: "system-health", label: "System Health", icon: "health_and_safety", badge: "100%", badgeClass: "bg-emerald-50 text-emerald-700", value: systemHealth },
-    { id: "total-parcels", label: "Total Parcels", icon: "local_shipping", badge: "Count", badgeClass: "bg-blue-50 text-blue-700", value: totalParcelsCount },
-    { id: "total-fuel", label: "Reported Fuel Volume", icon: "local_gas_station", badge: "Fuel log", badgeClass: "bg-amber-50 text-amber-700", value: `${totalFuelReported.toFixed(1)}L` },
-    { id: "operating-cost", label: "Operating Cost", icon: "account_balance", badge: "Cost", badgeClass: "bg-red-50 text-red-700", value: `₱${totalOperatingCost.toFixed(2)}` },
-    { id: "driver-allowance", label: "Driver Allowance", icon: "payments", badge: "Driver", badgeClass: "bg-violet-50 text-violet-700", value: `₱${driverAllowanceCost.toFixed(2)}` },
-    { id: "mobile-data", label: "Data & Internet", icon: "wifi", badge: "Data", badgeClass: "bg-sky-50 text-sky-700", value: `₱${mobileDataCost.toFixed(2)}` },
-  ];
-
   const heroActions = [
     { label: "Plan Route", href: "/vrds/route-planning", icon: "route", primary: true },
     { label: "Assign Booking", href: "/vrds/bookings", icon: "assignment", primary: false },
     { label: "View Alerts", href: "/alerts", icon: "notifications", primary: false },
   ].filter((action) => allowedNavPaths.includes(action.href));
-
   return (
-    <div className="min-h-screen flex flex-col text-on-background font-sans w-full">
+    <div className={`${dashboardMode === "focus" && dashboardView === "live-map" ? "h-dvh overflow-hidden" : "min-h-screen"} flex flex-col text-on-background font-sans w-full`}>
       <GlobalNavbar />
 
-      <main className="ftm-dash-v1 flex-1 w-full space-y-5 px-4 pb-8 pt-1 sm:px-6 lg:px-8">
-        {sourceErrors.length > 0 && <div role="status" className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 sm:flex-row sm:items-start sm:justify-between"><div><p className="font-bold">Some dashboard sources could not be loaded</p><ul className="mt-1 list-inside list-disc">{sourceErrors.map((sourceError) => <li key={sourceError}>{sourceError}</li>)}</ul><p className="mt-1 text-[10px]">Available trip and vehicle data is still shown; affected module metrics may be incomplete.</p></div><button type="button" onClick={() => window.location.reload()} className="shrink-0 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-[10px] font-bold hover:bg-amber-100">Retry</button></div>}
+      <main className={`ftm-dash-v1 w-full ${dashboardMode === "focus" && dashboardView === "live-map" ? "h-[calc(100dvh-120px)] min-h-0 p-2 md:h-[calc(100dvh-76px)] md:p-3" : "flex-1 space-y-5 px-4 pb-8 pt-1 sm:px-6 lg:px-8"}`}>
+        {(dashboardMode === "scroll" || dashboardView === "overview") && (
+          <div key="overview" className="dashboard-view-in space-y-3">
+        {sourceErrors.length > 0 && <div role="status" className="ftm-data-warning"><span className="material-symbols-outlined" aria-hidden="true">warning</span><div className="min-w-0 flex-1"><p className="font-bold">Some dashboard data is unavailable</p><p className="mt-0.5 text-amber-800">{sourceErrors.join(" \u00B7 ")} {"\u00B7"} affected metrics may be incomplete.</p></div><button type="button" onClick={() => window.location.reload()} className="ftm-retry">Retry</button></div>}
 
-        {/* Hero */}
-        <section id="ftm-dashboard-top" className="ftm-hero relative flex scroll-mt-24 flex-col gap-6 overflow-hidden rounded-[24px] p-7 text-white xl:flex-row xl:items-center xl:justify-between">
-          <svg aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full opacity-20" width="420" viewBox="0 0 420 180" fill="none">
-            <circle cx="330" cy="40" r="120" stroke="#fff" strokeWidth="1.5" />
-            <circle cx="330" cy="40" r="80" stroke="#fff" strokeWidth="1.5" />
-            <circle cx="330" cy="40" r="40" stroke="#fff" strokeWidth="1.5" />
-          </svg>
-          <div className="relative">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-bold">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-              Live Telemetry
-            </span>
-            <h1 className="mt-3 text-3xl font-extrabold tracking-tight">Welcome back, {firstNameOf(profile.name)} 👋</h1>
-            <p className="mt-1 max-w-xl text-sm text-white/80">Logistics Command Center — real-time dispatch overview, vehicle tracking, cost analysis and fleet optimization at a glance.</p>
+        <section id="ftm-dashboard-top" className="ftm-hero relative flex scroll-mt-32 flex-col gap-3 overflow-hidden rounded-2xl p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+          <div className="ftm-hero-route" aria-hidden="true"><span /><span /><span /></div>
+          <div className="relative min-w-0">
+            <span className="ftm-hero-eyebrow"><span className="ftm-live-dot" /> Fleet operations</span>
+            <h1 className="mt-1 text-xl font-bold tracking-tight">Welcome back, {firstNameOf(profile.name)}</h1>
+            <p className="mt-0.5 max-w-xl text-xs text-slate-600">Your dispatch, fleet activity, and service performance at a glance.</p>
           </div>
-          {heroActions.length > 0 && (
-            <div className="relative flex shrink-0 flex-wrap gap-3">
-              {heroActions.map((action) => (
-                <Link
-                  key={action.href}
-                  href={action.href}
-                  className={action.primary
-                    ? "flex h-11 items-center gap-2 rounded-full bg-[#ffffff] px-5 text-sm font-bold text-[#b80049] hover:bg-pink-50"
-                    : "flex h-11 items-center gap-2 rounded-full border border-white/30 bg-white/15 px-5 text-sm font-bold text-white hover:bg-white/25"}
-                >
-                  <span className="material-symbols-outlined text-[20px]">{action.icon}</span>
-                  {action.label}
-                </Link>
-              ))}
-            </div>
-          )}
+          {heroActions.length > 0 && <div className="relative flex shrink-0 flex-wrap gap-2">{heroActions.map((action) => <Link key={action.href} href={action.href} className={action.primary ? "ftm-action ftm-action-primary" : "ftm-action ftm-action-secondary"}><span className="material-symbols-outlined text-[18px]" aria-hidden="true">{action.icon}</span>{action.label}</Link>)}</div>}
         </section>
 
-        {/* Featured KPIs (click a card to hide/show its value; Ctrl+S shows all, Ctrl+H hides all) */}
-        <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {featuredKPIs.map((kpi) => (
-            <button key={kpi.id} type="button" onClick={() => toggleKPIVisibility(kpi.id)} className="ftm-card p-5 text-left transition-colors hover:border-pink-300">
-              <div className="flex items-center justify-between">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#fff0f6] text-[#b80049]">
-                  <span className="material-symbols-outlined text-[20px]">{kpi.icon}</span>
-                </span>
-                <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${kpi.badgeClass}`}>{kpi.badge}</span>
-              </div>
-              <div className="mt-4 text-sm font-semibold text-slate-500">{kpi.label}</div>
-              <div className="mt-1 flex items-end justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-3xl font-extrabold tracking-tight text-slate-900">{renderKPIValue(kpi.id, kpi.value)}{renderKPITrend(kpi.id)}</div>
-                  <div className="mt-0.5 text-xs font-bold">
-                    {kpi.change
-                      ? <span className={kpi.change.startsWith("−") ? "text-red-500" : "text-emerald-600"}>{kpi.change}</span>
-                      : <span className="text-slate-400">—</span>}
-                    <span className="ml-1 font-medium text-slate-500">vs last wk</span>
-                  </div>
-                </div>
-                <Sparkline values={kpi.series} title={`Last 8 days: ${kpi.caption}`} />
-              </div>
-            </button>
-          ))}
-        </section>
-
-        {/* Remaining KPIs */}
-        <section>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-extrabold text-slate-900">More fleet KPIs</h2>
-            <span className="text-xs text-slate-500">Click a card to hide/show its value</span>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {compactKPIs.map((kpi) => (
-              <button key={kpi.id} type="button" onClick={() => toggleKPIVisibility(kpi.id)} className="ftm-card ftm-card-sm p-3.5 text-left transition-colors hover:border-pink-300">
-                <div className="flex items-center justify-between text-[#b80049]">
-                  <span className="material-symbols-outlined text-[20px]">{kpi.icon}</span>
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${kpi.badgeClass}`}>{kpi.badge}</span>
-                </div>
-                <div className="mt-2 text-[17px] font-extrabold leading-tight text-slate-900">{renderKPIValue(kpi.id, kpi.value)}{renderKPITrend(kpi.id)}</div>
-                <div className="mt-0.5 text-[11px] font-semibold text-slate-500">{kpi.label}</div>
+        <section aria-label="Fleet and transportation metrics" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+          {dashboardKpis.map((kpi) => {
+            const hidden = hiddenKPIs.has(kpi.id);
+            return (
+              <button key={kpi.id} type="button" className="ftm-kpi-unified text-left" aria-pressed={hidden} aria-label={`${hidden ? "Show" : "Hide"} ${kpi.label}; ${hidden ? "value hidden" : `current value ${kpi.value}`}`} onClick={() => setHiddenKPIs((current) => {
+                const next = new Set(current);
+                if (next.has(kpi.id)) next.delete(kpi.id);
+                else next.add(kpi.id);
+                return next;
+              })}>
+                <span className="ftm-kpi-unified-icon" aria-hidden="true"><span className="material-symbols-outlined">{kpi.icon}</span></span>
+                <span className="ftm-kpi-unified-label" title={kpi.label}>{kpi.label}</span>
+                <span className={`ftm-kpi-unified-value ${hidden ? "is-hidden" : ""}`} title={hidden ? "Metric hidden · click to show" : "Click to hide value"}>{hidden ? "****" : kpi.value}</span>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </section>
+          </div>
+        )}
 
         {/* Live Fleet Map + Fleet Utilization + Fuel Consumption */}
-        <section id="ftm-live-map" className="grid scroll-mt-24 grid-cols-1 gap-5 xl:grid-cols-12">
-          <div className="ftm-card p-5 xl:col-span-7">
-            <MapSection 
-              trips={snapshot.trips}
-              vehicles={snapshot.vehicles}
-              bookings={snapshot.bookings}
-              parcels={parcels}
-              drivers={snapshot.drivers}
-              routePlans={snapshot.routePlans ?? []}
-              isFullscreen={false}
-              onToggleFullscreen={() => setDashboardFullscreen(true)}
-            />
-          </div>
+        {(dashboardMode === "scroll" || dashboardView === "live-map") && (
+          <section id="ftm-live-map" key="live-map" className={`dashboard-view-in ${dashboardMode === "focus" ? "relative h-full min-h-0" : "scroll-mt-32 space-y-5 md:scroll-mt-24"}`}>
+            {dashboardMode === "scroll" && <div className="mb-3"><p className="text-[11px] font-bold uppercase tracking-[.16em] text-[#b80049]">Fleet operations</p><h2 className="mt-1 text-xl font-bold text-slate-950">Live Fleet Map</h2></div>}
+            <div className={dashboardMode === "focus" ? "h-full min-h-0" : "ftm-card p-4 sm:p-5"}>
+              <MapSection
+                trips={snapshot.trips}
+                vehicles={snapshot.vehicles}
+                bookings={snapshot.bookings}
+                parcels={parcels}
+                drivers={snapshot.drivers}
+                routePlans={snapshot.routePlans ?? []}
+                fillContainer={dashboardMode === "focus"}
+                onToggleFullscreen={() => setDashboardFullscreen(true)}
+              />
+            </div>
+          </section>
+        )}
 
-          <div className="flex flex-col gap-5 xl:col-span-5">
+        {(dashboardMode === "scroll" || dashboardView === "analytics") && (
+          <div id="ftm-analytics" key="analytics" className={`dashboard-view-in space-y-5 ${dashboardMode === "scroll" ? "scroll-mt-32 md:scroll-mt-24" : ""}`}>
+          <header className="flex flex-col gap-1 border-b border-pink-100 pb-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[.16em] text-[#b80049]">Fleet insights</p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">Analytics</h1>
+              <p className="mt-1 text-sm text-slate-600">Utilization, fuel, delivery performance, costs, and fleet resources.</p>
+            </div>
+          </header>
+          <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
             <div className="ftm-card p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Fleet Utilization</h3>
-                  <p className="text-xs text-slate-500">Status across categories</p>
+                  <h3 className="text-sm font-bold text-slate-900">Fleet Status</h3>
+                  <p className="text-xs text-slate-500">In-use share among vehicles with a recognized status</p>
                 </div>
                 <span className="rounded-xl bg-pink-50 p-2 text-[#b80049]">
                   <span className="material-symbols-outlined text-[18px]">bar_chart</span>
@@ -885,9 +820,9 @@ export default function Home() {
                 <div className="mt-3 flex items-center gap-6">
                   <div className="relative shrink-0">
                     <Donut parts={fleetStatus.parts} size={132} thickness={18} />
-                    <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <div className="text-2xl font-extrabold text-slate-900">{fleetStatus.utilized}%</div>
-                      <div className="text-[10px] font-semibold text-slate-500">utilized</div>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <div className="text-2xl font-extrabold text-slate-900">{fleetStatus.classifiedTotal ? `${fleetStatus.utilized}%` : "—"}</div>
+                      <div className="text-[10px] font-semibold text-slate-500">in use</div>
                     </div>
                   </div>
                   <div className="flex-1 space-y-2 text-sm">
@@ -895,7 +830,7 @@ export default function Home() {
                       <div key={part.label} className="flex items-center gap-2">
                         <span className="h-3 w-3 rounded-full" style={{ background: part.color }} />
                         <span className="font-semibold text-slate-700">{part.label}</span>
-                        <span className="ml-auto font-extrabold text-slate-900">{part.count} · {part.percent}%</span>
+                        <span className="ml-auto font-extrabold text-slate-900">{part.count} {"\u00B7"} {part.percent}%</span>
                       </div>
                     ))}
                   </div>
@@ -909,10 +844,12 @@ export default function Home() {
                     <BarChart data={fleetUtilizationData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                       <XAxis dataKey="category" tick={{ fontSize: 9, fill: "#64748b" }} interval={0} angle={-15} textAnchor="end" height={30} />
-                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
+                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} allowDecimals={false} />
                       <Tooltip contentStyle={{ backgroundColor: "#ffffff", borderRadius: 12, border: "1px solid #fbcfe8" }} />
-                      <Bar dataKey="active" name="Active" fill="#b80049" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="idle" name="Idle" fill="#f472b6" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="active" name="In use" fill="#b80049" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="idle" name="Available" fill="#f472b6" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="maintenance" name="Maintenance" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="unclassified" name="Unclassified" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -922,15 +859,15 @@ export default function Home() {
             <div className="ftm-card p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Fuel Consumption</h3>
-                  <p className="text-xs text-slate-500">Weekly volume (L)</p>
+                  <h3 className="text-sm font-bold text-slate-900">Fuel Recorded</h3>
+                  <p className="text-xs text-slate-500">Fuel log entries · last 7 days (L)</p>
                 </div>
                 <span className="p-2 rounded-xl bg-pink-50 text-[#b80049]">
                   <span className="material-symbols-outlined text-[18px]">local_gas_station</span>
                 </span>
               </div>
               <div className="h-[210px] w-full">
-                {fuelConsumptionData.length === 0 ? <div className="grid h-full place-items-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 text-center text-[11px] text-slate-500">No actual consumed-fuel measurements are available for this period. Refueling and purchase liters are excluded.</div> :
+                {fuelConsumptionData.length === 0 ? <div className="grid h-full place-items-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 text-center text-[11px] text-slate-500">{sourceUnavailable("Fuel records") ? "Fuel log data is unavailable." : "No dated fuel log records are available for the last 7 days."}</div> :
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={fuelConsumptionData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                     <defs>
@@ -949,7 +886,6 @@ export default function Home() {
                 }
               </div>
             </div>
-          </div>
         </section>
 
         {/* Charts row */}
@@ -957,33 +893,31 @@ export default function Home() {
           <div className="ftm-card p-5 flex flex-col justify-between">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Warehouse Throughput</h3>
-                <p className="text-xs text-slate-500">Inbound vs outbound</p>
+                  <h3 className="text-sm font-bold text-slate-900">Booking Activity</h3>
+                <p className="text-xs text-slate-500">Bookings created today · local time</p>
               </div>
               <span className="p-2 rounded-xl bg-pink-50 text-[#b80049]">
-                <span className="material-symbols-outlined text-[18px]">warehouse</span>
+                <span className="material-symbols-outlined text-[18px]">event_available</span>
               </span>
             </div>
             <div className="h-[180px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={warehouseThroughputData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+              {bookingActivityData.length ? <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={bookingActivityData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis dataKey="hour" tick={{ fontSize: 10, fill: "#64748b" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "#64748b" }} />
+                  <YAxis tick={{ fontSize: 10, fill: "#64748b" }} allowDecimals={false} />
                   <Tooltip contentStyle={{ backgroundColor: "#ffffff", borderRadius: 12, border: "1px solid #fbcfe8" }} />
-                  <Legend wrapperStyle={{ fontSize: "10px" }} />
-                  <Bar dataKey="inbound" name="Inbound" fill="#b80049" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="outbound" name="Outbound" fill="#f472b6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="bookings" name="Bookings created" fill="#b80049" radius={[4, 4, 0, 0]} />
                 </ComposedChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer> : <div className="grid h-[180px] place-items-center text-center text-xs text-slate-500">{sourceUnavailable("Bookings") ? "Booking data is unavailable." : "No dated bookings were created today."}</div>}
             </div>
           </div>
 
           <div className="ftm-card p-5 flex flex-col justify-between">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Driver Performance</h3>
-                <p className="text-xs text-slate-500">Completed, active, and delayed trips</p>
+                <h3 className="text-sm font-bold text-slate-900">Driver Trip Activity</h3>
+                <p className="text-xs text-slate-500">Recorded trips by assigned driver</p>
               </div>
               <span className="p-2 rounded-xl bg-pink-50 text-[#b80049]">
                 <span className="material-symbols-outlined text-[18px]">badge</span>
@@ -1021,7 +955,7 @@ export default function Home() {
               </span>
             </div>
             <div className="h-[210px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              {deliveryPerformanceData.length ? <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={deliveryPerformanceData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#64748b" }} />
@@ -1031,7 +965,7 @@ export default function Home() {
                   <Bar dataKey="onTime" name="On-Time %" fill="#ec2188" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="delayed" name="Delayed %" fill="#fda4af" radius={[4, 4, 0, 0]} />
                 </BarChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer> : <div className="grid h-[210px] place-items-center px-3 text-center text-xs text-slate-500">No completed trips have both a completion time and recorded delivery deadline.</div>}
             </div>
           </div>
 
@@ -1039,7 +973,7 @@ export default function Home() {
             <div className="flex items-center justify-between mb-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Fleet Cost Breakdown</h3>
-                <p className="text-xs text-slate-500">OpEx distribution</p>
+                <p className="text-xs text-slate-500">Recorded expenses by category · revenue excluded</p>
               </div>
               <span className="p-2 rounded-xl bg-pink-50 text-[#b80049]">
                 <span className="material-symbols-outlined text-[18px]">pie_chart</span>
@@ -1070,7 +1004,7 @@ export default function Home() {
                   />
                   <Legend iconSize={7} wrapperStyle={{ fontSize: "10px" }} />
                 </PieChart>
-              </ResponsiveContainer> : <div className="flex h-full items-center justify-center text-center text-xs text-slate-500">No cost data available.</div>}
+              </ResponsiveContainer> : <div className="flex h-full items-center justify-center text-center text-xs text-slate-500">{sourceUnavailable("Cost entries") ? "Cost records are unavailable." : "No cost data available."}</div>}
             </div>
           </div>
         </section>
@@ -1103,13 +1037,29 @@ export default function Home() {
             />
           </div>
         </section>
+          </div>
+        )}
 
-        <section id="ftm-mission-logs" className="ftm-card scroll-mt-24 p-5">
-          <MissionLogs trips={snapshot.trips} />
-        </section>
+        {(dashboardMode === "scroll" || dashboardView === "activity") && (
+          <div id="ftm-mission-logs" key="activity" className={`dashboard-view-in space-y-5 ${dashboardMode === "scroll" ? "scroll-mt-32 md:scroll-mt-24" : ""}`}>
+            <MissionLogs trips={snapshot.trips} />
+          </div>
+        )}
       </main>
 
-      <GlobalFooter />
+      {!(dashboardMode === "focus" && dashboardView === "live-map") && <GlobalFooter />}
+      {showBackToTop && dashboardView !== "live-map" && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
+          aria-label="Back to top"
+          title="Back to top"
+          data-cursor-ignore
+          className="back-to-top fixed bottom-6 left-1/2 z-[75] grid h-11 w-11 -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-pink-200 bg-white p-0 text-[#b80049] leading-none shadow-[0_8px_24px_rgba(81,16,48,0.16)] transition duration-200 hover:-translate-y-0.5 hover:border-pink-300 hover:bg-pink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b80049] focus-visible:ring-offset-2 active:translate-y-0"
+        >
+          <ArrowUp className="pointer-events-none block" size={19} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

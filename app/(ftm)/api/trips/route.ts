@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { buildTripPayload, isInTransitStatus, normalizeTrip, normalizeTripStop, notifyDriverTripAssigned, persistTripStops, updateRemoteParcelStatus, updateTripResources, validateTripAssignment } from "../../lib/server/ftmTrips";
@@ -6,6 +7,24 @@ import { isRoutePlanSchemaUnavailable, normalizeRoutePlan } from "../../lib/serv
 import { belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../lib/server/ftmCourier";
 
 export const dynamic = "force-dynamic";
+
+function isMissingRoutePlanLinkColumn(error: { message?: string; code?: string } | null) {
+  return Boolean(error && (
+    error.code === "PGRST204"
+    || /column .*route_plan_id|route_plan_id.*schema cache/i.test(error.message || "")
+  ));
+}
+
+async function syncRoutePlanTripLink(serviceClient: SupabaseClient, trip: Record<string, unknown>, updateStatus = false) {
+  const routePlanId = String(trip.route_plan_id || "");
+  if (!routePlanId || !trip.id) return;
+  const update: Record<string, unknown> = { trip_id: trip.id };
+  if (updateStatus) {
+    const assignmentReady = Boolean(trip.driver_id && trip.vehicle_id);
+    update.status = isInTransitStatus(trip.status) ? "in_progress" : assignmentReady ? "assigned" : "draft";
+  }
+  await serviceClient.from("route_plans").update(update).eq("id", routePlanId);
+}
 
 export async function GET(request: Request) {
   const auth = await authenticateFtmRequest(request);
@@ -175,6 +194,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "A vehicle must be assigned before a trip can be dispatched." }, { status: 400 });
   }
 
+  if (payload.route_plan_id) {
+    const linkedResult = await context.serviceClient.from("trips").select("*").eq("route_plan_id", payload.route_plan_id).maybeSingle();
+    if (linkedResult.data) {
+      await syncRoutePlanTripLink(context.serviceClient, linkedResult.data);
+      return NextResponse.json(normalizeTrip(linkedResult.data));
+    }
+    if (linkedResult.error && !isMissingRoutePlanLinkColumn(linkedResult.error)) {
+      return NextResponse.json({ error: `Unable to check for an existing route trip: ${linkedResult.error.message}` }, { status: 500 });
+    }
+  }
+
   let assignment;
   if (payload.driver_id || payload.vehicle_id) {
     try {
@@ -205,8 +235,40 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The selected driver has no dispatch profile yet. Apply the driver-profile backfill migration, then assign again." }, { status: 409 });
   }
   if (error?.code === "23505") {
-    const existing = await context.serviceClient.from("trips").select("*").eq("booking_id", payload.booking_id).maybeSingle();
-    if (!existing.error && existing.data) return NextResponse.json(normalizeTrip(existing.data));
+    const existingByRoute = payload.route_plan_id
+      ? await context.serviceClient.from("trips").select("*").eq("route_plan_id", payload.route_plan_id).maybeSingle()
+      : { data: null, error: null };
+    if (!existingByRoute.error && existingByRoute.data) {
+      await syncRoutePlanTripLink(context.serviceClient, existingByRoute.data);
+      return NextResponse.json(normalizeTrip(existingByRoute.data));
+    }
+
+    const existingById = await context.serviceClient.from("trips").select("*").eq("id", payload.id).maybeSingle();
+    if (!existingById.error && existingById.data && payload.route_plan_id) {
+      const existingRoutePlanId = String(existingById.data.route_plan_id || "");
+      const routePlanResult = await context.serviceClient.from("route_plans").select("id,trip_id").eq("id", payload.route_plan_id).maybeSingle();
+      const routePlanTripId = String(routePlanResult.data?.trip_id || "");
+      const deterministicSupplyTripId = payload.id === `SUPPLY-${payload.route_plan_id}`;
+      const belongsToRequestedPlan = existingRoutePlanId === payload.route_plan_id
+        || (!existingRoutePlanId && (routePlanTripId === payload.id || deterministicSupplyTripId));
+
+      if (belongsToRequestedPlan) {
+        let recoveredTrip = existingById.data;
+        if (!existingRoutePlanId) {
+          const recovery = await context.serviceClient.from("trips").update({ route_plan_id: payload.route_plan_id }).eq("id", payload.id).is("route_plan_id", null).select("*").maybeSingle();
+          if (!recovery.error && recovery.data) recoveredTrip = recovery.data;
+        }
+        await syncRoutePlanTripLink(context.serviceClient, { ...recoveredTrip, route_plan_id: payload.route_plan_id });
+        return NextResponse.json(normalizeTrip({ ...recoveredTrip, route_plan_id: payload.route_plan_id }));
+      }
+    } else if (!existingById.error && existingById.data && payload.booking_id && String(existingById.data.booking_id || "") === String(payload.booking_id)) {
+      return NextResponse.json(normalizeTrip(existingById.data));
+    }
+
+    const existingByBooking = payload.booking_id
+      ? await context.serviceClient.from("trips").select("*").eq("booking_id", payload.booking_id).maybeSingle()
+      : { data: null, error: null };
+    if (!existingByBooking.error && existingByBooking.data) return NextResponse.json(normalizeTrip(existingByBooking.data));
   }
   if (error) {
     const forbidden = /permission denied|not authorized|rls|jwt/i.test(error.message);
@@ -242,7 +304,7 @@ export async function POST(request: Request) {
   }
   const routePlanId = data.route_plan_id || payload.route_plan_id;
   if (routePlanId) {
-    await context.serviceClient.from("route_plans").update({ trip_id: data.id, status: isInTransitStatus(data.status) ? "in_progress" : "assigned" }).eq("id", routePlanId);
+    await syncRoutePlanTripLink(context.serviceClient, { ...data, route_plan_id: routePlanId }, true);
   }
   if (data.booking_id) await updateRemoteParcelStatus(context.serviceClient, data.booking_id, activeStatus ? "in_transit" : "booked");
   await persistTripStops(context.serviceClient, data.id, stops);

@@ -49,6 +49,7 @@ interface LeafletMapProps {
   focusPoints?: LatLng[];
   focusZoom?: number;
   focusMaxZoom?: number;
+  refreshTilesKey?: number;
   routeColor?: string;
   coloredPaths?: Array<{ points: LatLng[]; color: string; label?: string; dashArray?: string }>;
   onlyColoredPaths?: boolean;
@@ -107,6 +108,7 @@ export default function LeafletMap({
   focusPoints = [],
   focusZoom,
   focusMaxZoom = 14,
+  refreshTilesKey = 0,
   routeColor = "#b80049",
   coloredPaths = [],
   onlyColoredPaths = false,
@@ -135,6 +137,7 @@ export default function LeafletMap({
   const focusedKeyRef = useRef<string | null>(null);
   const focusPointsRef = useRef(focusPoints);
   const [mapReady, setMapReady] = useState(false);
+  const [tileLoadFailed, setTileLoadFailed] = useState(false);
   const onMapClickRef = useRef(onMapClick);
   const onMarkerClickRef = useRef(onMarkerClick);
 
@@ -191,13 +194,16 @@ export default function LeafletMap({
     L.control.zoom({ position: "topright" }).addTo(map);
 
     // Public OpenStreetMap basemap without a provider API key.
-    L.tileLayer(
+    const baseTiles = L.tileLayer(
       "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       {
         maxZoom: initialMapOptions.maxZoom,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }
-    ).addTo(map);
+    );
+    baseTiles.on("tileerror", () => setTileLoadFailed(true));
+    baseTiles.on("tileload", () => setTileLoadFailed(false));
+    baseTiles.addTo(map);
 
     markersLayerGroupRef.current = L.layerGroup().addTo(map);
     routesLayerGroupRef.current = L.layerGroup().addTo(map);
@@ -214,6 +220,14 @@ export default function LeafletMap({
       setMapReady(false);
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady || refreshTilesKey === 0) return;
+    map.eachLayer((layer) => {
+      if (layer instanceof L.TileLayer) layer.redraw();
+    });
+  }, [mapReady, refreshTilesKey]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -254,6 +268,19 @@ export default function LeafletMap({
     // Only set view on initial load, don't auto-pan on center/zoom changes
     // User controls view manually
   }, [center, zoom]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const container = mapContainerRef.current;
+    if (!map || !container || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(container);
+    const initialRefresh = window.setTimeout(() => map.invalidateSize({ pan: false }), 0);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(initialRefresh);
+    };
+  }, [mapReady]);
 
   // Update existing markers in place so live GPS fixes move smoothly.
   useEffect(() => {
@@ -439,8 +466,9 @@ export default function LeafletMap({
   }, [directionPath, initialPath, optimizedPath, paths, routeColor, coloredPaths, onlyColoredPaths, mapReady]);
 
   return (
-    <div style={{ position: "relative", display: "block", width: "100%", height: "100%", minHeight: "100%" }}>
+    <div className="relative block h-full min-h-full w-full">
       <div ref={mapContainerRef} className={className} style={{ width: "100%", height: "100%" }} />
+      {tileLoadFailed && <div role="status" className="absolute left-1/2 top-1/2 z-[1100] flex max-w-[min(360px,calc(100%-24px))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-xl border border-amber-200 bg-white/95 px-4 py-3 text-center text-xs text-slate-700 shadow-lg"><span>Map tiles are having trouble loading.</span><button type="button" onClick={() => mapInstanceRef.current?.eachLayer((layer) => { if (layer instanceof L.TileLayer) layer.redraw(); })} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">Retry map tiles</button></div>}
     </div>
   );
 }

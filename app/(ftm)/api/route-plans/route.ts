@@ -2,11 +2,10 @@ import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { getRouteLocationCoordinates, isWithinMetroManila } from "../../lib/metroManilaGeo";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
 import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
-import { syncRouteParcelLinks, validateRouteParcelSelection, validateRouteParcelSuggestions } from "../../lib/server/ftmParcels";
+import { FTM_PARCELS_SCHEMA_SETUP, syncRouteParcelLinks, validateRouteParcelSelection, validateRouteParcelSuggestions } from "../../lib/server/ftmParcels";
 import { createRoutePlanIdempotencyKey, isOpenRoutePlan, isRoutePlanSchemaUnavailable, normalizeRoutePlan, prepareRoutePlanPayload, upsertRoutePlan } from "../../lib/server/ftmRoutePlans";
-import { computeMatchingParcelSuggestions } from "../../lib/routeParcelSuggestions";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +53,7 @@ export async function GET(request: Request) {
   return NextResponse.json(plans.filter((plan) => !status || String(plan.status || "draft").toLowerCase() === status).map(normalizeRoutePlan));
 }
 
-export async function POST(request: Request) {
+async function createRoutePlan(request: Request) {
   const auth = await authenticateFtmRequest(request);
   if (!("context" in auth)) return auth.response;
   const { context } = auth;
@@ -76,13 +75,12 @@ export async function POST(request: Request) {
   const suggestedParcelIds = routeDetails.suggested_parcel_ids ?? routeDetails.suggestedParcelIds ?? [];
   if (!Array.isArray(suggestedParcelIds)) return NextResponse.json({ error: "suggested_parcel_ids must be an array." }, { status: 400 });
   if (parcelIds.length) {
-    const parcelClient = createFtmParcelClient();
+    const parcelClient = createFtmOwnedParcelClient();
     if (!parcelClient) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
     const selection = await validateRouteParcelSelection(context.serviceClient, parcelClient, parcelIds.map(String));
     if (!selection.valid) return NextResponse.json({ error: selection.error }, { status: 409 });
   }
   const manualFleet = asRecord(body.route_details).manual_fleet === true || asRecord(body.routeDetails).manualFleet === true;
-  const routeStatus = String(body.status || "draft").toLowerCase();
   let airshipCourier;
   try { airshipCourier = (await getAirshipCouriers(context.serviceClient))[0]; } catch (error) {
     return NextResponse.json({ error: "Unable to resolve Airship Express courier.", details: error instanceof Error ? error.message : String(error) }, { status: 500 });
@@ -124,7 +122,7 @@ export async function POST(request: Request) {
   }
 
   const uniqueSuggestionIds = Array.from(new Set(suggestedParcelIds.map(String).filter(Boolean)));
-  const parcelClient = uniqueSuggestionIds.length ? createFtmParcelClient() : null;
+  const parcelClient = uniqueSuggestionIds.length ? createFtmOwnedParcelClient() : null;
   if (uniqueSuggestionIds.length && !parcelClient) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
   const coverage = [routeDetails.origin, ...(Array.isArray(routeDetails.stops) ? routeDetails.stops : []), routeDetails.destination, ...finalStops]
     .filter((point) => point && typeof point === "object");
@@ -139,7 +137,7 @@ export async function POST(request: Request) {
   const autoLinkedIds = autoLinkedSuggestions.map(({ parcel }) => String(parcel.id));
   parcelIds = Array.from(new Set([...parcelIds.map(String), ...autoLinkedIds]));
   if (parcelIds.length) {
-    const parcelClientForSelection = createFtmParcelClient();
+    const parcelClientForSelection = createFtmOwnedParcelClient();
     if (!parcelClientForSelection) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
     const selection = await validateRouteParcelSelection(context.serviceClient, parcelClientForSelection, parcelIds.map(String), body.id ? String(body.id) : null);
     if (!selection.valid) return NextResponse.json({ error: selection.error }, { status: 409 });
@@ -224,15 +222,54 @@ export async function POST(request: Request) {
     if (/permission denied|not authorized|rls|jwt/i.test(error.message)) {
       return NextResponse.json({ error: "Unable to save route plan: permission denied for table route_plans", details: "Supabase RLS policies are not configured for service-role access." }, { status: 403 });
     }
-    if (isRoutePlanSchemaUnavailable(error) || /column .* of 'route_plans'/i.test(error.message)) {
-      return NextResponse.json({ error: "route_plans calculation columns are not migrated.", details: error.message, migration: "20261005_route_plan_calculation_persistence.sql" }, { status: 500 });
+    if (/courier_id.*route_plans|route_plans.*courier_id/i.test(error.message)) {
+      return NextResponse.json({
+        error: "The route_plans courier scope is not migrated in Supabase.",
+        details: error.message,
+        migration: "20261202_route_plans_schema_sync.sql",
+      }, { status: 500 });
     }
-    return NextResponse.json({ error: `Unable to save route plan: ${error.message}` }, { status: 500 });
+    if (/column .* of 'route_plans'/i.test(error.message)) {
+      return NextResponse.json({
+        error: "Route-plan persistence columns are not migrated in Supabase.",
+        details: error.message,
+        migration: "20261202_route_plans_schema_sync.sql",
+      }, { status: 500 });
+    }
+    if (isRoutePlanSchemaUnavailable(error)) {
+      return NextResponse.json({ error: "The route_plans table is not migrated in Supabase.", details: error.message, migration: "20261005_route_plan_calculation_persistence.sql" }, { status: 500 });
+    }
+    return NextResponse.json({
+      error: `Unable to save route plan: ${error.message}`,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+    }, { status: 500 });
   }
   if (parcelIds.length) {
-    const parcelClient = createFtmParcelClient();
+    const parcelClient = createFtmOwnedParcelClient();
     const linkResult = parcelClient ? await syncRouteParcelLinks(parcelClient, String(data.id), parcelIds.map(String)) : { error: "Parcel database is not configured." };
-    if (linkResult.error) return NextResponse.json({ error: linkResult.error, route_plan: normalizeRoutePlan(data) }, { status: 500 });
+    if (linkResult.error) {
+      const parcelTableMissing = /public\.parcels.*(schema cache|does not exist|could not find)|could not find the table 'public\.parcels'/i.test(linkResult.error);
+      return NextResponse.json({
+        ...normalizeRoutePlan(data),
+        parcel_link_warning: linkResult.error,
+        ...(parcelTableMissing ? { parcel_setup_sql: FTM_PARCELS_SCHEMA_SETUP } : {}),
+      }, { status: 200 });
+    }
   }
   return NextResponse.json(normalizeRoutePlan(data), { status: 200 });
+}
+
+export async function POST(request: Request) {
+  try {
+    return await createRoutePlan(request);
+  } catch (error) {
+    const details = error instanceof Error ? error.message : String(error);
+    console.error("[route-plans] Unhandled save error", error);
+    return NextResponse.json({
+      error: "Unable to save route plan.",
+      details,
+    }, { status: 500 });
+  }
 }

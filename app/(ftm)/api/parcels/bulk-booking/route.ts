@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../../lib/server/ftmSupabase";
 import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../../lib/server/ftmCourier";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   if (!airshipCourier) return NextResponse.json({ error: "No active Airship Express courier is registered." }, { status: 409 });
   const courier = AIRSHIP_COURIER_NAME;
 
-  const parcelsSupabase = createFtmParcelClient();
+  const parcelsSupabase = createFtmOwnedParcelClient();
   const bookingsSupabase = context.serviceClient;
   if (!parcelsSupabase) return NextResponse.json({ error: "Database not configured" }, { status: 503 });
 

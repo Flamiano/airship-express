@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../../lib/server/ftmSupabase";
+import { createFtmOwnedParcelClient } from "../../../lib/server/ftmSupabase";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   });
   const parcelIds = [...new Set([...parcelIdsByBooking.values()].flat())];
   const parcelsByBooking = new Map<string, unknown[]>();
-  const parcelsSupabase = createFtmParcelClient();
+  const parcelsSupabase = createFtmOwnedParcelClient();
   if (parcelsSupabase && parcelIds.length) {
     const { data: parcels, error: parcelError } = await parcelsSupabase.from("parcels").select("*").in("id", parcelIds);
     if (parcelError) return NextResponse.json({ error: `Unable to load assigned parcels: ${parcelError.message}` }, { status: 500 });
