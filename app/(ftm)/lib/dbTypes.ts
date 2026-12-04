@@ -6,7 +6,7 @@ export interface User {
   email: string;
   fullName: string;
   phone?: string;
-  role: 'admin' | 'dispatcher' | 'driver' | 'fleet_manager';
+  role: 'admin' | 'dispatcher' | 'driver' | 'fleet_manager' | 'finance';
   isActive?: boolean;
   createdAt?: string; // ISO timestamp
   updatedAt?: string;

@@ -46,7 +46,6 @@ const ROLE_NAV_PATHS: Record<AppRole, string[]> = {
   admin: [
     "/dashboard",
     "/alerts",
-    "/users",
     "/cost",
     "/driver/overview",
     "/driver/performance",
@@ -72,6 +71,7 @@ const ROLE_NAV_PATHS: Record<AppRole, string[]> = {
     "/vrds/route-planning",
     "/vrds/history",
   ],
+  finance: ["/cost"],
   dispatcher: [
     "/alerts",
     "/driver/overview",
@@ -481,12 +481,12 @@ export default function GlobalNavbar() {
         {profileActions.settings && (
           <Link
             href="/account/settings?tab=overview"
-            title={isCollapsed ? "Account Settings" : undefined}
-            aria-label={isCollapsed ? "Account Settings" : undefined}
+            title={isCollapsed ? "System Settings" : undefined}
+            aria-label={isCollapsed ? "System Settings" : undefined}
             className={`flex h-11 w-full items-center gap-3 rounded-[14px] text-sm font-semibold transition-colors ${pathname.startsWith("/account/settings") ? "bg-[#fff0f6] text-[#b80049]" : "text-[#5b6b79] hover:bg-[#fff0f6] hover:text-[#b80049] dark:text-slate-300 dark:hover:bg-slate-800"} ${isCollapsed ? "justify-center" : "px-3"}`}
           >
             <Icon name="settings" />
-            {!isCollapsed && <span>Account Settings</span>}
+            {!isCollapsed && <span>System Settings</span>}
           </Link>
         )}
         <div className={`mt-2 flex items-center gap-3 rounded-2xl ${isCollapsed ? "flex-col bg-transparent p-0" : "bg-[#fff0f6] p-2 dark:bg-slate-800"}`}>

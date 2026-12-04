@@ -162,7 +162,7 @@ export default function ProfilePage() {
   const assignedTrips = driverTrips.filter((trip) => String(trip.driver_id || trip.driverId || "") === String(profile?.id || ""));
   const currentTrip = assignedTrips.find(activeTrip) || null;
   const roleLinks = role === "admin"
-    ? [{ label: "User & driver accounts", href: "/users" }, { label: "Vehicle management", href: "/fvm/inventory" }, { label: "Fleet reports", href: "/fvm/analytics" }, { label: "System settings", href: "/account/settings" }]
+    ? [{ label: "User & driver accounts", href: "/account/settings?tab=userManagement" }, { label: "Vehicle management", href: "/fvm/inventory" }, { label: "Fleet reports", href: "/fvm/analytics" }, { label: "System settings", href: "/account/settings" }]
     : role === "fleet_manager"
       ? [{ label: "Vehicle inventory", href: "/fvm/inventory" }, { label: "Driver & vehicle assignments", href: "/vrds/bookings" }, { label: "Fleet analytics", href: "/fvm/analytics" }, { label: "Delivery monitoring", href: "/vrds/missions" }]
       : role === "dispatcher"

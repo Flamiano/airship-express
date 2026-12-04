@@ -1,9 +1,13 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { supabase } from "../../lib/supabase/supabaseClient";
+import { getFtmApiAccessToken } from "../../lib/api";
+import { parseSecurityPolicy } from "../../lib/securityPolicy";
 
 export const FTM_SETTINGS_STORAGE_KEY = "ftm-system-settings";
 export const FTM_SETTINGS_CHANGED_EVENT = "ftm:settings-changed";
+export const FTM_SYSTEM_CONFIG_CHANGED_EVENT = "ftm:system-config-changed";
 
 export type FtmSystemSettings = {
   version: 1;
@@ -69,6 +73,7 @@ export const DEFAULT_FTM_SETTINGS: FtmSystemSettings = {
 
 type SettingsContextValue = {
   settings: FtmSystemSettings;
+  systemConfig: Record<string, string>;
   updateSettings: <K extends keyof Omit<FtmSystemSettings, "version" | "updatedAt">>(section: K, patch: Partial<FtmSystemSettings[K]>) => void;
   resetPersonalization: () => void;
 };
@@ -133,19 +138,77 @@ export function persistFtmSettings(next: FtmSystemSettings) {
   window.dispatchEvent(new CustomEvent(FTM_SETTINGS_CHANGED_EVENT, { detail: settings }));
 }
 
-function applySettings(settings: FtmSystemSettings) {
+function applySettings(settings: FtmSystemSettings, systemConfig: Record<string, string>) {
   const root = document.documentElement;
-  root.lang = settings.preferences.language === "English" ? "en" : settings.preferences.language.toLowerCase().slice(0, 2);
+  const language = systemConfig.language || settings.preferences.language;
+  root.lang = language === "English" ? "en" : language.toLowerCase().slice(0, 2);
   root.classList.toggle("dark", settings.appearance.theme === "dark");
   root.classList.toggle("ftm-reduced-motion", settings.appearance.reducedMotion);
   root.dataset.ftmDensity = settings.appearance.density;
-  root.dataset.ftmTimezone = settings.preferences.timezone;
-  root.dataset.ftmDateFormat = settings.preferences.dateFormat;
-  root.dataset.ftmTimeFormat = settings.preferences.timeFormat;
+  root.dataset.ftmTimezone = systemConfig.timezone || settings.preferences.timezone;
+  root.dataset.ftmDateFormat = systemConfig.dateFormat || settings.preferences.dateFormat;
+  root.dataset.ftmTimeFormat = systemConfig.timeFormat || settings.preferences.timeFormat;
+  root.dataset.ftmCurrency = systemConfig.currency || "PHP";
+  root.dataset.ftmDistanceUnit = systemConfig.distanceUnit || "km";
+  root.dataset.ftmWeightUnit = systemConfig.weightUnit || "kg";
+  root.dataset.ftmVolumeUnit = systemConfig.volumeUnit || "L";
+  root.dataset.ftmCompanyName = systemConfig.companyName || "Airship Express";
+  if (systemConfig.systemName) document.title = systemConfig.systemName;
 }
 
 export default function FtmSettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<FtmSystemSettings>(DEFAULT_FTM_SETTINGS);
+  const [systemConfig, setSystemConfig] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    const onSystemConfigChanged = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, string>>).detail;
+      if (detail && typeof detail === "object") setSystemConfig((current) => ({ ...current, ...detail }));
+    };
+    window.addEventListener(FTM_SYSTEM_CONFIG_CHANGED_EVENT, onSystemConfigChanged);
+    const loadSystemConfig = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!active || !data.session) return;
+      const token = await getFtmApiAccessToken();
+      if (!active || !token) return;
+      return fetch("/api/system-settings", {
+        cache: "no-store",
+        credentials: "omit",
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => {
+        if (!active || !Array.isArray(body?.settings)) return;
+        const general = body.settings.find((item: { category?: string }) => item.category === "general");
+        const organization = body.settings.find((item: { category?: string }) => item.category === "organization");
+        const security = body.settings.find((item: { category?: string }) => item.category === "security");
+        if (security?.config) {
+          const current = readFtmSettings();
+          persistFtmSettings({ ...current, security: { ...current.security, ...parseSecurityPolicy(security.config) } });
+        }
+        const config = { ...(general?.config || {}), ...(organization?.config || {}) };
+        if (Object.keys(config).length) setSystemConfig(Object.fromEntries(Object.entries(config).filter((entry): entry is [string, string] => typeof entry[1] === "string")));
+      })
+      .catch(() => undefined);
+    };
+    void loadSystemConfig().catch(() => undefined);
+    let authTimer: ReturnType<typeof setTimeout> | undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") setSystemConfig({});
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        clearTimeout(authTimer);
+        // Run outside the auth callback so session reads do not hold its lock.
+        authTimer = setTimeout(() => { void loadSystemConfig().catch(() => undefined); }, 0);
+      }
+    });
+    return () => {
+      active = false;
+      clearTimeout(authTimer);
+      subscription.unsubscribe();
+      window.removeEventListener(FTM_SYSTEM_CONFIG_CHANGED_EVENT, onSystemConfigChanged);
+    };
+  }, []);
 
   useEffect(() => {
     const sync = (next?: FtmSystemSettings) => setSettings(next ?? readFtmSettings());
@@ -162,7 +225,7 @@ export default function FtmSettingsProvider({ children }: { children: ReactNode 
     };
   }, []);
 
-  useEffect(() => applySettings(settings), [settings]);
+  useEffect(() => applySettings(settings, systemConfig), [settings, systemConfig]);
 
   const updateSettings = useCallback<SettingsContextValue["updateSettings"]>((section, patch) => {
     setSettings((current) => {
@@ -182,7 +245,6 @@ export default function FtmSettingsProvider({ children }: { children: ReactNode 
         privacy: DEFAULT_FTM_SETTINGS.privacy,
         operations: DEFAULT_FTM_SETTINGS.operations,
         dataBackups: DEFAULT_FTM_SETTINGS.dataBackups,
-        security: DEFAULT_FTM_SETTINGS.security,
         system: DEFAULT_FTM_SETTINGS.system,
       };
       persistFtmSettings(next);
@@ -190,7 +252,7 @@ export default function FtmSettingsProvider({ children }: { children: ReactNode 
     });
   }, []);
 
-  const value = useMemo(() => ({ settings, updateSettings, resetPersonalization }), [settings, updateSettings, resetPersonalization]);
+  const value = useMemo(() => ({ settings, systemConfig, updateSettings, resetPersonalization }), [settings, systemConfig, updateSettings, resetPersonalization]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

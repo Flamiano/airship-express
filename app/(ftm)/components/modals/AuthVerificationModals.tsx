@@ -100,10 +100,9 @@ export function OtpVerificationModal({ open, email, code, busy, deliveryState, e
   </ModalShell>}</AnimatePresence>;
 }
 
-type PasskeyModalProps = { open: boolean; mode: "verify" | "register"; busy: boolean; error: string; onVerify: () => void; onRegister: () => void; onUseNew: () => void; onUseExisting?: () => void; onCancel: () => void };
+type PasskeyModalProps = { open: boolean; busy: boolean; error: string; onVerify: () => void; onCancel: () => void };
 
-export function PasskeyVerificationModal({ open, mode, busy, error, onVerify, onRegister, onUseNew, onUseExisting = onVerify, onCancel }: PasskeyModalProps) {
-  const registering = mode === "register";
+export function PasskeyVerificationModal({ open, busy, error, onVerify, onCancel }: PasskeyModalProps) {
   return <AnimatePresence>{open && <ModalShell labelledBy="passkey-modal-title" onCancel={onCancel}>
     <div className="p-5 sm:p-7">
       <div className="flex items-start justify-between gap-4">
@@ -113,7 +112,7 @@ export function PasskeyVerificationModal({ open, mode, busy, error, onVerify, on
           </div>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-pink-600 dark:text-pink-300">Step 3 of 3</p>
-            <h2 id="passkey-modal-title" className="mt-1 text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">{registering ? "Create your passkey" : "Verify your passkey"}</h2>
+            <h2 id="passkey-modal-title" className="mt-1 text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">Verify your passkey</h2>
           </div>
         </div>
         <button type="button" onClick={onCancel} disabled={busy} className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white" aria-label="Cancel sign in">
@@ -124,12 +123,7 @@ export function PasskeyVerificationModal({ open, mode, busy, error, onVerify, on
         <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">Use Windows Hello PIN, fingerprint, face recognition, or another device biometric when your browser opens the secure passkey prompt.</p>
       </div>
       {error && <p role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-rose-300/50 bg-rose-500/10 px-3.5 py-3 text-sm font-semibold leading-5 text-rose-700 dark:text-rose-200"><AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" /><span>{error}</span></p>}
-      <button type="button" onClick={registering ? onRegister : onVerify} disabled={busy} className="mt-6 w-full rounded-xl bg-[#e60067] px-5 py-3.5 text-sm font-bold text-white shadow-[5px_5px_12px_rgba(230,0,103,0.22)] transition hover:bg-[#c90059] focus:outline-none focus:ring-4 focus:ring-pink-400/30 disabled:cursor-not-allowed disabled:opacity-50" aria-busy={busy}>{busy ? "Waiting for your device..." : registering ? "Create device passkey" : "Continue with passkey"}</button>
-      {!registering && error && <button type="button" onClick={onUseNew} disabled={busy} className="mt-3 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-200/60 focus:outline-none focus:ring-4 focus:ring-pink-400/20 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5">Create a new passkey on this device</button>}
-      {registering && error && <>
-        <button type="button" onClick={onRegister} disabled={busy} className="mt-3 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-200/60 focus:outline-none focus:ring-4 focus:ring-pink-400/20 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5">Try registration again</button>
-        <button type="button" onClick={onUseExisting} disabled={busy} className="mt-3 w-full rounded-xl border border-pink-500/30 px-4 py-3 text-sm font-bold text-pink-700 transition hover:bg-pink-500/10 focus:outline-none focus:ring-4 focus:ring-pink-400/20 dark:text-pink-200">Use an existing passkey</button>
-      </>}
+      <button type="button" onClick={onVerify} disabled={busy} className="mt-6 w-full rounded-xl bg-[#e60067] px-5 py-3.5 text-sm font-bold text-white shadow-[5px_5px_12px_rgba(230,0,103,0.22)] transition hover:bg-[#c90059] focus:outline-none focus:ring-4 focus:ring-pink-400/30 disabled:cursor-not-allowed disabled:opacity-50" aria-busy={busy}>{busy ? "Waiting for your device..." : "Continue with passkey"}</button>
       <div className="mt-5 border-t border-slate-300/70 pt-4 dark:border-white/10">
         <button type="button" onClick={onCancel} disabled={busy} className="w-full py-1 text-sm font-semibold text-slate-600 underline decoration-slate-400/50 underline-offset-4 transition hover:text-slate-900 disabled:opacity-40 dark:text-slate-300 dark:decoration-white/25 dark:hover:text-white">Cancel and sign out</button>
       </div>

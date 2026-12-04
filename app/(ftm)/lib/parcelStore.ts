@@ -56,7 +56,8 @@ function routePlanOrNull(value: unknown): Booking["routePlan"] {
 
 function parseBookingStatus(value: unknown): Booking["status"] {
   const status = String(value || "PENDING").trim().toLowerCase().replace(/[\s-]+/g, "_");
-  if (["dispatched", "in_transit", "delivering", "completed"].includes(status)) return "DISPATCHED";
+  if (status === "completed" || status === "delivered") return "COMPLETED";
+  if (["dispatched", "in_transit", "delivering", "in_progress"].includes(status)) return "DISPATCHED";
   if (status === "cancelled" || status === "canceled") return "CANCELLED";
   if (["driver_vehicle_assigned", "assigned", "driver_assigned", "vehicle_assigned", "ready"].includes(status)) {
     return "DRIVER_VEHICLE_ASSIGNED";
@@ -445,11 +446,28 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
                 courierId: stringOrUndefined(booking.courier_id ?? booking.courierId),
                 routePlanId: stringOrUndefined(booking.route_plan_id ?? booking.routePlanId),
                 routePlan: routePlanOrNull(booking.routePlan ?? booking.route_plan),
+                assignmentStatus: stringOrUndefined(booking.assignment_status ?? booking.assignmentStatus),
+                missionStatus: stringOrUndefined(booking.mission_status ?? booking.missionStatus),
                 routeLabel: String(booking.route_label || booking.routeLabel || [booking.pickup_location, booking.dropoff_location].filter(Boolean).join(" → ") || `Booking ${booking.id}`),
-                totalWeightKg: Number(booking.total_weight_kg ?? booking.totalWeightKg ?? booking.load_kg ?? booking.cargo_weight ?? 0),
+                totalWeightKg: Number(booking.total_weight_kg) || Number(booking.totalWeightKg) || Number(booking.load_kg) || Number(booking.cargo_weight) || 0,
                 parcelCount,
                 createdAt: String(booking.created_at || booking.createdAt || new Date().toISOString()),
                 status: parseBookingStatus(booking.status || booking.booking_status),
+                sourceStatus: String(booking.status || booking.booking_status || "PENDING"),
+                bookingType: stringOrUndefined(booking.booking_type || booking.cargo_type),
+                customerName: stringOrUndefined(booking.customer_name),
+                senderName: stringOrUndefined(booking.sender_name),
+                senderPhone: stringOrUndefined(booking.sender_phone),
+                pickupDate: stringOrUndefined(booking.pickup_date || booking.booking_date),
+                pickupTime: stringOrUndefined(booking.pickup_time),
+                pickupLocation: stringOrUndefined(booking.pickup_location || booking.pickupLocation),
+                dropoffLocation: stringOrUndefined(booking.dropoff_location || booking.dropoffLocation),
+                deliverySchedule: stringOrUndefined(booking.delivery_schedule || booking.expected_delivery_at),
+                cargoType: stringOrUndefined(booking.cargo_type),
+                cargoDescription: stringOrUndefined(booking.cargo_description),
+                quantity: numberOrNull(booking.quantity),
+                priority: stringOrUndefined(booking.priority),
+                specialInstructions: stringOrUndefined(booking.special_instructions || booking.notes),
                 driverId: stringOrUndefined(booking.driver_id || booking.driverId),
                 driverName: stringOrUndefined(booking.driver_name || booking.driverName),
                 vehicleId: stringOrUndefined(booking.vehicle_id || booking.vehicleId),
@@ -467,12 +485,12 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
 
         const assignedDriverIds = new Set(
           normalizedBookings
-            .filter((booking) => booking.driverId)
+            .filter((booking) => booking.driverId && !["COMPLETED", "CANCELLED"].includes(booking.status))
             .map((booking) => String(booking.driverId))
         );
         const assignedVehicleIds = new Set(
           normalizedBookings
-            .filter((booking) => booking.vehicleId)
+            .filter((booking) => booking.vehicleId && !["COMPLETED", "CANCELLED"].includes(booking.status))
             .map((booking) => String(booking.vehicleId))
         );
 
@@ -668,13 +686,31 @@ export async function refreshStoreFromBackend(options: { status?: string; histor
             id: String(booking.id),
             parcelIds: finalParcelIds,
             courier: stringOrUndefined(booking.courier),
+            courierId: stringOrUndefined(booking.courier_id ?? booking.courierId),
             routePlanId: stringOrUndefined(booking.route_plan_id ?? booking.routePlanId),
             routePlan: routePlanOrNull(booking.routePlan ?? booking.route_plan),
+            assignmentStatus: stringOrUndefined(booking.assignment_status ?? booking.assignmentStatus),
+            missionStatus: stringOrUndefined(booking.mission_status ?? booking.missionStatus),
             routeLabel: String(booking.route_label || booking.routeLabel || [booking.pickup_location, booking.dropoff_location].filter(Boolean).join(" → ") || `Booking ${booking.id}`),
-            totalWeightKg: Number(booking.total_weight_kg ?? booking.totalWeightKg ?? booking.load_kg ?? booking.cargo_weight ?? 0),
+            totalWeightKg: Number(booking.total_weight_kg) || Number(booking.totalWeightKg) || Number(booking.load_kg) || Number(booking.cargo_weight) || 0,
             parcelCount,
             createdAt: String(booking.created_at || booking.createdAt || new Date().toISOString()),
             status: parseBookingStatus(booking.status || booking.booking_status),
+            sourceStatus: String(booking.status || booking.booking_status || "PENDING"),
+            bookingType: stringOrUndefined(booking.booking_type || booking.cargo_type),
+            customerName: stringOrUndefined(booking.customer_name),
+            senderName: stringOrUndefined(booking.sender_name),
+            senderPhone: stringOrUndefined(booking.sender_phone),
+            pickupDate: stringOrUndefined(booking.pickup_date || booking.booking_date),
+            pickupTime: stringOrUndefined(booking.pickup_time),
+            pickupLocation: stringOrUndefined(booking.pickup_location || booking.pickupLocation),
+            dropoffLocation: stringOrUndefined(booking.dropoff_location || booking.dropoffLocation),
+            deliverySchedule: stringOrUndefined(booking.delivery_schedule || booking.expected_delivery_at),
+            cargoType: stringOrUndefined(booking.cargo_type),
+            cargoDescription: stringOrUndefined(booking.cargo_description),
+            quantity: numberOrNull(booking.quantity),
+            priority: stringOrUndefined(booking.priority),
+            specialInstructions: stringOrUndefined(booking.special_instructions || booking.notes),
             driverId: stringOrUndefined(booking.driver_id || booking.driverId),
             driverName: stringOrUndefined(booking.driver_name || booking.driverName),
             vehicleId: stringOrUndefined(booking.vehicle_id || booking.vehicleId),
@@ -691,12 +727,12 @@ export async function refreshStoreFromBackend(options: { status?: string; histor
 
     const assignedDriverIds = new Set(
       normalizedBookings
-        .filter((booking) => booking.driverId)
+        .filter((booking) => booking.driverId && !["COMPLETED", "CANCELLED"].includes(booking.status))
         .map((booking) => String(booking.driverId))
     );
     const assignedVehicleIds = new Set(
       normalizedBookings
-        .filter((booking) => booking.vehicleId)
+        .filter((booking) => booking.vehicleId && !["COMPLETED", "CANCELLED"].includes(booking.status))
         .map((booking) => String(booking.vehicleId))
     );
 

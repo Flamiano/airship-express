@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
-import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
-import { buildBookingPayload, normalizeBooking } from "../../lib/server/ftmBookings";
+import { belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
+import { normalizeBooking } from "../../lib/server/ftmBookings";
 import { isRoutePlanSchemaUnavailable, normalizeRoutePlan } from "../../lib/server/ftmRoutePlans";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,10 @@ export async function GET(request: Request) {
     if ((result.data || []).length < 1000) break;
   }
 
-  const routePlanIds = [...new Set(bookings.map((booking) => booking.route_plan_id).filter(Boolean).map(String))];
+  // Booking Management is the Route Plan intake and assignment queue. Legacy or
+  // unrelated bookings without a source plan are deliberately not listed here.
+  const routePlanBookings = bookings.filter((booking) => Boolean(booking.route_plan_id));
+  const routePlanIds = [...new Set(routePlanBookings.map((booking) => booking.route_plan_id).filter(Boolean).map(String))];
   const routePlansResult = routePlanIds.length
     ? await context.serviceClient.from("route_plans").select("*").in("id", routePlanIds)
     : { data: [], error: null };
@@ -44,20 +47,25 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unable to resolve Airship Express booking scope.", details: error instanceof Error ? error.message : String(error) }, { status: 500 });
   }
 
-  const bookingIds = bookings.map((booking) => String(booking.id)).filter(Boolean);
+  const bookingIds = routePlanBookings.map((booking) => String(booking.id)).filter(Boolean);
   const bookingAssignmentsResult = bookingIds.length
-    ? await context.serviceClient.from("booking_assignments").select("booking_id,driver_id,vehicle_id").in("booking_id", bookingIds)
+    ? await context.serviceClient.from("booking_assignments").select("booking_id,driver_id,vehicle_id,status").in("booking_id", bookingIds)
     : { data: [], error: null };
   if (bookingAssignmentsResult.error) {
     return NextResponse.json({ error: `Unable to load booking assignments: ${bookingAssignmentsResult.error.message}` }, { status: 500 });
   }
   const assignmentsByBooking = new Map((bookingAssignmentsResult.data || []).map((assignment) => [String(assignment.booking_id), assignment] as const));
-  const assignedVehicleIds = [...new Set(bookings.flatMap((booking) => {
+  const tripsResult = bookingIds.length
+    ? await context.serviceClient.from("trips").select("booking_id,status").in("booking_id", bookingIds)
+    : { data: [], error: null };
+  if (tripsResult.error) return NextResponse.json({ error: `Unable to load booking missions: ${tripsResult.error.message}` }, { status: 500 });
+  const missionByBooking = new Map((tripsResult.data || []).map((trip) => [String(trip.booking_id), String(trip.status || "Unknown")] as const));
+  const assignedVehicleIds = [...new Set(routePlanBookings.flatMap((booking) => {
     const assignment = assignmentsByBooking.get(String(booking.id));
     const id = booking.vehicle_id || assignment?.vehicle_id;
     return id ? [String(id)] : [];
   }))];
-  const assignedDriverIds = [...new Set(bookings.flatMap((booking) => {
+  const assignedDriverIds = [...new Set(routePlanBookings.flatMap((booking) => {
     const assignment = assignmentsByBooking.get(String(booking.id));
     const id = booking.driver_id || assignment?.driver_id;
     return id ? [String(id)] : [];
@@ -81,7 +89,7 @@ export async function GET(request: Request) {
     .filter((driver) => String(driver.role || "").toLowerCase() === "driver" && courierIds.has(String(driver.courier_id || "")))
     .map((driver) => String(driver.id)));
 
-  const airshipBookings = bookings.filter((booking) => {
+  const airshipBookings = routePlanBookings.filter((booking) => {
     const routePlan = booking.route_plan_id ? routePlansById.get(String(booking.route_plan_id)) : null;
     const assignment = assignmentsByBooking.get(String(booking.id));
     return belongsToAirshipCourier({
@@ -98,6 +106,8 @@ export async function GET(request: Request) {
   return NextResponse.json(airshipBookings.map((booking) => normalizeBooking({
     ...booking,
     routePlan: booking.route_plan_id ? routePlansById.get(String(booking.route_plan_id)) || null : null,
+    assignment_status: assignmentsByBooking.get(String(booking.id))?.status || (booking.driver_id && booking.vehicle_id ? "assigned" : "unassigned"),
+    mission_status: missionByBooking.get(String(booking.id)) || "not created",
   })));
 }
 
@@ -105,36 +115,9 @@ export async function POST(request: Request) {
   const auth = await authenticateFtmRequest(request);
   if (!("context" in auth)) return auth.response;
   const { context } = auth;
-  if (!hasPermission(context.user.role, "vrds", "create")) {
-    return NextResponse.json({ error: "Permission denied: vrds.create" }, { status: 403 });
-  }
-
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "A valid JSON request body is required." }, { status: 400 });
-  }
-  const payload = buildBookingPayload(body);
-  let airshipCourier;
-  try {
-    airshipCourier = (await getAirshipCouriers(context.serviceClient))[0];
-  } catch (error) {
-    return NextResponse.json({
-      error: "Unable to resolve Airship Express courier.",
-      details: error instanceof Error ? error.message : String(error),
-    }, { status: 500 });
-  }
-  if (!airshipCourier) {
-    return NextResponse.json({ error: "Register an active Airship Express courier before creating bookings." }, { status: 409 });
-  }
-  payload.courier = AIRSHIP_COURIER_NAME;
-  payload.courier_id = airshipCourier.id;
-  if (!payload.id || !payload.pickup_location || !payload.dropoff_location) {
-    return NextResponse.json({ error: "id, pickup_location, and dropoff_location are required" }, { status: 400 });
-  }
-
-  const { data, error } = await context.serviceClient.from("bookings").insert(payload).select("*").single();
-  if (error) return NextResponse.json({ error: `Unable to create booking: ${error.message}` }, { status: 500 });
-  return NextResponse.json(normalizeBooking(data), { status: 201 });
+  if (!hasPermission(context.user.role, "vrds", "create")) return NextResponse.json({ error: "Permission denied: vrds.create" }, { status: 403 });
+  return NextResponse.json({
+    error: "Bookings must be generated from an eligible saved Route Plan. Use POST /api/bookings/saved-routes with route_plan_id.",
+    code: "ROUTE_PLAN_REQUIRED",
+  }, { status: 410 });
 }

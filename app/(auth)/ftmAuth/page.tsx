@@ -42,17 +42,7 @@ function LockIcon({ size = 16 }: { size?: number }) {
   );
 }
 import { OtpVerificationModal, PasskeyVerificationModal } from "../../(ftm)/components/modals/AuthVerificationModals";
-import {
-  canRegisterPasskeyForDevice,
-  getPasskeyDeviceLimitMessage,
-  getUserFriendlyAuthError,
-  markPasskeyVerified,
-  recordPasskeyUserOnDevice,
-  requestEmailMfaCode,
-  signInWithPassword,
-  signOut,
-  verifyEmailMfaCode,
-} from "../../(ftm)/lib/auth";
+import { getUserFriendlyAuthError, markPasskeyVerified, requestEmailMfaCode, signInWithPassword, signOut, verifyEmailMfaCode } from "../../(ftm)/lib/auth";
 import { getPostLoginRoute, normalizeRole } from "../../(ftm)/lib/roleAccess";
 import type { AppRole } from "../../(ftm)/lib/roleAccess";
 import { supabase } from "../../(ftm)/lib/supabase/supabaseClient";
@@ -64,6 +54,20 @@ function getFtmPostLoginRoute(role: AppRole): string | null {
   // Every successful login starts at the account's role dashboard. The `next`
   // query can be stale after timeout or logout, so it must not override this.
   return getPostLoginRoute(role);
+}
+
+function getPasskeyInvitationDestination() {
+  if (typeof window === "undefined") return null;
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next) return null;
+  try {
+    const url = new URL(next, window.location.origin);
+    const token = url.searchParams.get("token") || "";
+    if (url.origin !== window.location.origin || url.pathname !== "/ftmAuth/passkey-enroll" || !/^[A-Za-z0-9_-]{40,100}$/.test(token)) return null;
+    return `${url.pathname}?token=${encodeURIComponent(token)}`;
+  } catch {
+    return null;
+  }
 }
 
 export default function AuthPage() {
@@ -82,7 +86,6 @@ export default function AuthPage() {
   const [resendAvailableAt, setResendAvailableAt] = useState(0);
   const [now, setNow] = useState(0);
   const [attemptsRemaining, setAttemptsRemaining] = useState<number | null>(null);
-  const [passkeyMode, setPasskeyMode] = useState<"verify" | "register">("verify");
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
   const passkeyInFlight = useRef(false);
@@ -101,9 +104,9 @@ export default function AuthPage() {
       void signOut();
       return;
     }
-    window.dispatchEvent(
-      new CustomEvent("ftm:loading", { detail: { destination: pendingDestination } })
-    );
+    // The login route does not mount FtmLoadingProvider. Navigate directly
+    // after verification instead of relying on its optional event listener.
+    window.location.replace(pendingDestination);
   };
 
   const cancelSecurityStep = async () => {
@@ -149,8 +152,15 @@ export default function AuthPage() {
       return;
     }
 
-    setPasskeyMode(Array.isArray(passkeys) && passkeys.length > 0 ? "verify" : "register");
-    setStep("passkey");
+    if (Array.isArray(passkeys) && passkeys.length > 0) {
+      setStep("passkey");
+      return;
+    }
+
+    // Password plus verified email MFA remains available. New passkeys are
+    // registered only through the administrator's verified-email invitation.
+    if (pendingUserId) markPasskeyVerified(pendingUserId);
+    finishLogin();
   };
 
   const verifyOtp = async () => {
@@ -160,6 +170,10 @@ export default function AuthPage() {
     try {
       const { verified } = await verifyEmailMfaCode(email.trim(), otpCode);
       if (!verified) throw new Error("The verification code is invalid or expired.");
+      if (pendingDestination?.startsWith("/ftmAuth/passkey-enroll?token=")) {
+        window.location.assign(pendingDestination);
+        return;
+      }
       await openPasskey();
     } catch (err: unknown) {
       const attemptsRemaining = typeof err === "object" && err !== null && "attemptsRemaining" in err
@@ -199,43 +213,6 @@ export default function AuthPage() {
     }
   };
 
-  const registerPasskey = async () => {
-    if (passkeyInFlight.current || !pendingUserId || !pendingRole) return;
-    if (!canRegisterPasskeyForDevice(pendingUserId)) {
-      setError(getPasskeyDeviceLimitMessage());
-      return;
-    }
-
-    passkeyInFlight.current = true;
-    setPasskeyBusy(true);
-    setError("");
-    try {
-      const { error: registrationError } = await supabase.auth.registerPasskey();
-      if (registrationError) {
-        setError(getUserFriendlyAuthError(registrationError, "passkey"));
-        return;
-      }
-
-      const { data } = await supabase.auth.getUser();
-      if (!data.user || data.user.id !== pendingUserId) {
-        setError("The passkey was registered for a different account. Cancel and sign in with the intended account.");
-        return;
-      }
-
-      recordPasskeyUserOnDevice(data.user.id);
-      markPasskeyVerified(data.user.id);
-      finishLogin();
-    } finally {
-      passkeyInFlight.current = false;
-      setPasskeyBusy(false);
-    }
-  };
-
-  const useExistingPasskey = () => {
-    setError("");
-    setPasskeyMode("verify");
-  };
-
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setLoading(true);
@@ -258,7 +235,7 @@ export default function AuthPage() {
       return;
     }
 
-    const destination = getFtmPostLoginRoute(role);
+    const destination = getPasskeyInvitationDestination() || getFtmPostLoginRoute(role);
     if (!destination) {
       setLoading(false);
       setError("This account does not have access to an FTM page. Contact an FTM administrator.");
@@ -470,15 +447,9 @@ export default function AuthPage() {
 
       <PasskeyVerificationModal
         open={step === "passkey"}
-        mode={passkeyMode}
         busy={passkeyBusy}
         error={error}
         onVerify={() => void verifyPasskey()}
-        onRegister={() => void registerPasskey()}
-        onUseNew={() => {
-          setError("");
-          setPasskeyMode("register");
-        }}
         onCancel={() => void cancelSecurityStep()}
       />
     </>

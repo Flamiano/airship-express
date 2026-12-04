@@ -15,6 +15,7 @@ import GlobalFooter from "../../components/global/GlobalFooter";
 import { fetchJson, getCurrentProfile } from "../../lib/api";
 import { getCostOptimizationOpportunities } from "../../lib/costOptimization";
 import { hasPermission } from "../../lib/permissions";
+import BudgetManagement from "./BudgetManagement";
 
 type AnyRecord = Record<string, unknown> & {
   id?: string | number;
@@ -79,6 +80,7 @@ type CostRow = {
 type SortKey = "id" | "date" | "amount" | "source" | "category" | "status" | "vehicle";
 type ReviewAction = { row: CostRow; action: "approved" | "rejected" } | null;
 type LinkAction = { row: CostRow; maintenance: AnyRecord } | null;
+type MaintenanceClass = "all" | "preventive" | "corrective" | "breakdown" | "other";
 
 const PINKS = ["#b80049", "#ec2188", "#f472b6", "#fb7185", "#be123c", "#fda4af"];
 const STATUS_STYLE: Record<ReviewStatus, string> = {
@@ -216,6 +218,24 @@ function toMaintenanceRow(record: AnyRecord): CostRow {
   };
 }
 
+function maintenanceClass(record: AnyRecord): Exclude<MaintenanceClass, "all"> {
+  const text = [record.maintenance_category, record.maintenance_type, record.maintenance_source, record.category, record.reported_issue, record.diagnosis]
+    .filter((value) => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+  if (/breakdown|emergency|roadside|unexpected failure/.test(text)) return "breakdown";
+  if (/preventive|scheduled|routine/.test(text)) return "preventive";
+  if (/corrective|repair|replacement|fault|failure/.test(text)) return "corrective";
+  return "other";
+}
+
+function recordedDowntimeMinutes(record: AnyRecord): number | null {
+  const minutes = numeric(record.downtime_minutes ?? record.vehicle_downtime_minutes ?? record.actual_downtime_minutes);
+  if (minutes != null && minutes >= 0) return minutes;
+  const hours = numeric(record.downtime_hours ?? record.vehicle_downtime_hours ?? record.actual_downtime_hours);
+  return hours != null && hours >= 0 ? hours * 60 : null;
+}
+
 function actualTripDistance(trip: AnyRecord | undefined) {
   if (!trip) return null;
   const actual = numeric(trip.actual_distance_km);
@@ -253,6 +273,7 @@ export default function TransportationCostPage() {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [sourceFilter, setSourceFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [maintenanceClassFilter, setMaintenanceClassFilter] = useState<MaintenanceClass>("all");
   const [expenseTab, setExpenseTab] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -380,6 +401,21 @@ export default function TransportationCostPage() {
   }, [rows, driverById, vehicleById, query, vehicleFilter, driverFilter, tripFilter, categoryFilter, sourceFilter, statusFilter, expenseTab, flaggedOnly, dateFrom, dateTo, sortKey, sortDirection]);
 
   const official = useMemo(() => filtered.filter((row) => row.status === "approved" && row.amount != null && row.flags.length === 0 && row.category.toLowerCase() !== "revenue"), [filtered]);
+  const maintenanceRows = useMemo(() => filtered.filter((row) => row.source === "FVM Maintenance" || /maintenance|repair|inspection|parts replacement/i.test(row.category)), [filtered]);
+  const maintenanceAnalysisRows = useMemo(() => maintenanceRows.filter((row) => maintenanceClassFilter === "all" || maintenanceClass(row.record) === maintenanceClassFilter), [maintenanceRows, maintenanceClassFilter]);
+  const approvedMaintenanceRows = useMemo(() => official.filter((row) => (row.source === "FVM Maintenance" || /maintenance|repair|inspection|parts replacement/i.test(row.category)) && (maintenanceClassFilter === "all" || maintenanceClass(row.record) === maintenanceClassFilter)), [official, maintenanceClassFilter]);
+  const maintenanceBreakdownCost = hasCompleteSources ? approvedMaintenanceRows.filter((row) => maintenanceClass(row.record) === "breakdown").reduce((sum, row) => sum + (row.amount || 0), 0) : null;
+  const maintenanceDowntime = useMemo(() => maintenanceAnalysisRows.map((row) => ({ row, minutes: recordedDowntimeMinutes(row.record) })).filter((item): item is { row: CostRow; minutes: number } => item.minutes != null), [maintenanceAnalysisRows]);
+  const maintenanceDowntimeTotal = maintenanceDowntime.reduce((sum, item) => sum + item.minutes, 0);
+  const maintenanceMonthlyData = useMemo(() => {
+    const start = new Date();
+    const months = Array.from({ length: 6 }, (_, index) => new Date(start.getFullYear(), start.getMonth() - 5 + index, 1));
+    return months.map((month) => {
+      const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
+      const monthly = approvedMaintenanceRows.filter((row) => row.date?.slice(0, 7) === key);
+      return { period: month.toLocaleDateString("en-PH", { month: "short" }), maintenance: monthly.reduce((sum, row) => sum + (row.amount || 0), 0) };
+    });
+  }, [approvedMaintenanceRows]);
   const approvedTotal = hasCompleteSources ? official.reduce((sum, row) => sum + (row.amount || 0), 0) : null;
   const pending = filtered.filter((row) => row.status === "pending");
   const rejected = filtered.filter((row) => row.status === "rejected");
@@ -625,8 +661,34 @@ export default function TransportationCostPage() {
           {otherTotal != null && approvedTotal != null && <Metric label="Other Expenses" value={currency(otherTotal)} note={costShareNote(otherTotal, approvedTotal)} icon={CircleDollarSign} />}
         </section>
 
+        <BudgetManagement />
+
       {planned.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/80 px-3 py-2 text-[10px] text-sky-900"><BarChart3 className="h-4 w-4" /><strong>{planned.length} planned maintenance record(s)</strong><span>are shown as estimates, not actual transportation cost.</span></div>}
       {rows.some((row) => row.flags.length > 0) && <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-900"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span>{rows.filter((row) => row.flags.length > 0).length} source record(s) have missing or unsupported values; they remain visible and are excluded from official totals until resolved.</span></div>}
+
+        <section className="overflow-hidden rounded-xl border border-pink-100 bg-white shadow-[0_8px_22px_rgba(15,23,42,0.03)]" aria-label="Maintenance and breakdown analysis">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-pink-100 px-4 py-3">
+            <div><p className="text-[9px] font-black uppercase tracking-[0.14em] text-pink-700">Fleet reliability</p><h2 className="mt-1 text-sm font-black text-slate-900">Maintenance &amp; breakdown analysis</h2><p className="mt-1 max-w-3xl text-[10px] leading-4 text-slate-500">Maintenance records follow the active date, vehicle, driver, trip, category, source, and status filters above. Spend includes approved actual records only; planned work remains an estimate.</p></div>
+            <label className="flex items-center gap-2 rounded-lg border border-pink-200 bg-white px-2.5 text-[9px] font-semibold text-slate-500">Record type<select aria-label="Maintenance record type" value={maintenanceClassFilter} onChange={(event) => setMaintenanceClassFilter(event.target.value as MaintenanceClass)} className="bg-transparent py-2 text-[10px] text-slate-700 outline-none"><option value="all">All types</option><option value="preventive">Preventive</option><option value="corrective">Corrective</option><option value="breakdown">Breakdown / emergency</option><option value="other">Other / unclassified</option></select></label>
+          </div>
+          <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
+            <Metric label="Maintenance Records" value={loading ? "Loading…" : String(maintenanceAnalysisRows.length)} note="Filtered FVM maintenance records" icon={Wrench} />
+            <Metric label="Breakdown / Emergency Spend" value={hasCompleteSources ? currency(maintenanceBreakdownCost) || "₱0.00" : "Unavailable"} note={`${maintenanceAnalysisRows.filter((row) => maintenanceClass(row.record) === "breakdown").length} matching records · approved only`} icon={AlertTriangle} tone="amber" />
+            <Metric label="Approved Maintenance Spend" value={hasCompleteSources ? currency(approvedMaintenanceRows.reduce((sum, row) => sum + (row.amount || 0), 0)) || "₱0.00" : "Unavailable"} note="Approved actual expenses only" icon={CircleDollarSign} />
+            <Metric label="Recorded Downtime" value={maintenanceDowntime.length ? `${(maintenanceDowntimeTotal / 60).toFixed(1)} h` : loading ? "Loading…" : "Not recorded"} note={maintenanceDowntime.length ? `${maintenanceDowntime.length} record(s) contain actual downtime` : "No downtime value in the loaded records"} icon={Clock3} tone={maintenanceDowntime.length ? "amber" : "slate"} />
+          </div>
+          {!hasCompleteSources && !loading && <p role="status" className="mx-3 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">Maintenance analysis is incomplete because the maintenance or expense source did not load. Refresh after the source becomes available.</p>}
+          <div className="grid gap-3 border-t border-pink-50 p-3 lg:grid-cols-[0.85fr_1.15fr]">
+            <article className="rounded-lg border border-pink-100 bg-[#fffafd] p-3">
+              <h3 className="text-[10px] font-black text-slate-800">Approved maintenance spend trend</h3><p className="mt-1 text-[9px] text-slate-500">Six calendar months · approved recorded costs</p>
+              <div className="mt-2 h-[190px]">{!hasCompleteSources && !loading ? <ChartEmpty loading={false} text="Maintenance source unavailable." /> : approvedMaintenanceRows.length ? <ResponsiveContainer width="100%" height="100%"><LineChart data={maintenanceMonthlyData} margin={{ top: 8, right: 8, left: -14, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#fce7f3" /><XAxis dataKey="period" tick={{ fontSize: 9 }} /><YAxis tick={{ fontSize: 9 }} /><Tooltip formatter={(value, name) => name === "Maintenance spend" ? currency(Number(value)) : Number(value)} /><Line type="monotone" dataKey="maintenance" name="Maintenance spend" stroke="#b80049" strokeWidth={2.5} dot={{ r: 3 }} /></LineChart></ResponsiveContainer> : <ChartEmpty loading={loading} text="No approved maintenance costs in this period." />}</div>
+            </article>
+            <article className="min-w-0 rounded-lg border border-pink-100 bg-white p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-[10px] font-black text-slate-800">Maintenance &amp; repair register</h3><p className="mt-1 text-[9px] text-slate-500">{maintenanceAnalysisRows.length} filtered records · breakdown labels are based on recorded category/type or issue text</p></div><span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[8px] text-slate-600">Downtime uses explicit actual downtime fields only</span></div>
+              <div className="mt-2 max-h-[270px] overflow-auto rounded-lg border border-pink-50"><table className="w-full min-w-[940px] text-left text-[9px]"><thead className="sticky top-0 bg-[#fff7fb] text-[8px] font-black uppercase tracking-wide text-slate-500"><tr><th className="px-2.5 py-2">Vehicle / record</th><th className="px-2.5 py-2">Type / issue</th><th className="px-2.5 py-2">Reported / serviced</th><th className="px-2.5 py-2">Work / parts</th><th className="px-2.5 py-2">Record status</th><th className="px-2.5 py-2 text-right">Approved cost</th><th className="px-2.5 py-2 text-right">Downtime</th></tr></thead><tbody className="divide-y divide-pink-50">{maintenanceAnalysisRows.map((row) => { const record = row.record; const vehicle = vehicleById.get(String(row.vehicleId || "")); const type = fieldText(record.maintenance_category || record.maintenance_type) || "Type not recorded"; const reported = fieldText(record.reported_at || record.created_at); const serviced = fieldText(record.performed_at); const parts = Array.isArray(record.replaced_parts) ? record.replaced_parts.map((part) => fieldText(part.name)).filter(Boolean).join(", ") : ""; const downMinutes = recordedDowntimeMinutes(record); return <tr key={row.key} className="align-top hover:bg-pink-50/30"><td className="px-2.5 py-2"><span className="block font-bold text-slate-800">{fieldText(vehicle?.plate_number) || "Vehicle unavailable"}</span><span className="mt-0.5 block font-mono text-[8px] text-slate-400">{row.sourceId}</span></td><td className="max-w-[190px] px-2.5 py-2"><span className="block font-semibold capitalize text-slate-700">{maintenanceClass(record)}</span><span className="mt-0.5 block text-slate-500">{fieldText(record.reported_issue || record.diagnosis || record.description) || type}</span></td><td className="px-2.5 py-2 text-slate-600"><span className="block">Reported: {reported && Number.isFinite(Date.parse(reported)) ? new Date(reported).toLocaleDateString("en-PH") : "Not recorded"}</span><span className="mt-0.5 block">Serviced: {serviced && Number.isFinite(Date.parse(serviced)) ? new Date(serviced).toLocaleDateString("en-PH") : "Not recorded"}</span></td><td className="max-w-[210px] px-2.5 py-2 text-slate-600"><span className="block">{fieldText(record.work_performed) || "Work not recorded"}</span>{parts && <span className="mt-0.5 block text-slate-400">Parts: {parts}</span>}</td><td className="px-2.5 py-2"><span className="block capitalize text-slate-700">{fieldText(record.status) || "Status unavailable"}</span><span className="mt-1 inline-flex rounded-full border px-1.5 py-0.5 text-[8px] capitalize text-slate-600">Cost {row.status}</span></td><td className="px-2.5 py-2 text-right font-bold tabular-nums text-slate-800">{row.status === "approved" && !row.flags.length ? currency(row.amount) : row.amount == null ? "Not recorded" : row.status === "planned" ? `${currency(row.amount)} estimate` : `Pending/rejected · ${currency(row.amount)}`}</td><td className="px-2.5 py-2 text-right tabular-nums text-slate-700">{downMinutes == null ? "Not recorded" : downMinutes < 60 ? `${downMinutes} min` : `${(downMinutes / 60).toFixed(1)} h`}</td></tr>; })}{maintenanceAnalysisRows.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-500">{loading ? "Loading maintenance records…" : "No matching maintenance records."}</td></tr>}</tbody></table></div>
+            </article>
+          </div>
+        </section>
 
         <section className="rounded-xl border border-emerald-100 bg-white p-3 shadow-[0_8px_22px_rgba(15,23,42,0.03)] sm:p-4" aria-label="Cost optimization opportunities">
           <div className="flex flex-wrap items-start justify-between gap-2">

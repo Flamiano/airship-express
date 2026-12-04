@@ -42,7 +42,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unable to resolve Airship Express route scope.", details: error instanceof Error ? error.message : String(error) }, { status: 500 });
   }
   const linkedPlanIds = new Set((bookings || []).map((booking) => String(booking.route_plan_id || "")).filter(Boolean));
-  return NextResponse.json((plans || []).filter((plan) => belongsToAirshipCourier(plan, courierIds) && !linkedPlanIds.has(String(plan.id))).map(normalizeRoutePlan));
+  return NextResponse.json((plans || []).filter((plan) => {
+    const planStatus = String(plan.status || "draft").toLowerCase();
+    const isEligible = !["cancelled", "canceled", "completed", "completed_with_remaining", "failed"].includes(planStatus);
+    return isEligible && belongsToAirshipCourier(plan, courierIds) && !linkedPlanIds.has(String(plan.id));
+  }).map(normalizeRoutePlan));
 }
 
 export async function POST(request: Request) {
@@ -64,6 +68,9 @@ export async function POST(request: Request) {
   const { data: routePlan, error: planError } = await context.serviceClient.from("route_plans").select("*").eq("id", routePlanId).maybeSingle();
   if (planError) return NextResponse.json({ error: `Unable to load saved route: ${planError.message}` }, { status: 500 });
   if (!routePlan) return NextResponse.json({ error: "Saved route not found." }, { status: 404 });
+  if (["cancelled", "canceled", "completed", "completed_with_remaining", "failed"].includes(String(routePlan.status || "draft").toLowerCase())) {
+    return NextResponse.json({ error: `A ${String(routePlan.status).replace(/_/g, " ")} Route Plan cannot generate a new booking.` }, { status: 409 });
+  }
 
   let courierIds: Set<string>;
   try { courierIds = new Set((await getAirshipCouriers(context.serviceClient)).map((courier) => courier.id)); } catch (error) {
@@ -118,6 +125,8 @@ export async function POST(request: Request) {
 
   const routeParcelIdsValue = details.included_parcel_ids ?? details.parcel_ids ?? [];
   const routeParcelIds = Array.isArray(routeParcelIdsValue) ? routeParcelIdsValue.map(String).filter(Boolean) : [];
+  const routePurpose = String(details.transport_purpose || details.purpose || routePlan.transport_purpose || "").toLowerCase();
+  const isSupplyRoute = routePurpose.includes("supply") || Boolean(details.supply_manifest || details.supplyManifest);
   const routeStops = [
     ...orderedStops,
     ...(destinations.length > orderedStops.length ? destinations.slice(orderedStops.length) : []),
@@ -128,9 +137,13 @@ export async function POST(request: Request) {
     lng: point.lng ?? point.longitude ?? null,
   }));
   const bookingId = `BK-${routePlanId}`;
+  const schedule = asRecord(details.schedule);
+  const scheduledAt = routePlan.scheduled_at || schedule.depart_at || null;
+  const expectedArrival = routePlan.expected_arrival || schedule.expected_arrival || null;
   const bookingPayload: JsonRecord = {
     id: bookingId,
     route_plan_id: routePlanId,
+    booking_type: isSupplyRoute ? "Company Supply" : "Business Parcel",
     courier: AIRSHIP_COURIER_NAME,
     courier_id: routePlan.courier_id || [...courierIds][0],
     pickup_location: originName,
@@ -141,27 +154,45 @@ export async function POST(request: Request) {
     dropoff_longitude: destination.lng ?? destination.longitude ?? finalStop.lng ?? finalStop.longitude ?? null,
     delivery_destinations: routeStops,
     status: "Pending",
-    cargo_description: routeParcelIds.length ? `${routeParcelIds.length} parcel(s) for ${AIRSHIP_COURIER_NAME}; parcel_ids=${routeParcelIds.join(",")}` : `Saved route: ${String(routePlan.name || routePlan.route_type || routePlan.id)}`,
-    cargo_weight: Number(details.estimated_load_kg || 0) || 0,
+    cargo_description: isSupplyRoute
+      ? String(details.supply_manifest || details.supplyManifest || `Company supply route: ${String(routePlan.name || routePlan.route_type || routePlan.id)}`)
+      : routeParcelIds.length
+        ? `${routeParcelIds.length} parcel(s) for ${AIRSHIP_COURIER_NAME}; parcel_ids=${routeParcelIds.join(",")}`
+        : `Saved route: ${String(routePlan.name || routePlan.route_type || routePlan.id)}`,
+    cargo_weight: Number(details.estimated_load_kg ?? details.cargo_weight_kg ?? 0) || 0,
+    pickup_date: scheduledAt ? String(scheduledAt).slice(0, 10) : routePlan.planned_delivery_date || null,
+    pickup_time: scheduledAt && String(scheduledAt).includes("T") ? `${String(scheduledAt).slice(11, 16)}:00` : null,
+    pickup_at: scheduledAt,
+    delivery_schedule: expectedArrival,
+    quantity: isSupplyRoute
+      ? Math.max(1, Number(details.supply_units) || 1)
+      : routeParcelIds.length || 1,
+    priority: String(details.priority || "normal"),
+    idempotency_key: `route-plan:${routePlanId}`,
   };
-  const { data: createdBooking, error: createError } = await context.serviceClient.from("bookings").insert(bookingPayload).select("*").single();
+  const { data: createdBooking, error: createError } = await context.serviceClient.rpc("create_ftm_booking_from_route_plan", {
+    p_route_plan_id: routePlanId,
+    p_payload: bookingPayload,
+  });
   if (createError) {
     if (/duplicate key|unique constraint/i.test(createError.message)) return NextResponse.json({ error: "This saved route already has a booking. Refresh the list to view it." }, { status: 409 });
     return NextResponse.json({ error: `Unable to create booking from saved route: ${createError.message}` }, { status: 500 });
   }
+  const bookingRecord = Array.isArray(createdBooking) ? asRecord(createdBooking[0]) : asRecord(createdBooking);
+  const bookingIdFromDb = String(bookingRecord.id || bookingId);
 
-  const { error: routeBookingLinkError } = await context.serviceClient.from("route_plan_bookings").upsert({ route_plan_id: routePlanId, booking_id: bookingId }, { onConflict: "route_plan_id,booking_id" });
+  const { error: routeBookingLinkError } = await context.serviceClient.from("route_plan_bookings").upsert({ route_plan_id: routePlanId, booking_id: bookingIdFromDb }, { onConflict: "route_plan_id,booking_id" });
   const legacyLinkSchema = Boolean(routeBookingLinkError && /route_plan_bookings/i.test(routeBookingLinkError.message) && /route_plan_id/i.test(routeBookingLinkError.message));
-  if (routeBookingLinkError && !legacyLinkSchema) return NextResponse.json({ error: `Booking ${bookingId} was created, but the route link could not be synchronized: ${routeBookingLinkError.message}`, booking_id: bookingId }, { status: 500 });
+  if (routeBookingLinkError && !legacyLinkSchema) return NextResponse.json({ error: `Booking ${bookingIdFromDb} was created, but the route link could not be synchronized: ${routeBookingLinkError.message}`, booking_id: bookingIdFromDb }, { status: 500 });
 
   let parcelLinkWarning: string | null = null;
   if (routeParcelIds.length) {
     const parcelClient = createFtmOwnedParcelClient();
     if (!parcelClient) parcelLinkWarning = "FTM parcel database is not configured.";
     else {
-      const { error: parcelLinkError } = await parcelClient.from("parcels").update({ booking_id: bookingId }).in("id", routeParcelIds).eq("route_plan_id", routePlanId);
+      const { error: parcelLinkError } = await parcelClient.from("parcels").update({ booking_id: bookingIdFromDb }).in("id", routeParcelIds).eq("route_plan_id", routePlanId);
       if (parcelLinkError) parcelLinkWarning = parcelLinkError.message;
     }
   }
-  return NextResponse.json({ booking: normalizeBooking({ ...createdBooking, routePlan: normalizeRoutePlan(routePlan) }), parcel_link_warning: parcelLinkWarning }, { status: 201 });
+  return NextResponse.json({ booking: normalizeBooking({ ...bookingRecord, routePlan: normalizeRoutePlan(routePlan) }), parcel_link_warning: parcelLinkWarning }, { status: 201 });
 }

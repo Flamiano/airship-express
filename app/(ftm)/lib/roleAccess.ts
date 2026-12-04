@@ -1,4 +1,4 @@
-export type AppRole = "fleet_manager" | "admin" | "dispatcher" | "driver" | "customer";
+export type AppRole = "fleet_manager" | "admin" | "finance" | "dispatcher" | "driver" | "customer";
 
 import { canAccessPath, getAllowedNavPaths, hasPermission, type PermissionAction, type PermissionModule } from "./permissions";
 
@@ -15,6 +15,9 @@ const ROLE_ALIASES: Record<string, AppRole> = {
   admin: "admin",
   super_admin: "admin",
   "super-admin": "admin",
+  finance: "finance",
+  "finance officer": "finance",
+  accountant: "finance",
   dispatcher: "dispatcher",
   dispatch: "dispatcher",
   "dispatch officer": "dispatcher",
@@ -96,6 +99,8 @@ export function getDashboardRouteForRole(role?: AppRole | string | null): string
       return "/fvm";
     case "admin":
       return "/dashboard";
+    case "finance":
+      return "/cost";
     case "dispatcher":
       return "/vrds/dashboard";
     case "driver":

@@ -4,13 +4,13 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { supabase } from "../../lib/supabase/supabaseClient";
-import { hasPasskeyVerified, persistAuthUser, signOut } from "../../lib/auth";
+import { hasPasskeyVerified, signOut } from "../../lib/auth";
 import { getCurrentRole, hasPathAccess, normalizeRole } from "../../lib/roleAccess";
 
 const INACTIVITY_WARNING_MS = 30 * 1000;
 const SECURITY_SETTINGS_STORAGE_KEY = "ftm-security-settings";
 const DEFAULT_SESSION_TIMEOUT_MINUTES = 5;
-const PUBLIC_PATHS = new Set(["/", "/ftmAuth", "/ftmAuth/passkey-enroll"]);
+const PUBLIC_PATHS = new Set(["/", "/ftmAuth", "/ftmAuth/passkey-enroll", "/passkey-enroll"]);
 
 function getSessionTimeoutMs() {
   if (typeof window === "undefined") return DEFAULT_SESSION_TIMEOUT_MINUTES * 60 * 1000;
@@ -27,6 +27,7 @@ export default function FtmSecurityProvider({ children }: { children: React.Reac
   const router = useRouter();
   const lastActivity = useRef(0);
   const signingOut = useRef(false);
+  const verifiedUserId = useRef<string | null>(null);
   const [warningOpen, setWarningOpen] = useState(false);
   const [countdown, setCountdown] = useState(Math.ceil(INACTIVITY_WARNING_MS / 1000));
 
@@ -34,7 +35,11 @@ export default function FtmSecurityProvider({ children }: { children: React.Reac
     if (signingOut.current) return;
     signingOut.current = true;
     setWarningOpen(false);
-    await signOut();
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user.id;
+    // Another tab may have switched accounts while this tab was idle.
+    // Only end the session that this tab actually verified.
+    if (userId && userId === verifiedUserId.current && hasPasskeyVerified(userId)) await signOut();
     router.replace("/ftmAuth?reason=timeout");
   };
 
@@ -62,22 +67,27 @@ export default function FtmSecurityProvider({ children }: { children: React.Reac
       if (!active || signingOut.current) return;
 
       if (error) {
-        await signOut();
+        verifiedUserId.current = null;
         router.replace(`/ftmAuth?next=${encodeURIComponent(pathname)}`);
         return;
       }
 
       const user = data.session?.user;
       if (!user) {
+        verifiedUserId.current = null;
         router.replace(`/ftmAuth?next=${encodeURIComponent(pathname)}`);
         return;
       }
 
       if (!hasPasskeyVerified(user.id)) {
-        await signOut();
+        // Supabase storage is shared between tabs; verification is per tab.
+        // Redirect this tab without revoking another tab's login in progress.
+        verifiedUserId.current = null;
         router.replace(`/ftmAuth?next=${encodeURIComponent(pathname)}`);
         return;
       }
+
+      verifiedUserId.current = user.id;
 
       const role = getCurrentRole() ?? normalizeRole(user.app_metadata?.role ?? user.user_metadata?.role ?? user.role);
       if (!role || !hasPathAccess(role, pathname)) {
@@ -86,10 +96,15 @@ export default function FtmSecurityProvider({ children }: { children: React.Reac
     };
 
     void enforceSession();
-    const onAuthStateChange = () => void enforceSession();
+    let authTimer: ReturnType<typeof setTimeout> | undefined;
+    const onAuthStateChange = () => {
+      clearTimeout(authTimer);
+      authTimer = setTimeout(() => { void enforceSession(); }, 0);
+    };
     const { data: authSubscription } = supabase.auth.onAuthStateChange(onAuthStateChange);
     return () => {
       active = false;
+      clearTimeout(authTimer);
       authSubscription.subscription.unsubscribe();
     };
   }, [pathname, router]);

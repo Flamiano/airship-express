@@ -1,24 +1,55 @@
 import { supabase } from "./supabase/supabaseClient";
 import { getFtmApiUrl } from "./apiBase";
 
+let compactSessionInFlight: Promise<string | null> | null = null;
+
+/** Return a request-safe token, compacting an oversized session before it is put in a header. */
+export async function getFtmApiAccessToken() {
+  const current = await supabase.auth.getSession();
+  let session = current.data.session;
+  if (!session?.access_token || !session.refresh_token) {
+    const refreshed = await supabase.auth.refreshSession();
+    session = refreshed.data.session ?? null;
+  }
+  if (!session?.access_token) return null;
+
+  if (session.access_token.length > 4_000) {
+    if (!compactSessionInFlight) {
+      const oversizedSession = session;
+      compactSessionInFlight = (async () => {
+        const response = await fetch(getFtmApiUrl("/api/auth/compact-session"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accessToken: oversizedSession.access_token, refreshToken: oversizedSession.refresh_token }),
+          credentials: "omit",
+          cache: "no-store",
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.session?.access_token) {
+          throw new Error(result.details || result.error || "Your session could not be prepared for FTM requests. Please sign in again.");
+        }
+        const { data, error } = await supabase.auth.setSession(result.session);
+        if (error || !data.session?.access_token) {
+          throw new Error("The smaller session was issued, but this browser could not save it. Please sign in again.");
+        }
+        return data.session.access_token;
+      })().finally(() => { compactSessionInFlight = null; });
+    }
+    return compactSessionInFlight;
+  }
+  return session.access_token;
+}
+
 export async function fetchJson(path: string, opts: RequestInit = {}) {
   const url = path.startsWith("http") ? path : getFtmApiUrl(path);
   let slowTimer: number | undefined;
-
-  const getAccessToken = async () => {
-    const current = await supabase.auth.getSession();
-    if (current.data.session?.access_token) return current.data.session.access_token;
-
-    const refreshed = await supabase.auth.refreshSession();
-    return refreshed.data.session?.access_token ?? null;
-  };
 
   if (typeof window !== "undefined") {
     slowTimer = window.setTimeout(() => window.dispatchEvent(new Event("ftm:network-slow")), 2500);
   }
 
   try {
-    const accessToken = await getAccessToken();
+    const accessToken = await getFtmApiAccessToken();
     if (!accessToken) {
       if (typeof window !== "undefined" && !window.location.pathname.startsWith("/ftmAuth")) {
         window.location.assign(`/ftmAuth?next=${encodeURIComponent(window.location.pathname)}`);
@@ -30,7 +61,20 @@ export async function fetchJson(path: string, opts: RequestInit = {}) {
     headers.set("Authorization", `Bearer ${accessToken}`);
     let res: Response;
     try {
-      res = await fetch(url, { ...opts, headers });
+      // FTM APIs authenticate with the explicit bearer token above. Omitting
+      // ambient cookies prevents accumulated cross-module cookies from
+      // overflowing request-header limits on mobile browsers and dev hosts.
+      res = await fetch(url, { ...opts, headers, credentials: opts.credentials ?? "omit" });
+      if (res.status === 401) {
+        const { data } = await supabase.auth.getSession();
+        const currentToken = data.session?.access_token;
+        // A profile request from the previous account may finish after a new
+        // login. Retry with the current session before redirecting to login.
+        if (currentToken && currentToken !== accessToken) {
+          headers.set("Authorization", `Bearer ${currentToken}`);
+          res = await fetch(url, { ...opts, headers, credentials: opts.credentials ?? "omit" });
+        }
+      }
     } catch (error) {
       if (error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message)) {
         throw new Error(`Unable to reach the FTM API at ${url}. Check that the FTM application server is running and that this page can reach it.`, { cause: error });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
+import { applyFtmBudgetExpense, resolveFtmBudgetCategory } from "../../lib/server/ftmBudgetExpenses";
 import { belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
 import { isOperationalTrip } from "../../lib/parcelTypes";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -315,7 +316,7 @@ export async function PATCH(request: Request) {
     }
     const { data: existing, error: readError } = await context.serviceClient
       .from("maintenance_history")
-      .select("id,vehicle_id,status,cost,labor_cost,parts_cost,cost_review_status")
+      .select("id,vehicle_id,status,cost,labor_cost,parts_cost,cost_review_status,source_cost_entry_id,maintenance_category,maintenance_type,reported_issue,diagnosis,description,performed_at,created_at")
       .eq("id", id)
       .maybeSingle();
     if (readError) return NextResponse.json({ error: `Unable to load maintenance cost: ${readError.message}` }, { status: 500 });
@@ -342,7 +343,15 @@ export async function PATCH(request: Request) {
       cost_review_notes: reviewNotes || null,
     }).eq("id", id).select("*").single();
     if (error) return NextResponse.json({ error: `Unable to update maintenance cost review: ${error.message}` }, { status: 500 });
-    return NextResponse.json(data);
+    let budgetSyncWarning: string | undefined;
+    if (reviewStatus === "approved" && !existing.source_cost_entry_id) {
+      const budgetCategory = resolveFtmBudgetCategory(existing.maintenance_category || existing.maintenance_type, existing, existing);
+      if (budgetCategory && amount != null && amount > 0 && (existing.performed_at || existing.created_at)) {
+        try { await applyFtmBudgetExpense(context.serviceClient, { sourceModule: "maintenance_history", sourceRecordId: id, amount, expenseDate: String(existing.performed_at || existing.created_at).slice(0, 10), category: budgetCategory, vehicleId: existing.vehicle_id ? String(existing.vehicle_id) : null }); }
+        catch { budgetSyncWarning = "Maintenance approval was saved, but budget utilization could not be synchronized. Refresh the budget module after its migration is applied."; }
+      }
+    }
+    return NextResponse.json({ ...data, ...(budgetSyncWarning ? { budget_sync_warning: budgetSyncWarning } : {}) });
   }
   const normalized = normalizeRecord(body);
   if ("error" in normalized) return NextResponse.json({ error: normalized.error }, { status: 400 });

@@ -190,6 +190,18 @@ export async function GET(request: Request) {
     const routePlanRows = (routePlansResult.data || []).filter((routePlan) => belongsToAirshipCourier(routePlan, airshipCourierIds));
     const routePlans = routePlanRows.map(normalizeRoutePlan);
     const routePlanById = new Map<string, DashboardRecord>(routePlans.map((routePlan) => [String(routePlan.id), routePlan]));
+    const routePlanByTripId = new Map<string, DashboardRecord>(routePlans
+      .filter((routePlan) => routePlan.tripId != null)
+      .map((routePlan) => [String(routePlan.tripId), routePlan]));
+    const routePlanForTrip = (trip: { id?: unknown; route_plan_id?: unknown }) => {
+      const explicitId = trip.route_plan_id == null ? "" : String(trip.route_plan_id);
+      const tripId = trip.id == null ? "" : String(trip.id);
+      const inferredId = tripId.startsWith("SUPPLY-") ? tripId.slice("SUPPLY-".length) : "";
+      return (explicitId ? routePlanById.get(explicitId) : null)
+        || (inferredId ? routePlanById.get(inferredId) : null)
+        || (tripId ? routePlanByTripId.get(tripId) : null)
+        || null;
+    };
     const bookings = (bookingsResult.data || []).filter((booking) => {
       const routePlan = booking.route_plan_id ? routePlanById.get(String(booking.route_plan_id)) : null;
       return belongsToAirshipCourier({
@@ -271,8 +283,10 @@ export async function GET(request: Request) {
     const airshipVehicleIds = new Set(vehicleRows.map((vehicle) => String(vehicle.id ?? vehicle.vehicle_id)).filter(Boolean));
     const airshipDriverIds = new Set(driverRows.map((driver) => String(driver.id)).filter(Boolean));
     const scopedTripRows = (tripsResult.data || []).filter((trip) => {
+      const routePlan = routePlanForTrip(trip);
       const bookingAssignment = trip.booking_id ? tripAssignmentByBookingId.get(String(trip.booking_id)) : null;
       return belongsToAirshipCourier(trip, airshipCourierIds)
+        || Boolean(routePlan)
         || Boolean(trip.route_plan_id && routePlanById.has(String(trip.route_plan_id)))
         || Boolean(trip.booking_id && bookingById.has(String(trip.booking_id)))
         || Boolean(trip.vehicle_id && airshipVehicleIds.has(String(trip.vehicle_id)))
@@ -330,7 +344,7 @@ export async function GET(request: Request) {
         driver_name: trip.driver_name,
         vehicle_id: nullableString(trip.vehicle_id || assignment?.vehicle_id),
         driver_id: nullableString(trip.driver_id || assignment?.driver_id),
-        route_plan_id: nullableString(trip.route_plan_id || assignment?.route_plan_id),
+        route_plan_id: nullableString(trip.route_plan_id || assignment?.route_plan_id || routePlanForTrip(trip)?.id),
       };
     });
     const eventsByTrip = new Map<string, DashboardRecord[]>();
@@ -377,7 +391,23 @@ export async function GET(request: Request) {
     const trips: DashboardTrip[] = tripRows.map((trip) => {
       const booking = trip.booking_id ? bookingById.get(String(trip.booking_id)) : null;
       const driver = trip.driver_id ? driverById.get(String(trip.driver_id)) : null;
-      const routePlan = trip.route_plan_id ? routePlanById.get(String(trip.route_plan_id)) : null;
+      const routePlan = routePlanForTrip(trip);
+      const routeDetails = routePlan?.routeDetails && typeof routePlan.routeDetails === "object"
+        ? routePlan.routeDetails as DashboardRecord
+        : {};
+      const detailStops = Array.isArray(routeDetails.stops) ? routeDetails.stops : [];
+      const deliveryStops = Array.isArray(routePlan?.deliveryDestinations) ? routePlan.deliveryDestinations : [];
+      const locationText = (...values: unknown[]) => values.map((value) => {
+        if (typeof value === "string") return value.trim();
+        if (!value || typeof value !== "object" || Array.isArray(value)) return "";
+        const location = value as DashboardRecord;
+        return String(location.address || location.formatted_address || location.formatted || location.display_name || location.name || location.location || "").trim();
+      }).find((value) => value && !/^(origin|destination) (not recorded|unavailable)$/i.test(value)) || null;
+      const routeOrigin = routeDetails.origin || routeDetails.from || routePlan?.depot || null;
+      const routeDestination = routeDetails.destination || routeDetails.dropoff || routeDetails.to
+        || detailStops[detailStops.length - 1]
+        || deliveryStops[deliveryStops.length - 1]
+        || null;
       const currentLocation = latestMatchingLocation(locations, {
         driverId: trip.driver_id,
         vehicleId: trip.vehicle_id,
@@ -390,8 +420,8 @@ export async function GET(request: Request) {
         routePlan: routePlan || null,
         distance_km: routePlan?.optimizedDistanceKm ?? trip.distance_km,
         duration_minutes: routePlan?.optimizedDurationMinutes ?? trip.duration_minutes,
-        from_location: trip.from_location || booking?.pickup_location || null,
-        to_location: trip.to_location || booking?.dropoff_location || null,
+        from_location: locationText(trip.from_location, routePlan?.pickupLocation, routeOrigin, booking?.pickup_location),
+        to_location: locationText(trip.to_location, routeDestination, booking?.dropoff_location),
         from_latitude: trip.from_latitude ?? booking?.pickup_latitude ?? null,
         from_longitude: trip.from_longitude ?? booking?.pickup_longitude ?? null,
         to_latitude: trip.to_latitude ?? booking?.dropoff_latitude ?? null,

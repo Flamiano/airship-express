@@ -32,7 +32,6 @@ function deserializeCreationOptions(options: JsonCreationOptions): PublicKeyCred
     parseCreationOptionsFromJSON?: (json: JsonCreationOptions) => PublicKeyCredentialCreationOptions;
   }).parseCreationOptionsFromJSON;
   if (nativeParser) return nativeParser(options);
-
   return {
     ...options,
     challenge: decodeBase64Url(options.challenge),
@@ -45,15 +44,13 @@ function deserializeCreationOptions(options: JsonCreationOptions): PublicKeyCred
   } as PublicKeyCredentialCreationOptions;
 }
 
-export async function createAdminTargetPasskey(options: JsonCreationOptions) {
+export async function createWebAuthnRegistrationCredential(options: JsonCreationOptions) {
   if (typeof window === "undefined" || !window.isSecureContext || !navigator.credentials || !("PublicKeyCredential" in window)) {
     throw new Error("Passkeys require HTTPS or localhost and a browser with WebAuthn support.");
   }
-
   const credential = await navigator.credentials.create({ publicKey: deserializeCreationOptions(options) });
   if (!(credential instanceof PublicKeyCredential)) throw new Error("The browser did not return a passkey credential.");
   const response = credential.response as AuthenticatorAttestationResponse;
-
   return {
     id: credential.id,
     rawId: encodeBase64Url(credential.rawId),

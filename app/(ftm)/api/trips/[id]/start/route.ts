@@ -17,8 +17,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: trip, error } = await context.serviceClient.from("trips").select("*").eq("id", id).maybeSingle();
   if (error) return NextResponse.json({ error: `Unable to load trip: ${error.message}` }, { status: 500 });
   if (!trip) return NextResponse.json({ error: "Trip not found" }, { status: 404 });
+  if (!trip.driver_id || !trip.vehicle_id) {
+    return NextResponse.json({ error: "A driver and vehicle must both be assigned before the trip can start." }, { status: 409 });
+  }
   if (trip.pickup_status !== "confirmed") {
     return NextResponse.json({ error: "Pickup proof and manifest verification are required before starting the delivery trip." }, { status: 409 });
+  }
+
+  const departureCandidates: unknown[] = [trip.scheduled_at, trip.estimated_departure];
+  let hasValidDeparture = departureCandidates.some((value) => value && Number.isFinite(Date.parse(String(value))));
+  if (!hasValidDeparture) {
+    const tripId = String(trip.id || "");
+    const routePlanId = String(trip.route_plan_id || (tripId.startsWith("SUPPLY-") ? tripId.slice("SUPPLY-".length) : ""));
+    if (routePlanId) {
+      const { data: routePlan } = await context.serviceClient.from("route_plans").select("*").eq("id", routePlanId).maybeSingle();
+      const routeDetails = routePlan?.route_details && typeof routePlan.route_details === "object"
+        ? routePlan.route_details as Record<string, unknown>
+        : {};
+      const schedule = routeDetails.schedule && typeof routeDetails.schedule === "object"
+        ? routeDetails.schedule as Record<string, unknown>
+        : {};
+      departureCandidates.push(routePlan?.scheduled_at, routeDetails.scheduled_at, routeDetails.departure_at, schedule.depart_at, schedule.scheduled_at);
+      hasValidDeparture = departureCandidates.some((value) => value && Number.isFinite(Date.parse(String(value))));
+    }
+  }
+  const scheduledDeparture = departureCandidates.find((value) => value && Number.isFinite(Date.parse(String(value))));
+  if (hasValidDeparture && scheduledDeparture && Date.now() < Date.parse(String(scheduledDeparture))) {
+    return NextResponse.json({
+      error: "This trip cannot start before its scheduled departure time.",
+      scheduled_at: String(scheduledDeparture),
+    }, { status: 409 });
   }
   try {
     await validateTripAssignment(context.serviceClient, trip);

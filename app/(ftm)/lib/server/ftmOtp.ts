@@ -18,23 +18,7 @@ export function hashOtpCode(email: string, code: string) {
   return createHmac("sha256", secret).update(`${email}:${code}`).digest("hex");
 }
 
-export async function getOtpLifetimeSeconds(supabase: SupabaseClient) {
-  const { data, error } = await supabase
-    .from("ftm_security_settings")
-    .select("otp_lifetime_seconds")
-    .eq("id", true)
-    .maybeSingle();
-  if (error) console.warn("OTP lifetime lookup failed, using default:", error.message);
-  const seconds = Number(data?.otp_lifetime_seconds);
-  return OTP_LIFETIME_OPTIONS.has(seconds) ? seconds : DEFAULT_OTP_LIFETIME_SECONDS;
-}
-
-export async function sendOtpEmail(email: string, code: string, lifetimeSeconds: number) {
-  const subject = "Airship Express MFA verification code";
-  const duration = `${Math.ceil(lifetimeSeconds / 60)} minute${lifetimeSeconds >= 120 ? "s" : ""}`;
-  const text = `Your Airship Express verification code is ${code}. It expires in ${duration}.`;
-  const html = `<div style="font-family:Arial,sans-serif;background:#0f172a;color:#f8fafc;padding:24px;border-radius:12px"><h2 style="margin:0 0 12px;color:#f472b6">Airship Express MFA</h2><p style="margin:0 0 18px;color:#e2e8f0">Use the code below to complete your verification.</p><div style="display:inline-block;background:#111827;border:1px solid #374151;border-radius:8px;padding:18px 20px;font-size:28px;font-weight:700;letter-spacing:6px;color:#fff">${code}</div><p style="margin-top:18px;color:#cbd5e1">This code expires in ${duration}.</p></div>`;
-
+export async function sendFtmEmail(email: string, subject: string, text: string, html: string) {
   const resendApiKey = process.env.FTM_RESEND_API_KEY;
   if (resendApiKey) {
     const from = process.env.FTM_RESEND_FROM;
@@ -64,4 +48,24 @@ export async function sendOtpEmail(email: string, code: string, lifetimeSeconds:
     tls: { rejectUnauthorized: false },
   });
   await transporter.sendMail({ from: process.env.FTM_SMTP_FROM || user, to: email, subject, text, html });
+}
+
+export async function getOtpLifetimeSeconds(supabase: SupabaseClient) {
+  const { data, error } = await supabase
+    .from("ftm_security_settings")
+    .select("otp_lifetime_seconds")
+    .eq("id", true)
+    .maybeSingle();
+  if (error) console.warn("OTP lifetime lookup failed, using default:", error.message);
+  const seconds = Number(data?.otp_lifetime_seconds);
+  return OTP_LIFETIME_OPTIONS.has(seconds) ? seconds : DEFAULT_OTP_LIFETIME_SECONDS;
+}
+
+export async function sendOtpEmail(email: string, code: string, lifetimeSeconds: number) {
+  const subject = "Airship Express MFA verification code";
+  const duration = `${Math.ceil(lifetimeSeconds / 60)} minute${lifetimeSeconds >= 120 ? "s" : ""}`;
+  const text = `Your Airship Express verification code is ${code}. It expires in ${duration}.`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#0f172a;color:#f8fafc;padding:24px;border-radius:12px"><h2 style="margin:0 0 12px;color:#f472b6">Airship Express MFA</h2><p style="margin:0 0 18px;color:#e2e8f0">Use the code below to complete your verification.</p><div style="display:inline-block;background:#111827;border:1px solid #374151;border-radius:8px;padding:18px 20px;font-size:28px;font-weight:700;letter-spacing:6px;color:#fff">${code}</div><p style="margin-top:18px;color:#cbd5e1">This code expires in ${duration}.</p></div>`;
+
+  await sendFtmEmail(email, subject, text, html);
 }

@@ -68,7 +68,7 @@ export async function POST(request: Request) {
       const notConfirmed = error.code === "email_not_confirmed" || /email not confirmed|confirm your email/i.test(error.message);
       const failedLogin = notConfirmed ? null : await recordFailedLogin(serviceClient, loginKey);
       if (failedLogin?.locked) {
-        return NextResponse.json({ error: "Account temporarily locked after 5 failed login attempts.", retryAfterSeconds: failedLogin.retryAfterSeconds }, { status: 423 });
+        return NextResponse.json({ error: "Account temporarily locked after repeated failed login attempts.", retryAfterSeconds: failedLogin.retryAfterSeconds }, { status: 423 });
       }
       return NextResponse.json({
         error: notConfirmed ? "Please verify your email before signing in." : "Invalid email or password",

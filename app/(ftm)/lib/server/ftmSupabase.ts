@@ -80,8 +80,15 @@ export function createFtmAuthClient() {
       autoRefreshToken: false,
       persistSession: false,
       detectSessionInUrl: false,
+      experimental: { passkey: true },
     },
   });
+}
+
+export function getFtmAuthApiConfig() {
+  const anonKey = getOptionalKey("FTM_SUPABASE_ANON_KEY", "sb_publishable_");
+  if (!anonKey) throw new Error("FTM_SUPABASE_ANON_KEY is not configured.");
+  return { url: getRequiredUrl("FTM_SUPABASE_URL"), anonKey };
 }
 
 /** A user-scoped FTM client so inventory operations continue to honor Supabase RLS. */
@@ -130,6 +137,7 @@ export function createFtmServiceClient() {
       autoRefreshToken: false,
       persistSession: false,
       detectSessionInUrl: false,
+      experimental: { passkey: true },
     },
   });
 }

@@ -47,22 +47,57 @@ async function ensureRoutePlanBooking(supabase: SupabaseClient, routePlan: Recor
   const origin = asRecord(details.origin || routePlan.depot);
   let bookingId = String(existing?.id || "");
   if (!bookingId) {
-    const { data: created, error: createError } = await supabase.from("bookings").insert({
-      id: `ROUTE-${routePlanId}`,
+    const isSupplyRoute = String(details.transport_purpose || details.purpose || "").toLowerCase().includes("supply")
+      || Boolean(details.supply_manifest || details.supplyManifest);
+    const departure = routePlan.scheduled_at || details.scheduled_at || asRecord(details.schedule).depart_at || null;
+    const arrival = routePlan.expected_arrival || asRecord(details.schedule).expected_arrival || null;
+    const bookingPayload = {
+      id: `BK-${routePlanId}`,
       route_plan_id: routePlanId,
-      pickup_location: routePlan.pickup_location || origin.name || origin.address || "Airship Express Hub - Binondo, Manila",
-      dropoff_location: destination.name || destination.address || routePlan.pickup_location || "Route destination",
+      booking_type: isSupplyRoute ? "Company Supply" : "Business Parcel",
+      courier: AIRSHIP_COURIER_NAME,
+      courier_id: routePlan.courier_id || null,
+      pickup_location: routePlan.pickup_location || origin.name || origin.address || null,
+      pickup_latitude: routePlan.pickup_latitude ?? origin.lat ?? origin.latitude ?? null,
+      pickup_longitude: routePlan.pickup_longitude ?? origin.lng ?? origin.longitude ?? null,
+      dropoff_location: destination.name || destination.address || destination.location || null,
+      dropoff_latitude: destination.lat ?? destination.latitude ?? null,
+      dropoff_longitude: destination.lng ?? destination.longitude ?? null,
+      delivery_destinations: destinations,
       status: "Pending",
-    }).select("id").maybeSingle();
+      cargo_description: isSupplyRoute
+        ? String(details.supply_manifest || details.supplyManifest || `Company supply route: ${String(routePlan.name || routePlan.id)}`)
+        : parcelIds.length
+          ? `${parcelIds.length} parcel(s) for ${AIRSHIP_COURIER_NAME}; parcel_ids=${parcelIds.join(",")}`
+          : `Saved route: ${String(routePlan.name || routePlan.route_type || routePlan.id)}`,
+      cargo_weight: Number(details.estimated_load_kg ?? details.cargo_weight_kg ?? 0) || 0,
+      quantity: isSupplyRoute ? Math.max(1, Number(details.supply_units) || 1) : parcelIds.length || 1,
+      priority: String(details.priority || "normal"),
+      pickup_date: departure ? String(departure).slice(0, 10) : routePlan.planned_delivery_date || null,
+      pickup_time: departure && String(departure).includes("T") ? `${String(departure).slice(11, 16)}:00` : null,
+      pickup_at: departure,
+      delivery_schedule: arrival,
+      idempotency_key: `route-plan:${routePlanId}`,
+    };
+    const { data: created, error: createError } = await supabase.rpc("create_ftm_booking_from_route_plan", {
+      p_route_plan_id: routePlanId,
+      p_payload: bookingPayload,
+    });
     if (createError) {
       const { data: concurrentBooking } = await findExisting();
       if (!concurrentBooking) throw new Error(`Unable to create a booking for this route: ${createError.message}`);
       bookingId = String(concurrentBooking.id);
     } else if (created) {
-      bookingId = String(created.id);
+      const record = Array.isArray(created) ? asRecord(created[0]) : asRecord(created);
+      bookingId = String(record.id || `BK-${routePlanId}`);
     } else {
       throw new Error("The route booking was not returned after creation.");
     }
+  }
+
+  const { error: linkError } = await supabase.from("route_plan_bookings").upsert({ route_plan_id: routePlanId, booking_id: bookingId }, { onConflict: "route_plan_id,booking_id" });
+  if (linkError && !(/route_plan_bookings/i.test(linkError.message) && /route_plan_id/i.test(linkError.message))) {
+    throw new Error(`Booking was created, but the route reference link could not be synchronized: ${linkError.message}`);
   }
 
   if (parcelIds.length) {
@@ -261,7 +296,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   updates.courier_id = String(existingPlan.courier_id || [...updateCourierIds][0]);
 
   const { data, error } = await context.serviceClient.from("route_plans").update(updates).eq("id", id).select("*").maybeSingle();
-  if (error) return NextResponse.json({ error: `Unable to update route plan: ${error.message}` }, { status: 500 });
+  if (error) return NextResponse.json({ error: `Unable to update route plan: ${error.message}` }, { status: error.code === "23514" ? 409 : 500 });
   if (!data) return NextResponse.json({ error: "Route plan not found." }, { status: 404 });
   if (Array.isArray(includedParcelIds)) {
     const parcelClient = createFtmOwnedParcelClient();
@@ -303,6 +338,9 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   if (plan.trip_id || ["in_progress", "completed", "completed_with_remaining"].includes(String(plan.status || "").toLowerCase())) {
     return NextResponse.json({ error: "This route plan is linked to trip history and cannot be deleted. Cancel it instead." }, { status: 409 });
   }
+  const { data: linkedBooking, error: bookingLookupError } = await context.serviceClient.from("bookings").select("id,status,driver_id,vehicle_id").eq("route_plan_id", id).maybeSingle();
+  if (bookingLookupError) return NextResponse.json({ error: `Unable to check for a linked booking: ${bookingLookupError.message}` }, { status: 500 });
+  if (linkedBooking) return NextResponse.json({ error: "This Route Plan has a linked booking. Cancel the booking and keep the plan as history instead of deleting it.", booking_id: linkedBooking.id, booking_status: linkedBooking.status }, { status: 409 });
   const { error } = await context.serviceClient.from("route_plans").delete().eq("id", id);
   if (error) return NextResponse.json({ error: `Unable to delete route plan: ${error.message}` }, { status: 500 });
   return NextResponse.json({ success: true, id });

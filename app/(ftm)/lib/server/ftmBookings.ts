@@ -11,6 +11,8 @@ export function normalizeBooking(record: RecordValue = {}) {
     bookingDate: record.booking_date || record.bookingDate,
     routePlanId: record.route_plan_id ?? record.routePlanId ?? null,
     routePlan: record.routePlan ?? record.route_plan ?? null,
+    assignmentStatus: record.assignment_status ?? record.assignmentStatus ?? null,
+    missionStatus: record.mission_status ?? record.missionStatus ?? null,
     courierId: record.courier_id ?? record.courierId ?? null,
     courier: record.courier || null,
     driverId: record.driver_id ?? record.driverId ?? null,
@@ -42,8 +44,23 @@ export function buildBookingPayload(record: RecordValue = {}) {
     dropoff_latitude: record.dropoff_latitude ?? record.dropoffLatitude ?? null,
     dropoff_longitude: record.dropoff_longitude ?? record.dropoffLongitude ?? null,
     delivery_destinations: Array.isArray(record.delivery_destinations) ? record.delivery_destinations : record.deliveryDestinations || null,
+    booking_type: record.booking_type || record.bookingType || "Business Parcel",
+    customer_name: record.customer_name || record.customerName || null,
+    sender_name: record.sender_name || record.senderName || null,
+    sender_phone: record.sender_phone || record.senderPhone || null,
+    pickup_date: record.pickup_date || record.pickupDate || null,
+    pickup_time: record.pickup_time || record.pickupTime || null,
+    pickup_at: record.pickup_at || record.pickupAt || null,
+    delivery_schedule: record.delivery_schedule || record.deliverySchedule || null,
+    cargo_type: record.cargo_type || record.cargoType || null,
+    cargo_description: record.cargo_description || record.cargoDescription || null,
+    cargo_weight: record.cargo_weight ?? record.cargoWeight ?? 0,
+    quantity: record.quantity ?? 1,
+    priority: record.priority || "normal",
+    special_instructions: record.special_instructions || record.specialInstructions || null,
+    idempotency_key: record.idempotency_key || record.idempotencyKey || null,
     status: record.status || "Pending",
-    notes: record.notes || null,
+    notes: record.notes || record.special_instructions || record.specialInstructions || null,
   };
 }
 
@@ -116,10 +133,10 @@ export async function validateBookingAssignment(
   if (driverResult.error) throw new Error(`Unable to load driver: ${driverResult.error.message}`);
   if (!driverResult.data) throw new Error("Driver not found.");
 
-  const vehicleColumns = "id, plate_number, status, availability, assignment_status, courier_id";
+  const vehicleColumns = "id, plate_number, status, availability, assignment_status, courier_id, capacity_kg";
   let vehicleResult = await supabase.from("vehicles").select(vehicleColumns).eq("id", vehicleId).maybeSingle();
   if (vehicleResult.error && /assignment_status|column .* does not exist|schema cache/i.test(vehicleResult.error.message)) {
-    vehicleResult = await supabase.from("vehicles").select("id, plate_number, status, availability, courier_id").eq("id", vehicleId).maybeSingle();
+    vehicleResult = await supabase.from("vehicles").select("id, plate_number, status, availability, courier_id, capacity_kg").eq("id", vehicleId).maybeSingle();
   }
   if (vehicleResult.error) throw new Error(`Unable to load vehicle: ${vehicleResult.error.message}`);
   if (!vehicleResult.data) throw new Error("Vehicle not found.");
@@ -137,9 +154,11 @@ export async function validateBookingAssignment(
   const vehicleStatuses = [vehicle.status, vehicle.availability, vehicle.assignment_status].filter((value) => value != null);
   if (vehicleStatuses.some(isUnavailable)) throw new Error("Vehicle is not available for assignment.");
   if (await hasActiveTrip(supabase, "driver_id", driverId, tripId)) throw new Error("Driver is already assigned to an active trip.");
-  const vehicleIsAssigned = vehicleStatuses.some((value) => ["assigned", "busy", "in use"].includes(normalizeStatus(value)));
-  if (vehicleIsAssigned && await hasActiveTrip(supabase, "vehicle_id", vehicleId, tripId)) {
-    throw new Error("Vehicle is not available for assignment.");
+  if (await hasActiveTrip(supabase, "vehicle_id", vehicleId, tripId)) throw new Error("Vehicle is already assigned to an active trip.");
+  const capacityKg = Number(vehicle.capacity_kg);
+  const cargoWeight = Number(booking.cargo_weight ?? booking.total_weight_kg ?? booking.load_kg ?? 0);
+  if (Number.isFinite(capacityKg) && capacityKg > 0 && Number.isFinite(cargoWeight) && cargoWeight > capacityKg) {
+    throw new Error(`Cargo weight (${cargoWeight} kg) exceeds vehicle capacity (${capacityKg} kg).`);
   }
   return { courier, driver, vehicle };
 }

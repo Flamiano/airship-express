@@ -58,7 +58,7 @@ export type Parcel = {
   tripId?: string;
 };
 
-export type BookingStatus = "PENDING" | "DRIVER_VEHICLE_ASSIGNED" | "DISPATCHED" | "CANCELLED";
+export type BookingStatus = "PENDING" | "DRIVER_VEHICLE_ASSIGNED" | "DISPATCHED" | "COMPLETED" | "CANCELLED";
 
 export type RoutePlanPoint = {
   id?: string;
@@ -83,10 +83,17 @@ export type RoutePlanPoint = {
 export type RoutePlanDetails = {
   route_name?: string;
   route_type?: string;
+  transport_purpose?: string;
+  purpose?: string;
   vehicle_type?: string;
   priority?: string;
   notes?: string;
   estimated_load_kg?: number | null;
+  cargo_weight_kg?: number | null;
+  supply_manifest?: string | null;
+  supplyManifest?: string | null;
+  supply_category?: string | null;
+  supply_units?: number | null;
   origin?: RoutePlanPoint;
   destination?: RoutePlanPoint;
   stops?: RoutePlanPoint[];
@@ -105,6 +112,7 @@ export type PersistedRoutePlan = {
   name?: string;
   route_name?: string;
   route_type?: string;
+  vehicle_type?: string | null;
   status?: string | null;
   courier?: string | null;
   pickup_location?: string;
@@ -119,6 +127,10 @@ export type PersistedRoutePlan = {
   routeDetails?: RoutePlanDetails | null;
   planned_delivery_date?: string | null;
   plannedDeliveryDate?: string | null;
+  scheduled_at?: string | null;
+  scheduledAt?: string | null;
+  expected_arrival?: string | null;
+  expectedArrival?: string | null;
   optimized_distance_km?: number | null;
   optimized_duration_min?: number | null;
   optimizedDistanceKm?: number | null;
@@ -162,6 +174,8 @@ export type Booking = {
   deliveryDestinations?: RoutePlanPoint[];
   routePlanId?: string;
   routePlan?: PersistedRoutePlan | null;
+  assignmentStatus?: string | null;
+  missionStatus?: string | null;
   id: string;
   parcelIds: string[];
   parcelCount?: number;
@@ -171,6 +185,21 @@ export type Booking = {
   totalWeightKg: number;
   createdAt: string;
   status: BookingStatus;
+  sourceStatus?: string;
+  bookingType?: string | null;
+  pickupLocation?: string | null;
+  dropoffLocation?: string | null;
+  customerName?: string | null;
+  senderName?: string | null;
+  senderPhone?: string | null;
+  pickupDate?: string | null;
+  pickupTime?: string | null;
+  deliverySchedule?: string | null;
+  cargoType?: string | null;
+  cargoDescription?: string | null;
+  quantity?: number | null;
+  priority?: string | null;
+  specialInstructions?: string | null;
   driverId?: string;
   driver_id?: string;
   driverName?: string;
@@ -215,5 +244,6 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
   PENDING: "Pending assignment",
   DRIVER_VEHICLE_ASSIGNED: "Ready to dispatch",
   DISPATCHED: "Dispatched",
+  COMPLETED: "Completed",
   CANCELLED: "Cancelled",
 };

@@ -2,12 +2,15 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { createFtmAuthClient, createFtmServiceClient } from "./ftmSupabase";
 
-const FLEET_ROLES = new Set(["admin", "fleet_manager", "dispatcher", "driver"]);
+const FLEET_ROLES = new Set(["admin", "fleet_manager", "finance", "dispatcher", "driver"]);
 const ROLE_ALIASES: Record<string, string> = {
   admin: "admin",
   administrator: "admin",
   super_admin: "admin",
   "super-admin": "admin",
+  finance: "finance",
+  "finance officer": "finance",
+  accountant: "finance",
   fleet_manager: "fleet_manager",
   "fleet manager": "fleet_manager",
   "fleet-manager": "fleet_manager",

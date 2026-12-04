@@ -7,12 +7,15 @@ import { useAutoDismissNotice } from "../../../lib/useAutoDismissNotice";
 import GlobalNavbar from "../../../components/global/GlobalNavbar";
 import GlobalFooter from "../../../components/global/GlobalFooter";
 import ThemeToggle from "../../../components/global/ThemeToggle";
-import { persistFtmSettings, readFtmSettings, useFtmSettings, type FtmSystemSettings } from "../../../components/providers/FtmSettingsProvider";
+import { FTM_SYSTEM_CONFIG_CHANGED_EVENT, persistFtmSettings, readFtmSettings, useFtmSettings, type FtmSystemSettings } from "../../../components/providers/FtmSettingsProvider";
 import { supabase } from "../../../lib/supabase/supabaseClient";
-import { canRegisterPasskeyForDevice, getOtpExpirationPolicy, getPasskeyDeviceLimitMessage, getUserFriendlyAuthError, recordPasskeyUserOnDevice, updateOtpExpirationPolicy } from "../../../lib/auth";
+import { getOtpExpirationPolicy, recordPasskeyUserOnDevice, updateOtpExpirationPolicy } from "../../../lib/auth";
 import { useFtmProfileAvatar } from "../../../components/providers/FtmProfileAvatarProvider";
 import FtmProfileAvatar from "../../../components/global/FtmProfileAvatar";
-import { exportSystemBackup, getBookings, getDrivers, getTrips } from "../../../lib/api";
+import ManageUsersPage from "../../users/ManageUsersPanel";
+import { exportSystemBackup, fetchJson } from "../../../lib/api";
+import type { SecurityPolicyKey } from "../../../lib/securityPolicy";
+import { PERMISSIONS, type PermissionModule } from "../../../lib/permissions";
 import * as XLSX from "xlsx";
 
 /* ------------------------------------------------------------------ */
@@ -26,55 +29,72 @@ import * as XLSX from "xlsx";
 // dead end with no real functionality of its own).
 type TabKey =
   | "overview"
+  | "userManagement"
   | "general"
+  | "rolePermissions"
+  | "organization"
+  | "integrations"
   | "appearance"
   | "security"
   | "notifications"
-  | "privacy"
-  | "mapOperations"
   | "data"
-  | "about"
-  | "workspace"
-  | "activity";
+  | "auditLogs"
+  | "systemMonitoring"
+  // Retained for type safety of dormant legacy sections. The tab parser no
+  // longer accepts these keys, so they cannot appear in Settings navigation.
+  | "departments" | "privacy" | "mapOperations" | "about" | "workspace" | "activity";
+
+type SettingsDirectoryItem = {
+  title: string;
+  description: string;
+  icon: string;
+  tab?: TabKey;
+  href?: string;
+  adminOnly?: boolean;
+};
+
+const SETTINGS_DIRECTORY: SettingsDirectoryItem[] = [
+  { title: "General Settings", description: "Regional defaults and application-wide preferences.", icon: "tune", tab: "general", adminOnly: true },
+  { title: "Account & User Management", description: "Administer FTM accounts, access, and role assignments.", icon: "group", tab: "userManagement", adminOnly: true },
+  { title: "Roles & Permissions", description: "Review module access rules for each supported FTM role.", icon: "verified_user", tab: "rolePermissions", adminOnly: true },
+  { title: "Organization Information", description: "Maintain organization details, departments, and account assignments.", icon: "apartment", tab: "organization", adminOnly: true },
+  { title: "Security & Access Policies", description: "Manage sign-in protections, passkeys, and access controls.", icon: "lock", tab: "security", adminOnly: true },
+  { title: "Notifications & Preferences", description: "Control personal FTM notification and alert preferences.", icon: "notifications_active", tab: "notifications" },
+  { title: "Appearance & Customization", description: "Choose theme, motion, and layout density for this device.", icon: "palette", tab: "appearance" },
+  { title: "Integrations & API Configuration", description: "Check connected FTM services without exposing credentials.", icon: "cable", tab: "integrations", adminOnly: true },
+  { title: "Data Management & Backup", description: "Export actual FTM records and manage local preferences.", icon: "database", tab: "data" },
+  { title: "Audit Logs", description: "Review saved configuration changes and their actors.", icon: "history", tab: "auditLogs", adminOnly: true },
+  { title: "System Monitoring", description: "Check FTM application, database, and routing service health.", icon: "monitor_heart", tab: "systemMonitoring", adminOnly: true },
+];
 
 type NotificationPrefs = FtmSystemSettings["notifications"];
-type BackupSchedule = FtmSystemSettings["dataBackups"];
 type BackupDownloadKind = "system" | "account";
+type GeneralSystemConfig = Record<string, string>;
+type FtmDepartment = { id: string; code: string; name: string; head_user_id: string | null; contact_email: string | null; contact_phone: string | null; parent_department_id: string | null; is_active: boolean };
+type DepartmentAccount = { id: string; email?: string | null; full_name?: string | null; role?: string | null; department_id?: string | null };
+type SystemHealthSnapshot = {
+  application: { status: string; responseMs: number; nodeVersion: string; uptimeSeconds: number };
+  database: { status: string; responseMs: number; detail: string };
+  routing: { status: string; responseMs: number; detail: string };
+  checkedAt: string;
+};
 
-function nextBackupRun(frequency: "daily" | "weekly" | "monthly" | "yearly") {
-  const next = new Date();
-  if (frequency === "daily") next.setDate(next.getDate() + 1);
-  if (frequency === "weekly") next.setDate(next.getDate() + 7);
-  if (frequency === "monthly") next.setMonth(next.getMonth() + 1);
-  if (frequency === "yearly") next.setFullYear(next.getFullYear() + 1);
-  return next.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
+const EMPTY_GENERAL_SYSTEM_CONFIG: GeneralSystemConfig = {
+  systemName: "",
+  language: "English",
+  timezone: "Asia/Manila",
+  dateFormat: "MM/DD/YYYY",
+  timeFormat: "12-hour",
+  currency: "PHP",
+  distanceUnit: "km",
+  weightUnit: "kg",
+  volumeUnit: "L",
+  landingPage: "Role dashboard",
+};
 
 type AlertPrefs = {
   leadTimeMinutes: "5" | "10" | "15" | "30";
   escalateUnacknowledged: boolean;
-};
-
-type ActivityEntry = {
-  id: string;
-  label: string;
-  detail: string;
-  timestamp: string;
-};
-
-type DispatchLoad = {
-  id: string;
-  route: string;
-  driver: string;
-  status: "En Route" | "Loading" | "Delayed" | "Delivered";
-  eta: string;
-};
-
-type ManagedUser = {
-  id: string;
-  name: string;
-  role: string;
-  status: "Active" | "Invited" | "Suspended";
 };
 
 type SecuritySettingKey = keyof FtmSystemSettings["security"];
@@ -120,37 +140,6 @@ const INFLATED_CARD =
 // Soft UI button/pill standard
 const INFLATED_BUTTON =
   "settings-soft-button transition-all duration-200 active:scale-95 shadow-[0_7px_16px_rgba(190,24,93,0.1),inset_1px_1px_0_rgba(255,255,255,0.85),inset_-2px_-3px_6px_rgba(190,24,93,0.08)]";
-
-function StatusPill({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    "En Route": "bg-blue-100/80 text-blue-800 border-blue-200/60 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]",
-    Loading: "bg-amber-100/80 text-amber-800 border-amber-200/60 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]",
-    Delayed: "bg-rose-100/80 text-rose-800 border-rose-200/60 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]",
-    Delivered: "bg-emerald-100/80 text-emerald-800 border-emerald-200/60 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]",
-    Active: "bg-emerald-100/80 text-emerald-800 border-emerald-200/60 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]",
-    Invited: "bg-blue-100/80 text-blue-800 border-blue-200/60 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]",
-    Suspended: "bg-rose-100/80 text-rose-800 border-rose-200/60 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]",
-  };
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold ${
-        styles[status] ?? "bg-slate-100 text-slate-700 border-slate-200"
-      }`}
-    >
-      {status}
-    </span>
-  );
-}
-
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-[28px] border border-white/90 bg-gradient-to-b from-white to-slate-50 p-5 shadow-[0_10px_24px_rgba(148,163,184,0.1),inset_1.5px_1.5px_0_rgba(255,255,255,1),inset_-4px_-5px_10px_rgba(203,213,225,0.2)]">
-      <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{label}</p>
-      <p className="mt-2 text-3xl font-black text-slate-800 tracking-tight">{value}</p>
-      {sub && <p className="mt-1 text-xs font-semibold text-slate-500">{sub}</p>}
-    </div>
-  );
-}
 
 function SecurityControlCard({
   title,
@@ -233,22 +222,21 @@ function SoftModal({
 
 export default function ProfilePage() {
   const { settings, updateSettings, resetPersonalization } = useFtmSettings();
+  const generalPreferences = settings.preferences;
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const supportedTabs: TabKey[] = ["overview", "general", "appearance", "security", "notifications", "privacy", "mapOperations", "data", "about", "workspace", "activity"];
+  const supportedTabs: TabKey[] = ["overview", "userManagement", "general", "rolePermissions", "organization", "appearance", "security", "notifications", "integrations", "data", "auditLogs", "systemMonitoring"];
   const requestedTab = searchParams.get("tab") as TabKey | null;
-  const activeTab = requestedTab && supportedTabs.includes(requestedTab) ? requestedTab : "security";
+  const activeTab = requestedTab && supportedTabs.includes(requestedTab) ? requestedTab : "overview";
   const [role, setRole] = useState<string>("User");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [email, setEmail] = useState("account@airship.com");
   const [displayName, setDisplayName] = useState("Account");
   const { avatarUrl, previewUrl, pendingImage, busy: avatarBusy, progress: avatarProgress, error: avatarError, chooseFile, save: saveAvatar, remove: removeAvatar } = useFtmProfileAvatar();
-  const [openSectionGroup, setOpenSectionGroup] = useState<string | null>(null);
+  const [settingsSearch, setSettingsSearch] = useState("");
 
   const selectTab = (tab: TabKey) => {
-    const matchedGroup = sectionGroups.find((group) => group.items.some(([key]) => key === tab))?.label ?? null;
-    setOpenSectionGroup(matchedGroup);
     router.replace(`${pathname}?tab=${encodeURIComponent(tab)}`, { scroll: false });
   };
 
@@ -259,13 +247,11 @@ export default function ProfilePage() {
 
   // Notifications
   const [notifications, setNotifications] = useState<NotificationPrefs>(() => readFtmSettings().notifications);
-  const [backupSchedule, setBackupSchedule] = useState<BackupSchedule>(() => readFtmSettings().dataBackups);
   const [alertPrefs, setAlertPrefs] = useState<AlertPrefs>(() => {
     const defaults: AlertPrefs = { leadTimeMinutes: "15", escalateUnacknowledged: true };
     if (typeof window === "undefined") return defaults;
     try { return { ...defaults, ...JSON.parse(window.localStorage.getItem("ftm-alert-preferences") || "{}") }; } catch { return defaults; }
   });
-  const [generalPreferences, setGeneralPreferences] = useState(() => readFtmSettings().preferences);
   const [reducedMotion, setReducedMotion] = useState(() => readFtmSettings().appearance.reducedMotion);
   const [advancedPreferences, setAdvancedPreferences] = useState(() => {
     const synced = readFtmSettings();
@@ -283,22 +269,28 @@ export default function ProfilePage() {
     };
   });
 
-  // Workspace data
-  const [dispatchQueue, setDispatchQueue] = useState<DispatchLoad[]>([]);
-  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
-  const [workspaceLoading, setWorkspaceLoading] = useState(true);
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [activity, setActivity] = useState<ActivityEntry[]>([]);
-
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   useAutoDismissNotice(statusMessage, setStatusMessage, null);
   const [statusTone, setStatusTone] = useState<"good" | "bad">("good");
-  const [securitySettings, setSecuritySettings] = useState<SecuritySettings>(() => {
-    const synced = readFtmSettings();
-    const saved = { ...DEFAULT_SECURITY_SETTINGS, ...synced.security };
+  const [generalSystemConfig, setGeneralSystemConfig] = useState<GeneralSystemConfig>(EMPTY_GENERAL_SYSTEM_CONFIG);
+  const [organizationConfig, setOrganizationConfig] = useState<GeneralSystemConfig>({ companyName: "", companyAddress: "", contactEmail: "", contactPhone: "", description: "" });
+  const [systemConfigSaving, setSystemConfigSaving] = useState(false);
+  const [systemConfigError, setSystemConfigError] = useState<string | null>(null);
+  const [systemSettingsAudit, setSystemSettingsAudit] = useState<Array<{ id: number | string; category: string; action: string; actor_id: string | null; created_at: string }>>([]);
+  const [systemHealth, setSystemHealth] = useState<SystemHealthSnapshot | null>(null);
+  const [systemHealthError, setSystemHealthError] = useState<string | null>(null);
+  const [departmentList, setDepartmentList] = useState<FtmDepartment[]>([]);
+  const [departmentAccounts, setDepartmentAccounts] = useState<DepartmentAccount[]>([]);
+  const [departmentDraft, setDepartmentDraft] = useState({ id: "", code: "", name: "", head_user_id: "", contact_email: "", contact_phone: "", parent_department_id: "", is_active: true });
+  const [departmentError, setDepartmentError] = useState<string | null>(null);
+  const [departmentSaving, setDepartmentSaving] = useState(false);
+  const securitySettings = useMemo<SecuritySettings>(() => {
+    const saved = { ...DEFAULT_SECURITY_SETTINGS, ...settings.security };
     return { ...saved, rbacEnabled: true, passkeyMode: "software" };
-  });
+  }, [settings.security]);
   const securitySettingsRef = useRef(securitySettings);
+  const securitySaveInFlight = useRef(false);
+  const [securitySaving, setSecuritySaving] = useState(false);
 
   useEffect(() => {
     securitySettingsRef.current = securitySettings;
@@ -323,7 +315,7 @@ export default function ProfilePage() {
   const updateSecuritySetting = useCallback(
     <K extends SecuritySettingKey>(key: K, value: SecuritySettings[K]) => {
       const nextState = { ...securitySettingsRef.current, [key]: value } as SecuritySettings;
-      setSecuritySettings(nextState);
+      securitySettingsRef.current = nextState;
 
       const providerSettings = readFtmSettings();
       const providerNext = { ...providerSettings, security: { ...providerSettings.security, ...nextState } };
@@ -355,6 +347,186 @@ export default function ProfilePage() {
     setStatusTone(tone);
   }, []);
 
+  const saveSecuritySetting = async (key: SecurityPolicyKey, value: number) => {
+    if (securitySaveInFlight.current) return;
+    securitySaveInFlight.current = true;
+    setSecuritySaving(true);
+    try {
+      await fetchJson("/api/system-settings", {
+        method: "PATCH",
+        body: JSON.stringify({ category: "security", config: { [key]: String(value) } }),
+      });
+      updateSecuritySetting(key, value);
+      showToast("Security setting saved.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Unable to save security settings. Please try again.", "bad");
+    } finally {
+      securitySaveInFlight.current = false;
+      setSecuritySaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!String(role).toLowerCase().replace(/[_\s]/g, "").includes("admin")) return;
+    let active = true;
+    void fetch("/api/system-settings", { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || "Unable to load application settings.");
+        if (!active) return;
+        const general = Array.isArray(body.settings) ? body.settings.find((item: { category?: string }) => item.category === "general") : null;
+        const organization = Array.isArray(body.settings) ? body.settings.find((item: { category?: string }) => item.category === "organization") : null;
+        if (general?.config && typeof general.config === "object") {
+          setGeneralSystemConfig({ ...EMPTY_GENERAL_SYSTEM_CONFIG, ...general.config });
+        }
+        if (organization?.config && typeof organization.config === "object") {
+          setOrganizationConfig((current) => ({ ...current, ...organization.config }));
+        }
+        setSystemSettingsAudit(Array.isArray(body.audit) ? body.audit : []);
+        setSystemConfigError(null);
+      })
+      .catch((error: unknown) => {
+        if (active) setSystemConfigError(error instanceof Error ? error.message : "Unable to load application settings.");
+      });
+    return () => { active = false; };
+  }, [role]);
+
+  const fetchDepartmentDirectory = async () => {
+    const response = await fetch("/api/system-settings/departments", { cache: "no-store" });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.details || result.error || "Unable to load department settings.");
+    setDepartmentList(Array.isArray(result.departments) ? result.departments : []);
+    setDepartmentAccounts(Array.isArray(result.users) ? result.users : []);
+    setDepartmentError(null);
+  };
+
+  useEffect(() => {
+    if (activeTab !== "organization" || !String(role).toLowerCase().replace(/[_\s]/g, "").includes("admin")) return;
+    let active = true;
+    void fetch("/api/system-settings/departments", { cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.details || result.error || "Unable to load department settings.");
+        if (!active) return;
+        setDepartmentList(Array.isArray(result.departments) ? result.departments : []);
+        setDepartmentAccounts(Array.isArray(result.users) ? result.users : []);
+        setDepartmentError(null);
+      })
+      .catch((error: unknown) => { if (active) setDepartmentError(error instanceof Error ? error.message : "Unable to load department settings."); });
+    return () => { active = false; };
+  }, [activeTab, role]);
+
+  const saveDepartment = async () => {
+    setDepartmentSaving(true);
+    setDepartmentError(null);
+    try {
+      const response = await fetch("/api/system-settings/departments", {
+        method: departmentDraft.id ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...departmentDraft, head_user_id: departmentDraft.head_user_id || null, parent_department_id: departmentDraft.parent_department_id || null }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.details || result.error || "Unable to save department.");
+      await fetchDepartmentDirectory();
+      setDepartmentDraft({ id: "", code: "", name: "", head_user_id: "", contact_email: "", contact_phone: "", parent_department_id: "", is_active: true });
+      showToast(departmentDraft.id ? "Department updated and audited." : "Department created and audited.");
+    } catch (error) {
+      setDepartmentError(error instanceof Error ? error.message : "Unable to save department.");
+    } finally {
+      setDepartmentSaving(false);
+    }
+  };
+
+  const assignDepartment = async (userId: string, departmentId: string) => {
+    setDepartmentError(null);
+    try {
+      const response = await fetch("/api/system-settings/departments/assignments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, departmentId: departmentId || null }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.details || result.error || "Unable to assign department.");
+      setDepartmentAccounts((current) => current.map((account) => account.id === userId ? { ...account, department_id: departmentId || null } : account));
+      showToast("Department assignment updated and audited.");
+    } catch (error) {
+      setDepartmentError(error instanceof Error ? error.message : "Unable to assign department.");
+    }
+  };
+
+  const refreshSystemHealth = useCallback(() => {
+    setSystemHealthError(null);
+    void fetch("/api/system-settings/health", { cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Unable to check system health.");
+        setSystemHealth(result as SystemHealthSnapshot);
+      })
+      .catch((error: unknown) => setSystemHealthError(error instanceof Error ? error.message : "Unable to check system health."));
+  }, []);
+
+  useEffect(() => {
+    if (!(activeTab === "systemMonitoring" || activeTab === "integrations") || !String(role).toLowerCase().replace(/[_\s]/g, "").includes("admin")) return;
+    const timer = window.setTimeout(refreshSystemHealth, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, role, refreshSystemHealth]);
+
+  const saveGeneralSystemConfig = async () => {
+    if (!generalSystemConfig.systemName.trim()) {
+      setSystemConfigError("System name is required.");
+      return;
+    }
+    setSystemConfigSaving(true);
+    setSystemConfigError(null);
+    try {
+      const response = await fetch("/api/system-settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: "general", config: generalSystemConfig }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.details || result.error || "Unable to save application settings.");
+      window.dispatchEvent(new CustomEvent(FTM_SYSTEM_CONFIG_CHANGED_EVENT, { detail: generalSystemConfig }));
+      const auditResponse = await fetch("/api/system-settings", { cache: "no-store" });
+      const auditResult = await auditResponse.json().catch(() => ({}));
+      if (auditResponse.ok && Array.isArray(auditResult.audit)) setSystemSettingsAudit(auditResult.audit);
+      showToast("General system settings saved and audit logged.");
+    } catch (error) {
+      setSystemConfigError(error instanceof Error ? error.message : "Unable to save application settings.");
+    } finally {
+      setSystemConfigSaving(false);
+    }
+  };
+
+  const saveOrganizationConfig = async () => {
+    if (!organizationConfig.companyName.trim()) {
+      setSystemConfigError("Organization name is required.");
+      return;
+    }
+    setSystemConfigSaving(true);
+    setSystemConfigError(null);
+    try {
+      const response = await fetch("/api/system-settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: "organization", config: organizationConfig }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.details || result.error || "Unable to save organization information.");
+      window.dispatchEvent(new CustomEvent(FTM_SYSTEM_CONFIG_CHANGED_EVENT, { detail: { ...generalSystemConfig, ...organizationConfig } }));
+      const auditResponse = await fetch("/api/system-settings", { cache: "no-store" });
+      const auditResult = await auditResponse.json().catch(() => ({}));
+      if (auditResponse.ok && Array.isArray(auditResult.audit)) setSystemSettingsAudit(auditResult.audit);
+      showToast("Organization information saved and audit logged.");
+    } catch (error) {
+      setSystemConfigError(error instanceof Error ? error.message : "Unable to save organization information.");
+    } finally {
+      setSystemConfigSaving(false);
+    }
+  };
+
+  // This stable callback is intentionally retained by the settings effect.
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const loadPasskeyDevices = useCallback(async () => {
     const { data: passkeys, error } = await supabase.auth.passkey.list();
     if (error) {
@@ -365,6 +537,7 @@ export default function ProfilePage() {
     const devices = Array.isArray(passkeys) ? (passkeys as PasskeyDevice[]) : [];
     setPasskeyDevices(devices);
     return devices;
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   }, [showToast]);
 
   useEffect(() => {
@@ -393,10 +566,6 @@ export default function ProfilePage() {
         recordPasskeyUserOnDevice(user.id);
         window.localStorage.setItem("ftm-passkey-registration", JSON.stringify({ userId: user.id, email: user.email, count: passkeys.length }));
       }
-      setActivity([
-        ...(user?.created_at ? [{ id: "created", label: "Account created", detail: "This account was created in Supabase Auth.", timestamp: new Date(user.created_at).toLocaleString() }] : []),
-        ...(user?.last_sign_in_at ? [{ id: "sign-in", label: "Last sign-in", detail: "Most recent authenticated session.", timestamp: new Date(user.last_sign_in_at).toLocaleString() }] : []),
-      ]);
     };
     void loadUser();
     const { data: authSubscription } = supabase.auth.onAuthStateChange(() => void loadUser());
@@ -404,23 +573,6 @@ export default function ProfilePage() {
       authSubscription.subscription.unsubscribe();
     };
   }, [loadPasskeyDevices, showToast, updateSecuritySetting]);
-
-  const updateBackupSetting = <K extends keyof BackupSchedule>(key: K, value: BackupSchedule[K]) => {
-    setBackupSchedule((current) => {
-      const next = { ...current, [key]: value } as BackupSchedule;
-      updateSettings("dataBackups", next);
-      return next;
-    });
-  };
-
-  const updateGeneralPreference = (key: keyof typeof generalPreferences, value: string) => {
-    setGeneralPreferences((current) => {
-      const next = { ...current, [key]: value };
-      window.localStorage.setItem("ftm-general-preferences", JSON.stringify(next));
-      updateSettings("preferences", next);
-      return next;
-    });
-  };
 
   const updateReducedMotion = (value: boolean) => {
     setReducedMotion(value);
@@ -454,86 +606,14 @@ export default function ProfilePage() {
     });
   };
 
-  useEffect(() => {
-    let mounted = true;
-    const loadWorkspaceData = async () => {
-      try {
-        const [trips, bookings, drivers] = await Promise.all([
-          getTrips(),
-          getBookings(),
-          getDrivers(),
-        ]);
-
-        const tripList = Array.isArray(trips) ? (trips as Record<string, unknown>[]) : [];
-        const bookingList = Array.isArray(bookings) ? (bookings as Record<string, unknown>[]) : [];
-        const driverList = Array.isArray(drivers) ? (drivers as Record<string, unknown>[]) : [];
-
-        const getNestedValue = (entry: Record<string, unknown>, ...keys: string[]) => {
-          for (const key of keys) {
-            const value = entry[key];
-            if (value !== undefined && value !== null) return value;
-          }
-          return undefined;
-        };
-
-        if (!mounted) return;
-        const bookingById = new Map(bookingList.map((b) => [String(getNestedValue(b, "id") ?? ""), b]));
-        setDispatchQueue(tripList.map((trip) => {
-          const tripInfo = trip as Record<string, unknown>;
-          const statusText = String(getNestedValue(tripInfo, "status") ?? "Scheduled").replace(/[_-]+/g, " ");
-          const status: DispatchLoad["status"] = /delayed|late/i.test(statusText)
-            ? "Delayed"
-            : /delivered|completed/i.test(statusText)
-              ? "Delivered"
-              : /in transit|transit|dispatch|route|moving|en route/i.test(statusText)
-                ? "En Route"
-                : "Loading";
-          const booking = bookingById.get(String(getNestedValue(tripInfo, "booking_id", "bookingId") ?? ""));
-          const fromLocation = getNestedValue(tripInfo, "from_location", "fromLocation");
-          const toLocation = getNestedValue(tripInfo, "to_location", "toLocation");
-          const pickupLocation = booking ? getNestedValue(booking as Record<string, unknown>, "pickup_location", "pickupLocation") : undefined;
-          const dropoffLocation = booking ? getNestedValue(booking as Record<string, unknown>, "dropoff_location", "dropoffLocation") : undefined;
-          return {
-            id: String(getNestedValue(tripInfo, "id", "trip_id") ?? "Trip"),
-            route: [fromLocation ?? pickupLocation, toLocation ?? dropoffLocation].filter(Boolean).join(" -> ") || "Route unavailable",
-            driver: String(getNestedValue(tripInfo, "driver_name", "driverName") ?? "Unassigned"),
-            status,
-            eta: String(getNestedValue(tripInfo, "estimated_arrival", "estimatedArrival") ?? "Not scheduled"),
-          };
-        }));
-        setManagedUsers(driverList.map((driver) => ({
-          id: String(getNestedValue(driver, "id") ?? ""),
-          name: String(getNestedValue(driver, "full_name", "name", "email") ?? "Unnamed user"),
-          role: String(getNestedValue(driver, "role") ?? "Driver").replace(/_/g, " "),
-          status: /suspended/i.test(String(getNestedValue(driver, "status") ?? "")) ? "Suspended" : "Active",
-        })));
-        setWorkspaceError(null);
-      } catch (error) {
-        if (mounted) setWorkspaceError(error instanceof Error ? error.message : "Unable to load workspace data.");
-      } finally {
-        if (mounted) setWorkspaceLoading(false);
-      }
-    };
-
-    void loadWorkspaceData();
-    return () => { mounted = false; };
-  }, []);
-
   const normalizedRole = useMemo(() => String(role).toLowerCase().replace(/[_\s]/g, ""), [role]);
   const isAdmin = normalizedRole.includes("admin");
 
-  const isDispatcher = normalizedRole.includes("dispatch");
-  const isManager = normalizedRole.includes("manager");
-  const hasWorkspaceTools = isAdmin || isDispatcher || isManager;
-  const canManageTeam = isAdmin || isManager;
-  const sectionGroups = [
-    { label: "Account", items: [["overview", "Overview"], ["general", "General"], ["appearance", "Appearance"]] },
-    { label: "Security & privacy", items: [["security", "Security"], ["privacy", "Privacy"]] },
-    { label: "Operations", items: [["notifications", "Notifications"], ["mapOperations", "Map & Operations"]] },
-    { label: "System", items: [["data", "Data"], ["about", "About"]] },
-    ...(hasWorkspaceTools ? [{ label: "Workspace", items: [["workspace", "Workspace Tools"]] }] : []),
-    { label: "Account history", items: [["activity", "Activity"]] },
-  ];
+  const visibleSettingsDirectory = SETTINGS_DIRECTORY.filter((item) =>
+    (!item.adminOnly || isAdmin)
+    && `${item.title} ${item.description}`.toLowerCase().includes(settingsSearch.trim().toLowerCase())
+  );
+  const openSettingsCategory = (item: SettingsDirectoryItem) => { if (item.tab) selectTab(item.tab); };
 
   const onAvatarFile = (file: File | null) => {
     void chooseFile(file);
@@ -583,42 +663,13 @@ export default function ProfilePage() {
   };
 
   const registerSoftwarePasskey = async () => {
-    const { data: currentUser } = await supabase.auth.getUser();
-    if (!currentUser.user?.id) {
-      showToast("Your session has expired. Sign in again before registering a device.", "bad");
-      return;
-    }
-    if (!canRegisterPasskeyForDevice(currentUser.user.id)) {
-      showToast(getPasskeyDeviceLimitMessage(), "bad");
-      return;
-    }
     setPasskeyRegistrationOpen(false);
-    setPasskeyAccountConfirmed(false);
-    setPasskeyBusy(true);
-    const { error } = await supabase.auth.registerPasskey();
-    setPasskeyBusy(false);
-    if (error) {
-      if (/(already registered|already exists|duplicate|device.*registered|try a different device)/i.test(error.message || "")) {
-        await loadPasskeyDevices();
-        showToast("This account already has a passkey on this device. Use the existing passkey, or choose another authenticator.");
-        return;
-      }
-      showToast(getUserFriendlyAuthError(error, "passkey"), "bad");
-      return;
-    }
-    const passkeys = await loadPasskeyDevices();
-    const nextCount = passkeys.length;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      recordPasskeyUserOnDevice(user.id);
-      window.localStorage.setItem("ftm-passkey-registration", JSON.stringify({ userId: user.id, email: user.email, count: nextCount }));
-    }
-    showToast("This device passkey was registered successfully.");
+    showToast("Passkey enrollment must be started from an active invitation sent by an FTM administrator.", "bad");
   };
 
   const openPasskeyRegistration = () => {
     setPasskeyAccountConfirmed(false);
-    setPasskeyRegistrationOpen(true);
+    showToast("Ask an FTM administrator to enable passkey enrollment and send an invitation.", "bad");
   };
 
   const confirmPasskeyRegistration = () => {
@@ -794,44 +845,20 @@ export default function ProfilePage() {
               </a>
             </div>
 
-            <nav className="mt-5 space-y-2" aria-label="Settings categories">
-              {sectionGroups.map((group) => {
-                const isOpen = openSectionGroup === group.label;
+            <label className="mt-5 flex items-center gap-2 rounded-2xl border border-pink-100 bg-white/75 px-3 py-2.5 shadow-[inset_2px_2px_5px_rgba(190,24,93,0.05)]">
+              <span className="material-symbols-outlined text-[18px] text-slate-400">search</span>
+              <input value={settingsSearch} onChange={(event) => setSettingsSearch(event.target.value)} placeholder="Search settings..." className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400" aria-label="Search settings" />
+            </label>
 
-                return (
-                  <div key={group.label} className="overflow-hidden rounded-[18px] border border-pink-100 bg-white/40">
-                    <button
-                      type="button"
-                      onClick={() => setOpenSectionGroup((current) => (current === group.label ? null : group.label))}
-                      className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left"
-                    >
-                      <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">{group.label}</span>
-                      <span className={`text-sm font-bold text-slate-500 transition-transform ${isOpen ? "rotate-180" : "rotate-0"}`}>
-                        ▾
-                      </span>
-                    </button>
-
-                    {isOpen && (
-                      <div className="border-t border-pink-100 bg-white/60 p-2">
-                        {group.items.map(([key, label]) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => selectTab(key as TabKey)}
-                            className={`flex w-full items-center justify-between rounded-[14px] border px-3 py-2.5 text-left text-xs font-black transition-all ${
-                              activeTab === key
-                                ? "border-pink-200 bg-gradient-to-r from-pink-50 to-rose-50 text-pink-700 shadow-[0_10px_20px_rgba(244,63,94,0.08)]"
-                                : "border-transparent bg-white/40 text-slate-600 hover:border-pink-100 hover:bg-white/70"
-                            }`}
-                          >
-                            <span>{label}</span>
-                            {activeTab === key && <span className="text-base">•</span>}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
+            <nav className="mt-3 max-h-[58vh] space-y-1 overflow-y-auto pr-1" aria-label="Settings categories">
+              <button type="button" onClick={() => selectTab("overview")} className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs font-extrabold transition ${activeTab === "overview" ? "bg-pink-100 text-pink-800 shadow-[0_7px_16px_rgba(190,24,93,0.1),inset_1px_1px_0_white]" : "text-slate-600 hover:bg-white/80"}`}>
+                <span className="material-symbols-outlined text-[18px] text-pink-600">apps</span>All Settings
+              </button>
+              {visibleSettingsDirectory.map((item) => {
+                const selected = item.tab === activeTab;
+                return <button key={item.title} type="button" onClick={() => openSettingsCategory(item)} title={item.title} className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs font-bold transition ${selected ? "bg-pink-100 text-pink-800 shadow-[0_7px_16px_rgba(190,24,93,0.1),inset_1px_1px_0_white]" : "text-slate-600 hover:bg-white/80"}`}>
+                  <span className={`material-symbols-outlined text-[18px] ${selected ? "text-pink-600" : "text-pink-500"}`}>{item.icon}</span><span className="min-w-0 flex-1 truncate">{item.title}</span>{selected && <span className="text-pink-600">›</span>}
+                </button>;
               })}
             </nav>
           </aside>
@@ -840,8 +867,8 @@ export default function ProfilePage() {
             <header className="settings-soft-hero rounded-[30px] p-4 sm:p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-500">Account center</p>
-                  <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900">Settings</h1>
+                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-500">Airship Express · Configuration Center</p>
+                  <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900">System Settings</h1>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -868,17 +895,6 @@ export default function ProfilePage() {
                 {statusMessage}
               </div>
             )}
-            {workspaceLoading && (
-              <div className="rounded-[24px] border border-pink-200/80 bg-pink-100/60 p-4 text-xs font-bold text-pink-900 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]">
-                Syncing live workspace details...
-              </div>
-            )}
-            {workspaceError && (
-              <div className="rounded-[24px] border border-rose-200/80 bg-rose-100/70 p-4 text-xs font-bold text-rose-900 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]">
-                {workspaceError}
-              </div>
-            )}
-
             {/* =================================-------------------------------- */}
             {/* TAB CONTENTS                                                     */}
             {/* =================================-------------------------------- */}
@@ -886,15 +902,26 @@ export default function ProfilePage() {
         {/* ---------------- Overview Tab ---------------- */}
         {activeTab === "overview" && (
           <div className="space-y-6">
-            <div className={INFLATED_CARD}>
-              <p className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">Settings overview</p>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                <div><p className="text-xs font-bold text-slate-700">General</p><p className="mt-1 text-xs text-slate-500">Language, timezone, formats, and landing page.</p></div>
-                <div><p className="text-xs font-bold text-slate-700">Appearance</p><p className="mt-1 text-xs text-slate-500">Theme, motion, and accessibility preferences.</p></div>
-                <div><p className="text-xs font-bold text-slate-700">Security</p><p className="mt-1 text-xs text-slate-500">Password, two-factor authentication, and sessions.</p></div>
+            <section className="settings-soft-hero overflow-hidden rounded-[28px] border border-white/90 bg-gradient-to-r from-white via-pink-50 to-pink-100/80 p-4 shadow-[0_18px_36px_rgba(190,24,93,0.1),inset_1px_1px_0_white] sm:p-5">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[20px] bg-gradient-to-br from-pink-500 to-rose-600 text-white shadow-[0_10px_18px_rgba(190,24,93,0.25),inset_1px_1px_0_rgba(255,255,255,0.55)]"><span className="material-symbols-outlined text-[30px]">settings</span></div>
+                  <div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-700">Configuration Center</p><h2 className="mt-1 text-xl font-black tracking-tight text-slate-900">Welcome to System Settings</h2><p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">Manage FTM accounts, access, organization details, application preferences, and connected services.</p></div>
+                </div>
+                <div className="rounded-2xl border border-white/90 bg-white/70 px-3 py-2 text-[11px] font-bold text-pink-800 shadow-[inset_1px_1px_0_white]">{isAdmin ? "Administrator access" : `Signed in as ${String(role).replace(/_/g, " ")}`}</div>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => selectTab("general")} className={`rounded-[18px] bg-gradient-to-b from-pink-500 to-pink-600 px-4 py-2 text-xs font-black text-white ${INFLATED_BUTTON}`}>Open general settings</button><button type="button" onClick={() => selectTab("appearance")} className={`rounded-[18px] bg-white px-4 py-2 text-xs font-black text-slate-700 ${INFLATED_BUTTON}`}>Open appearance</button></div>
-            </div>
+            </section>
+
+            <section aria-label="Settings categories" className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+              {visibleSettingsDirectory.map((item) => {
+                return <button key={item.title} type="button" onClick={() => openSettingsCategory(item)} className="group flex min-h-[98px] items-center gap-3 rounded-[22px] border border-white/90 bg-gradient-to-b from-white to-pink-50/55 p-3 text-left shadow-[0_10px_20px_rgba(190,24,93,0.08),inset_1px_1px_0_white,inset_-2px_-3px_7px_rgba(244,114,182,0.08)] transition duration-200 hover:-translate-y-0.5 hover:border-pink-200 hover:shadow-[0_14px_24px_rgba(190,24,93,0.13)]">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white bg-gradient-to-br from-pink-100 to-pink-200 text-pink-700 shadow-[0_5px_10px_rgba(190,24,93,0.14),inset_2px_2px_4px_white]"><span className="material-symbols-outlined text-[23px]">{item.icon}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-xs font-black text-slate-900">{item.title}</span><span className="mt-1 block text-[10px] leading-snug text-slate-500">{item.description}</span></span>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-pink-100 bg-pink-50 text-base font-black text-pink-700 transition group-hover:translate-x-0.5">›</span>
+                </button>;
+              })}
+            </section>
+
             <div className="grid gap-6 md:grid-cols-2">
               <div className={INFLATED_CARD}>
                 <div className="flex items-center justify-between">
@@ -964,59 +991,76 @@ export default function ProfilePage() {
                 <p className="mt-1 text-xs font-medium text-slate-500 leading-relaxed">
                   Your identity is secured under RBAC rules. System options adapt dynamically to your active permissions tier.
                 </p>
-                {hasWorkspaceTools && (
-                  <button
-                    onClick={() => selectTab("workspace")}
-                    className={`mt-4 inline-flex items-center rounded-[18px] bg-gradient-to-b from-pink-500 to-pink-600 px-4 py-2 text-xs font-black text-white ${INFLATED_BUTTON}`}
-                  >
-                    Workspace Console →
-                  </button>
-                )}
               </div>
             </div>
 
-            <div className={INFLATED_CARD}>
-              <p className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-4">Operations Metrics</p>
-              <div className="grid gap-4 sm:grid-cols-3">
-                {isAdmin && (
-                  <>
-                    <StatCard label="Total Users" value={String(managedUsers.length)} sub="System wide" />
-                    <StatCard label="Suspended" value={String(managedUsers.filter((u) => u.status === "Suspended").length)} />
-                    <StatCard label="Invites Pending" value={String(managedUsers.filter((u) => u.status === "Invited").length)} />
-                  </>
-                )}
-                {isDispatcher && !isAdmin && (
-                  <>
-                    <StatCard label="Active Loads" value={String(dispatchQueue.filter((l) => l.status !== "Delivered").length)} />
-                    <StatCard label="Delayed Trips" value={String(dispatchQueue.filter((l) => l.status === "Delayed").length)} />
-                    <StatCard label="Completed Today" value={String(dispatchQueue.filter((l) => l.status === "Delivered").length)} />
-                  </>
-                )}
-                {!hasWorkspaceTools && (
-                  <>
-                    <StatCard label="Account Status" value="Active" />
-                    <StatCard label="Authentication" value="Passkey protected" />
-                    <StatCard label="Verification Tier" value="Standard" />
-                  </>
-                )}
+          </div>
+        )}
+
+        {/* ---------------- User Management Tab ---------------- */}
+        {activeTab === "userManagement" && isAdmin && <ManageUsersPage embedded />}
+
+        {activeTab === "rolePermissions" && isAdmin && (
+          <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-700">Access policy</p><h2 className="mt-1 text-lg font-black text-slate-900">Role permission matrix</h2><p className="mt-1 max-w-3xl text-xs text-slate-500">This matrix reflects the permission rules currently enforced by FTM route guards and server APIs. Assign roles in Account &amp; User Management; custom per-user overrides are not supported.</p></div><span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] font-extrabold text-emerald-700">Server enforced</span></div>
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-pink-100 bg-white/80"><table className="w-full min-w-[850px] text-left text-xs"><thead className="bg-pink-50/80 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-3 py-3">Module</th>{Object.keys(PERMISSIONS).map((roleName) => <th key={roleName} className="px-3 py-3 capitalize">{roleName.replace(/_/g, " ")}</th>)}</tr></thead><tbody className="divide-y divide-pink-50">{(["operations", "alerts", "costAnalysis", "driverPerformance", "fuelManagement", "gallery", "fvm", "vrds", "userManagement", "roleManagement", "systemSettings"] as PermissionModule[]).map((module) => <tr key={module}><td className="px-3 py-3 font-bold text-slate-800">{module.replace(/([A-Z])/g, " $1").replace(/^./, (value) => value.toUpperCase())}</td>{Object.entries(PERMISSIONS).map(([roleName, permissions]) => <td key={roleName} className="px-3 py-3 text-slate-600">{permissions[module].length ? permissions[module].map((action) => action[0].toUpperCase()).join(" · ") : "No access"}</td>)}</tr>)}</tbody></table></div>
+            <p className="mt-3 text-[10px] text-slate-500">Legend: V view · C create · U update · D delete. To change policy rules, update the FTM permission definitions and deploy them; this screen is intentionally read-only so it cannot display unsaved policy changes.</p>
+          </section>
+        )}
+
+        {activeTab === "organization" && isAdmin && (
+          <div className="space-y-4">
+            <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-black text-slate-900">Organization profile</h2><p className="mt-1 text-xs text-slate-500">Official organization contact and identity values stored in FTM Supabase.</p></div><span className="rounded-full border border-pink-100 bg-pink-50 px-3 py-1.5 text-[10px] font-extrabold text-pink-700">Admin managed · audited</span></div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {([ ["companyName", "Registered organization name", "text"], ["contactEmail", "Organization email", "email"], ["contactPhone", "Organization phone", "tel"], ["companyAddress", "Office address", "text"] ] as const).map(([key, label, type]) => <label key={key} className="block text-[11px] font-bold text-slate-600">{label}<input type={type} maxLength={300} value={organizationConfig[key] || ""} onChange={(event) => setOrganizationConfig((current) => ({ ...current, [key]: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800" /></label>)}
+                <label className="block text-[11px] font-bold text-slate-600 sm:col-span-2">Organization description<textarea maxLength={500} rows={2} value={organizationConfig.description || ""} onChange={(event) => setOrganizationConfig((current) => ({ ...current, description: event.target.value }))} className="ftm-soft-control mt-1.5 w-full resize-y rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800" /></label>
               </div>
-            </div>
+              {systemConfigError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{systemConfigError}</p>}
+              <div className="mt-4 flex justify-end"><button type="button" onClick={() => void saveOrganizationConfig()} disabled={systemConfigSaving} className="settings-soft-button rounded-xl bg-gradient-to-b from-pink-500 to-rose-600 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-60">{systemConfigSaving ? "Saving..." : "Save organization profile"}</button></div>
+            </section>
+            <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-700">Organization</p><h2 className="mt-1 text-lg font-black text-slate-900">Departments</h2><p className="mt-1 text-xs text-slate-500">Manage the department directory and assign existing FTM accounts.</p></div><span className="rounded-full bg-pink-50 px-3 py-1.5 text-[10px] font-extrabold text-pink-700">{departmentList.filter((department) => department.is_active).length} active</span></div>
+              {departmentError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{departmentError}</p>}
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <label className="text-[11px] font-bold text-slate-600">Department name<input maxLength={120} value={departmentDraft.name} onChange={(event) => setDepartmentDraft((current) => ({ ...current, name: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs" placeholder="e.g. Fleet Management" /></label>
+                <label className="text-[11px] font-bold text-slate-600">Department code<input maxLength={24} value={departmentDraft.code} onChange={(event) => setDepartmentDraft((current) => ({ ...current, code: event.target.value.toUpperCase() }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs uppercase" placeholder="e.g. FLEET" /></label>
+                <label className="text-[11px] font-bold text-slate-600">Department head<select value={departmentDraft.head_user_id} onChange={(event) => setDepartmentDraft((current) => ({ ...current, head_user_id: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs"><option value="">Not assigned</option>{departmentAccounts.map((account) => <option key={account.id} value={account.id}>{account.full_name || account.email || account.id}</option>)}</select></label>
+                <label className="text-[11px] font-bold text-slate-600">Contact email<input type="email" maxLength={200} value={departmentDraft.contact_email} onChange={(event) => setDepartmentDraft((current) => ({ ...current, contact_email: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs" /></label>
+                <label className="text-[11px] font-bold text-slate-600">Contact phone<input type="tel" maxLength={40} value={departmentDraft.contact_phone} onChange={(event) => setDepartmentDraft((current) => ({ ...current, contact_phone: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs" /></label>
+                <label className="text-[11px] font-bold text-slate-600">Parent department<select value={departmentDraft.parent_department_id} onChange={(event) => setDepartmentDraft((current) => ({ ...current, parent_department_id: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs"><option value="">No parent</option>{departmentList.filter((department) => department.id !== departmentDraft.id && department.is_active).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
+              </div>
+              <div className="mt-4 flex flex-wrap justify-end gap-2">{departmentDraft.id && <button type="button" onClick={() => setDepartmentDraft({ id: "", code: "", name: "", head_user_id: "", contact_email: "", contact_phone: "", parent_department_id: "", is_active: true })} className="ftm-soft-button rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-600">Cancel edit</button>}<button type="button" disabled={departmentSaving} onClick={() => void saveDepartment()} className="settings-soft-button rounded-xl bg-gradient-to-b from-pink-500 to-rose-600 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-60">{departmentSaving ? "Saving..." : departmentDraft.id ? "Save department" : "Add department"}</button></div>
+            </section>
+
+            <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+              <h3 className="text-sm font-black text-slate-900">Department directory</h3>
+              <div className="mt-3 overflow-x-auto rounded-2xl border border-pink-100 bg-white/80"><table className="w-full min-w-[650px] text-left text-xs"><thead className="bg-pink-50/80 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Department</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Head</th><th className="px-4 py-3">Accounts</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr></thead><tbody className="divide-y divide-pink-50">{departmentList.map((department) => { const head = departmentAccounts.find((account) => account.id === department.head_user_id); return <tr key={department.id} className="text-slate-700"><td className="px-4 py-3 font-bold text-slate-900">{department.name}</td><td className="px-4 py-3 font-mono">{department.code}</td><td className="px-4 py-3">{head?.full_name || head?.email || "Unassigned"}</td><td className="px-4 py-3">{departmentAccounts.filter((account) => account.department_id === department.id).length}</td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${department.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{department.is_active ? "Active" : "Inactive"}</span></td><td className="px-4 py-3"><button type="button" onClick={() => setDepartmentDraft({ id: department.id, code: department.code, name: department.name, head_user_id: department.head_user_id || "", contact_email: department.contact_email || "", contact_phone: department.contact_phone || "", parent_department_id: department.parent_department_id || "", is_active: department.is_active })} className="font-bold text-pink-700 hover:underline">Edit</button><button type="button" onClick={() => void fetch("/api/system-settings/departments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: department.id, code: department.code, name: department.name, head_user_id: department.head_user_id, contact_email: department.contact_email, contact_phone: department.contact_phone, parent_department_id: department.parent_department_id, is_active: !department.is_active }) }).then(async (response) => { const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.details || result.error); await fetchDepartmentDirectory(); showToast(department.is_active ? "Department deactivated." : "Department activated."); }).catch((error: unknown) => setDepartmentError(error instanceof Error ? error.message : "Unable to update department."))} className="ml-3 font-bold text-slate-500 hover:underline">{department.is_active ? "Deactivate" : "Activate"}</button></td></tr>; })}</tbody></table>{departmentList.length === 0 && <p className="p-6 text-center text-xs text-slate-500">No departments have been configured.</p>}</div>
+            </section>
+
+            <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+              <h3 className="text-sm font-black text-slate-900">Account department assignments</h3><p className="mt-1 text-xs text-slate-500">Assignments update the existing FTM user record and are included in the configuration audit.</p>
+              <div className="mt-3 overflow-x-auto rounded-2xl border border-pink-100 bg-white/80"><table className="w-full min-w-[560px] text-left text-xs"><thead className="bg-pink-50/80 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Account</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Department</th></tr></thead><tbody className="divide-y divide-pink-50">{departmentAccounts.map((account) => <tr key={account.id}><td className="px-4 py-3"><span className="block font-bold text-slate-900">{account.full_name || "Unnamed account"}</span><span className="text-[10px] text-slate-500">{account.email || account.id}</span></td><td className="px-4 py-3 capitalize text-slate-600">{(account.role || "unassigned").replace(/_/g, " ")}</td><td className="px-4 py-3"><select value={account.department_id || ""} onChange={(event) => void assignDepartment(account.id, event.target.value)} className="ftm-soft-control min-w-48 rounded-lg px-2.5 py-2 text-xs"><option value="">No department</option>{departmentList.filter((department) => department.is_active).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></td></tr>)}</tbody></table></div>
+            </section>
           </div>
         )}
 
         {/* ---------------- General Tab ---------------- */}
         {activeTab === "general" && (
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className={INFLATED_CARD}>
-              <h2 className="text-base font-black text-slate-900">General preferences</h2>
-              <p className="mt-1 text-xs text-slate-500">These preferences are stored locally for this browser.</p>
-              <div className="mt-5 space-y-4">{([ ["language", "Language", ["English"]], ["timezone", "Timezone", ["Asia/Manila", "UTC"]], ["dateFormat", "Date format", ["MM/DD/YYYY", "DD/MM/YYYY"]], ["timeFormat", "Time format", ["12-hour", "24-hour"]], ["landingPage", "Default landing page", ["Role dashboard", "Operations center"]] ] as const).map(([key, label, options]) => <label key={key} className="block text-xs font-bold text-slate-700">{label}<select value={generalPreferences[key]} onChange={(event) => updateGeneralPreference(key, event.target.value)} className="mt-1.5 w-full rounded-[18px] border border-slate-200/80 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 shadow-[inset_2px_2px_4px_rgba(0,0,0,0.04)]">{options.map((option) => <option key={option}>{option}</option>)}</select></label>)}</div>
-            </div>
-            <div className={INFLATED_CARD}>
-              <h2 className="text-base font-black text-slate-900">Looking for data controls?</h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-500">Clearing local preferences and exporting your account data now live in one place under Data & storage, so nothing here gets deleted by mistake.</p>
-              <button type="button" onClick={() => selectTab("data")} className={`mt-5 rounded-[18px] bg-white px-4 py-2 text-xs font-black text-slate-700 ${INFLATED_BUTTON}`}>Open data & storage</button>
-            </div>
+          <div className="space-y-5">
+            {isAdmin && <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><h2 className="text-base font-black text-slate-900">Application configuration</h2><p className="mt-1 text-xs text-slate-500">These organization-wide values are stored in FTM Supabase and change history is recorded.</p></div>
+                <span className={`rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${systemConfigError ? "border-amber-200 bg-amber-50 text-amber-800" : "border-pink-100 bg-pink-50 text-pink-700"}`}>{systemConfigError ? "Setup required" : "Supabase backed · audited"}</span>
+              </div>
+              {systemConfigError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{systemConfigError}</p>}
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <label className="block text-[11px] font-bold text-slate-600">System name<input type="text" maxLength={120} value={generalSystemConfig.systemName || ""} onChange={(event) => setGeneralSystemConfig((current) => ({ ...current, systemName: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800" /></label>
+                {([ ["language", "Default language", ["English"]], ["timezone", "Default timezone", ["Asia/Manila", "UTC"]], ["dateFormat", "Date format", ["MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"]], ["timeFormat", "Time format", ["12-hour", "24-hour"]], ["currency", "Currency", ["PHP", "USD", "EUR", "JPY"]], ["distanceUnit", "Distance unit", ["km", "mi"]], ["weightUnit", "Weight unit", ["kg", "lb"]], ["volumeUnit", "Volume unit", ["L", "gal"]], ["landingPage", "Default landing page", ["Role dashboard", "Operations center"]] ] as const).map(([key, label, options]) => <label key={key} className="block text-[11px] font-bold text-slate-600">{label}<select value={generalSystemConfig[key]} onChange={(event) => setGeneralSystemConfig((current) => ({ ...current, [key]: event.target.value }))} className="ftm-soft-control mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800">{options.map((option) => <option key={option}>{option}</option>)}</select></label>)}
+              </div>
+              <div className="mt-4 flex justify-end"><button type="button" onClick={() => void saveGeneralSystemConfig()} disabled={systemConfigSaving} className="settings-soft-button inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-pink-500 to-rose-600 px-4 py-2.5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-60"><span className="material-symbols-outlined text-[16px]">save</span>{systemConfigSaving ? "Saving..." : "Save general settings"}</button></div>
+            </section>}
+            <div className="grid gap-6 md:grid-cols-2">
             <div className={INFLATED_CARD}>
               <h2 className="text-base font-black text-slate-900">System controls</h2>
               <p className="mt-1 text-xs text-slate-500">These controls apply immediately to every FTM page in this browser.</p>
@@ -1024,6 +1068,7 @@ export default function ProfilePage() {
                 <div className="flex items-center justify-between rounded-[22px] border border-white/80 bg-white/60 p-4"><div><p className="text-xs font-black text-slate-800">Route prefetching</p><p className="text-[11px] text-slate-500">Preload linked FTM pages for smoother navigation</p></div><InflatedToggle checked={settings.system.navigationPrefetch} onChange={() => updateSettings("system", { navigationPrefetch: !settings.system.navigationPrefetch })} /></div>
                 <div className="flex items-center justify-between rounded-[22px] border border-white/80 bg-white/60 p-4"><div><p className="text-xs font-black text-slate-800">Connection notices</p><p className="text-[11px] text-slate-500">Show offline and slow-network status across the app</p></div><InflatedToggle checked={settings.system.networkNotices} onChange={() => updateSettings("system", { networkNotices: !settings.system.networkNotices })} /></div>
               </div>
+            </div>
             </div>
           </div>
         )}
@@ -1096,7 +1141,7 @@ export default function ProfilePage() {
                       </div>
                     )}
                     <button type="button" onClick={openPasskeyRegistration} disabled={passkeyBusy} className={`w-full rounded-[18px] bg-gradient-to-b from-pink-500 to-pink-600 px-4 py-2.5 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-60 ${INFLATED_BUTTON}`}>
-                      {passkeyBusy ? "Waiting for passkey setup..." : "Register another passkey"}
+                      {passkeyBusy ? "Waiting for passkey setup..." : "Request a passkey invitation"}
                     </button>
                     <p className="text-[10px] font-semibold text-slate-500">Use a separate passkey for each trusted phone, computer, or security key.</p>
                   </div>
@@ -1134,7 +1179,7 @@ export default function ProfilePage() {
                         </div>
                       ) : (
                         <button type="button" onClick={openPasskeyRegistration} disabled={passkeyBusy} className={`w-full rounded-[18px] bg-gradient-to-b from-pink-500 to-pink-600 px-4 py-2.5 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-60 ${INFLATED_BUTTON}`}>
-                          {passkeyBusy ? "Waiting for passkey setup..." : "Register a passkey"}
+                          {passkeyBusy ? "Waiting for passkey setup..." : "Request a passkey invitation"}
                         </button>
                       )}
                       <p className="mt-2 text-[10px] font-semibold text-slate-500">Windows may offer Windows Hello, which can use your device PIN. The browser controls the available passkey choices.</p>
@@ -1153,7 +1198,7 @@ export default function ProfilePage() {
                             key={limit}
                             type="button"
                             aria-pressed={selected}
-                            onClick={() => updateSecuritySetting("maxUsersPerDevice", limit)}
+                            disabled={securitySaving} onClick={() => void saveSecuritySetting("maxUsersPerDevice", limit)}
                             className={`rounded-[16px] px-2 py-3 text-xs font-black transition-all ${selected ? "bg-pink-600 text-white shadow-[inset_2px_2px_5px_rgba(126,0,58,0.35),0_5px_12px_rgba(190,24,93,0.2)]" : "border border-white/80 bg-white/70 text-slate-700 hover:border-pink-200 hover:bg-pink-50"}`}
                           >
                             {limit}
@@ -1174,7 +1219,7 @@ export default function ProfilePage() {
                             key={minutes}
                             type="button"
                             aria-pressed={selected}
-                            onClick={() => updateSecuritySetting("sessionTimeoutMinutes", minutes)}
+                            disabled={securitySaving} onClick={() => void saveSecuritySetting("sessionTimeoutMinutes", minutes)}
                             className={`rounded-[16px] px-3 py-3 text-xs font-black transition-all ${selected ? "bg-pink-600 text-white shadow-[inset_2px_2px_5px_rgba(126,0,58,0.35),0_5px_12px_rgba(190,24,93,0.2)]" : "border border-white/80 bg-white/70 text-slate-700 shadow-[2px_2px_6px_rgba(148,163,184,0.16),inset_1px_1px_0_rgba(255,255,255,0.9)] hover:border-pink-200 hover:bg-pink-50"}`}
                           >
                             {minutes} min
@@ -1208,7 +1253,7 @@ export default function ProfilePage() {
                                 key={threshold}
                                 type="button"
                                 aria-pressed={selected}
-                                onClick={() => updateSecuritySetting("lockoutThreshold", threshold)}
+                                disabled={securitySaving} onClick={() => void saveSecuritySetting("lockoutThreshold", threshold)}
                                 className={`rounded-[16px] px-3 py-3 text-xs font-black transition-all ${selected ? "bg-pink-600 text-white shadow-[inset_2px_2px_5px_rgba(126,0,58,0.35),0_5px_12px_rgba(190,24,93,0.2)]" : "border border-white/80 bg-white/70 text-slate-700 shadow-[2px_2px_6px_rgba(148,163,184,0.16),inset_1px_1px_0_rgba(255,255,255,0.9)] hover:border-pink-200 hover:bg-pink-50"}`}
                               >
                                 {threshold}
@@ -1227,7 +1272,7 @@ export default function ProfilePage() {
                                 key={minutes}
                                 type="button"
                                 aria-pressed={selected}
-                                onClick={() => updateSecuritySetting("lockoutDurationMinutes", minutes)}
+                                disabled={securitySaving} onClick={() => void saveSecuritySetting("lockoutDurationMinutes", minutes)}
                                 className={`rounded-[16px] px-3 py-3 text-xs font-black transition-all ${selected ? "bg-pink-600 text-white shadow-[inset_2px_2px_5px_rgba(126,0,58,0.35),0_5px_12px_rgba(190,24,93,0.2)]" : "border border-white/80 bg-white/70 text-slate-700 shadow-[2px_2px_6px_rgba(148,163,184,0.16),inset_1px_1px_0_rgba(255,255,255,0.9)] hover:border-pink-200 hover:bg-pink-50"}`}
                               >
                                 {minutes} min
@@ -1330,62 +1375,10 @@ export default function ProfilePage() {
         {activeTab === "data" && (
           <div className="space-y-6">
             <div className={INFLATED_CARD}>
-              <h2 className="text-base font-black text-slate-900">System backup schedule</h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-500">Each enabled frequency is shown separately below. An administrator can export the current FTM Supabase records as a formatted Excel workbook for recovery or archiving.</p>
+              <h2 className="text-base font-black text-slate-900">Data export and backup access</h2>
+              <p className="mt-2 text-xs leading-relaxed text-slate-500">FTM can export actual records available to its Supabase service. Automated backup schedules and retention are managed in the connected Supabase project; this page does not start or report backup jobs.</p>
 
-              <div className="mt-5 space-y-4">
-                <div className="flex items-center justify-between rounded-[22px] border border-white/80 bg-white/60 p-4 text-xs font-bold text-slate-700">
-                  <div>
-                    <p className="text-xs font-black text-slate-800">Automatic backup system</p>
-                    <p className="text-[11px] font-medium text-slate-500">Enable or pause the platform backup routine</p>
-                  </div>
-                  <InflatedToggle checked={backupSchedule.enabled} onChange={() => updateBackupSetting("enabled", !backupSchedule.enabled)} />
-                </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
-                  {([
-                    ["daily", "Daily backup"],
-                    ["weekly", "Weekly backup"],
-                    ["monthly", "Monthly backup"],
-                    ["yearly", "Yearly backup"],
-                  ] as const).map(([key, label]) => (
-                    <div key={key} className="flex items-center justify-between rounded-[22px] border border-white/80 bg-white/60 p-4 text-xs font-bold text-slate-700">
-                      <div>
-                        <p>{label}</p>
-                        <p className={`mt-1 text-[10px] font-black uppercase tracking-[0.14em] ${backupSchedule.enabled && backupSchedule[key] ? "text-emerald-600" : "text-slate-400"}`}>
-                          {backupSchedule.enabled && backupSchedule[key] ? `Active · next ${nextBackupRun(key)}` : "Paused"}
-                        </p>
-                      </div>
-                      <InflatedToggle checked={backupSchedule[key]} onChange={() => updateBackupSetting(key, !backupSchedule[key])} />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-3">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Retention period
-                    <select
-                      value={String(backupSchedule.retentionDays)}
-                      onChange={(event) => updateBackupSetting("retentionDays", Number(event.target.value))}
-                      className="mt-1.5 w-full rounded-[18px] border border-slate-200/80 bg-white px-4 py-2.5 text-xs font-bold text-slate-800"
-                    >
-                      {[30, 60, 90, 180, 365, 730].map((days) => (
-                        <option key={days} value={days}>{days} days</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <div className="rounded-[22px] border border-white/80 bg-white/60 p-4 text-xs font-bold text-slate-700">
-                    <p className="text-[10px] uppercase tracking-[0.18em] text-slate-400">Last run</p>
-                    <p className="mt-2 text-sm font-black text-slate-900">{new Date(backupSchedule.lastRun || Date.now()).toLocaleString()}</p>
-                  </div>
-
-                  <div className="rounded-[22px] border border-white/80 bg-white/60 p-4 text-xs font-bold text-slate-700">
-                    <p className="text-[10px] uppercase tracking-[0.18em] text-slate-400">Next run</p>
-                    <p className="mt-2 text-sm font-black text-slate-900">{new Date(backupSchedule.nextRun || Date.now()).toLocaleString()}</p>
-                  </div>
-                </div>
-              </div>
 
               {isAdmin && (
                 <button type="button" onClick={() => setBackupVerificationOpen(true)} className={`mt-5 rounded-[18px] bg-gradient-to-b from-pink-500 to-pink-600 px-4 py-2 text-xs font-black text-white ${INFLATED_BUTTON}`}>
@@ -1401,21 +1394,10 @@ export default function ProfilePage() {
               <div className="mt-5 rounded-[22px] border border-white/80 bg-white/60 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-black text-slate-800">Saved backup policy</p>
-                    <p className="mt-1 text-[11px] font-medium text-slate-500">
-                      {backupSchedule.enabled ? "Automatic backups enabled" : "Automatic backups paused"} · {backupSchedule.retentionDays} days retained
-                    </p>
+                    <p className="text-xs font-black text-slate-800">Backup provider status</p>
+                    <p className="mt-1 text-[11px] font-medium text-slate-500">FTM does not receive backup job status. Scheduled backups and retention are managed by Supabase.</p>
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-wider ${backupSchedule.enabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
-                    {backupSchedule.enabled ? "Active" : "Paused"}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {(["daily", "weekly", "monthly", "yearly"] as const).map((key) => (
-                    <span key={key} className={`rounded-full border px-2.5 py-1 text-[10px] font-black ${backupSchedule[key] ? "border-pink-200 bg-pink-50 text-pink-700" : "border-slate-200 bg-slate-100 text-slate-400"}`}>
-                      {key.charAt(0).toUpperCase() + key.slice(1)}
-                    </span>
-                  ))}
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-slate-600">External</span>
                 </div>
               </div>
               <div className="mt-5 flex flex-wrap gap-3">
@@ -1429,92 +1411,41 @@ export default function ProfilePage() {
         {/* ---------------- About Tab ---------------- */}
         {activeTab === "about" && <div className="grid gap-6 md:grid-cols-2"><div className={INFLATED_CARD}><h2 className="text-base font-black text-slate-900">About Airship Express</h2><p className="mt-3 text-xs leading-relaxed text-slate-500">Fleet & Transportation Management System</p><p className="mt-1 text-xs font-bold text-slate-700">Version 1.0.0</p></div><div className={INFLATED_CARD}><h2 className="text-base font-black text-slate-900">Help & support</h2><p className="mt-2 text-xs text-slate-500">For account or access support, contact the operations administrator.</p><a href="mailto:airshipexpress.s@gmail.com" className="mt-4 inline-flex text-xs font-bold text-pink-700 hover:underline">Contact support</a></div></div>}
 
-        {/* ---------------- Workspace Tools Tab ---------------- */}
-        {activeTab === "workspace" && hasWorkspaceTools && (
-          <div className="space-y-6">
-            <div className={INFLATED_CARD}>
-              <h2 className="text-base font-black text-slate-900 mb-4">Fleet Dispatch Queue</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs font-bold text-slate-700">
-                  <thead>
-                    <tr className="border-b border-slate-200/60 text-slate-400 uppercase text-[10px] tracking-wider">
-                      <th className="py-3 px-4">Load ID</th>
-                      <th className="py-3 px-4">Route</th>
-                      <th className="py-3 px-4">Driver</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4">ETA</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {dispatchQueue.map((item) => (
-                      <tr key={item.id} className="hover:bg-white/40 transition">
-                        <td className="py-3 px-4 font-black text-slate-900">{item.id}</td>
-                        <td className="py-3 px-4">{item.route}</td>
-                        <td className="py-3 px-4">{item.driver}</td>
-                        <td className="py-3 px-4"><StatusPill status={item.status} /></td>
-                        <td className="py-3 px-4 text-slate-500">{item.eta}</td>
-                      </tr>
-                    ))}
-                    {dispatchQueue.length === 0 && !workspaceLoading && (
-                      <tr><td colSpan={5} className="py-6 px-4 text-center text-slate-400">No active loads right now.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+        {activeTab === "auditLogs" && isAdmin && (
+          <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+            <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-700">Protected history</p><h2 className="mt-1 text-lg font-black text-slate-900">System settings and account audit</h2><p className="mt-1 text-xs text-slate-500">Includes saved system settings, department changes, account access changes, and role history.</p></div><span className="rounded-full bg-pink-50 px-3 py-1.5 text-[10px] font-extrabold text-pink-700">{systemSettingsAudit.length} records</span></div>
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-pink-100 bg-white/80">
+              <table className="w-full min-w-[620px] text-left text-xs"><thead className="bg-pink-50/80 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Date &amp; time</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Actor ID</th></tr></thead><tbody className="divide-y divide-pink-50">{systemSettingsAudit.map((entry) => <tr key={entry.id} className="text-slate-700"><td className="px-4 py-3">{new Date(entry.created_at).toLocaleString()}</td><td className="px-4 py-3 font-bold capitalize">{entry.category.replace(/_/g, " ")}</td><td className="px-4 py-3">{entry.action}</td><td className="px-4 py-3 font-mono text-[10px]">{entry.actor_id || "System"}</td></tr>)}</tbody></table>
+              {systemSettingsAudit.length === 0 && <p className="px-4 py-8 text-center text-xs text-slate-500">No system configuration changes have been recorded yet.</p>}
             </div>
-
-            {canManageTeam && (
-              <div className={INFLATED_CARD}>
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-base font-black text-slate-900">Team & Drivers</h2>
-                  <span className="text-[11px] font-bold text-slate-400">{managedUsers.length} people</span>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs font-bold text-slate-700">
-                    <thead>
-                      <tr className="border-b border-slate-200/60 text-slate-400 uppercase text-[10px] tracking-wider">
-                        <th className="py-3 px-4">Name</th>
-                        <th className="py-3 px-4">Role</th>
-                        <th className="py-3 px-4">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {managedUsers.map((user) => (
-                        <tr key={user.id} className="hover:bg-white/40 transition">
-                          <td className="py-3 px-4 font-black text-slate-900">{user.name}</td>
-                          <td className="py-3 px-4">{user.role}</td>
-                          <td className="py-3 px-4"><StatusPill status={user.status} /></td>
-                        </tr>
-                      ))}
-                      {managedUsers.length === 0 && !workspaceLoading && (
-                        <tr><td colSpan={3} className="py-6 px-4 text-center text-slate-400">No drivers or team members found.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
+            {systemConfigError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{systemConfigError}</p>}
+          </section>
         )}
 
-        {/* ---------------- Activity Tab ---------------- */}
-        {activeTab === "activity" && (
-          <div className={INFLATED_CARD}>
-            <h2 className="text-base font-black text-slate-900 mb-4">Account Event Logs</h2>
-            <div className="space-y-3">
-              {activity.map((entry) => (
-                <div key={entry.id} className="flex items-start justify-between rounded-[20px] border border-white/80 bg-white/60 p-4 shadow-[inset_1px_1px_2px_rgba(0,0,0,0.02)]">
-                  <div>
-                    <p className="text-xs font-black text-slate-800">{entry.label}</p>
-                    <p className="text-[11px] font-medium text-slate-500 mt-0.5">{entry.detail}</p>
-                  </div>
-                  <span className="text-[10px] font-bold text-slate-400">{entry.timestamp}</span>
-                </div>
-              ))}
-              {activity.length === 0 && <p className="text-xs text-slate-400">No recorded activity yet.</p>}
-            </div>
-          </div>
+        {activeTab === "integrations" && isAdmin && (
+          <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-700">Connected services</p><h2 className="mt-1 text-lg font-black text-slate-900">Integration health</h2><p className="mt-1 max-w-3xl text-xs text-slate-500">Credentials are read from server environment configuration and are never returned to this page. Use the live check to verify the configured FTM database and routing service.</p></div><button type="button" onClick={() => void refreshSystemHealth()} className="ftm-soft-button inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-bold text-slate-700"><span className="material-symbols-outlined text-[16px]">sync</span>Test connections</button></div>
+            {systemHealthError && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{systemHealthError}</p>}
+            {!systemHealth && !systemHealthError && <p role="status" className="mt-4 rounded-xl border border-pink-100 bg-white/80 px-3 py-4 text-xs text-slate-500">Checking configured integrations…</p>}
+            {systemHealth && <div className="mt-4 grid gap-3 md:grid-cols-2">{([ ["FTM Supabase", systemHealth.database], ["OSRM routing", systemHealth.routing] ] as const).map(([label, service]) => <article key={label} className="rounded-[20px] border border-white bg-gradient-to-b from-white to-pink-50/65 p-4 shadow-[0_8px_16px_rgba(190,24,93,0.07),inset_1px_1px_0_white]"><div className="flex items-center justify-between"><h3 className="text-sm font-black text-slate-900">{label}</h3><span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold capitalize ${service.status === "available" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{service.status}</span></div><p className="mt-2 text-xs text-slate-600">{service.detail}</p><p className="mt-1 text-[10px] text-slate-500">Response {service.responseMs} ms · checked {new Date(systemHealth.checkedAt).toLocaleString()}</p></article>)}</div>}
+            <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-600">Endpoint URLs and secret keys are server-managed. Configure them in the FTM deployment environment; this screen does not store credentials in the browser.</p>
+          </section>
         )}
+
+        {activeTab === "systemMonitoring" && isAdmin && (
+          <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>
+            <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-pink-700">System monitoring</p><h2 className="mt-1 text-lg font-black text-slate-900">Live service health</h2><p className="mt-1 text-xs text-slate-500">Checks the FTM database query and the configured OSRM service from the server.</p></div><button type="button" onClick={refreshSystemHealth} className="ftm-soft-button inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-bold text-slate-700"><span className="material-symbols-outlined text-[16px]">refresh</span>Refresh</button></div>
+            {systemHealthError && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{systemHealthError}</p>}
+            {!systemHealth && !systemHealthError && <p role="status" className="mt-4 rounded-xl border border-pink-100 bg-white/80 px-3 py-4 text-xs text-slate-500">Checking live FTM services…</p>}
+            {systemHealth && <>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                {([ ["Application API", systemHealth.application.status, `${systemHealth.application.responseMs} ms response`, "monitor_heart"], ["FTM Supabase", systemHealth.database.status, `${systemHealth.database.responseMs} ms · ${systemHealth.database.detail}`, "database"], ["OSRM routing", systemHealth.routing.status, `${systemHealth.routing.responseMs} ms · ${systemHealth.routing.detail}`, "route"] ] as const).map(([label, status, detail, icon]) => <article key={label} className="rounded-[20px] border border-white bg-gradient-to-b from-white to-pink-50/65 p-4 shadow-[0_8px_16px_rgba(190,24,93,0.07),inset_1px_1px_0_white]"><div className="flex items-center justify-between"><span className="material-symbols-outlined text-[20px] text-pink-600">{icon}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold capitalize ${status === "available" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{status}</span></div><h3 className="mt-3 text-xs font-black text-slate-900">{label}</h3><p className="mt-1 text-[10px] leading-relaxed text-slate-500">{detail}</p></article>)}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 rounded-2xl border border-pink-100 bg-white/75 px-4 py-3 text-[11px] text-slate-600"><span>Node {systemHealth.application.nodeVersion}</span><span>Process uptime {Math.floor(systemHealth.application.uptimeSeconds / 3600)}h {Math.floor((systemHealth.application.uptimeSeconds % 3600) / 60)}m</span><span>Checked {new Date(systemHealth.checkedAt).toLocaleString()}</span></div>
+            </>}
+          </section>
+        )}
+
           </div>
         </div>
       </main>
@@ -1544,7 +1475,7 @@ export default function ProfilePage() {
 
       {passkeyRegistrationOpen && (
         <SoftModal
-          title="Register another passkey"
+          title="Request a passkey invitation"
           subtitle="Register this device for the signed-in system user."
           onClose={() => {
             if (passkeyBusy) return;
@@ -1560,7 +1491,7 @@ export default function ProfilePage() {
               <p className="mt-1 text-[10px] font-black uppercase tracking-wider text-pink-600">{String(role).replace(/_/g, " ")}</p>
               <p className="mt-3 text-[11px] font-semibold leading-5 text-slate-500">The device will be registered to this system user. Their existing passkeys remain available, and this device can be used for the same account.</p>
             </div>
-            {isAdmin && <p className="rounded-[18px] border border-white/80 bg-white/70 p-3 text-xs font-semibold leading-5 text-slate-600">This dialog registers a passkey only for your signed-in account. To register one for another user, open User Management and select that user.</p>}
+            {isAdmin && <p className="rounded-[18px] border border-white/80 bg-white/70 p-3 text-xs font-semibold leading-5 text-slate-600">This dialog registers a passkey only for your signed-in account. Passkey enrollment requires a secure invitation sent to the verified account email.</p>}
             <label className="flex cursor-pointer items-start gap-3 rounded-[18px] border border-white/80 bg-white/70 p-3 text-xs font-bold text-slate-700 shadow-[inset_1px_1px_0_rgba(255,255,255,0.9)]">
               <input
                 type="checkbox"

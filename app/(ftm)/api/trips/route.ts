@@ -15,6 +15,14 @@ function isMissingRoutePlanLinkColumn(error: { message?: string; code?: string }
   ));
 }
 
+function isMissingRoutePlanTripLinkColumn(error: { message?: string; code?: string } | null) {
+  return Boolean(error && (
+    error.code === "PGRST204"
+    || error.code === "42703"
+    || /column .*trip_id|trip_id.*(schema cache|does not exist)/i.test(error.message || "")
+  ));
+}
+
 async function syncRoutePlanTripLink(serviceClient: SupabaseClient, trip: Record<string, unknown>, updateStatus = false) {
   const routePlanId = String(trip.route_plan_id || "");
   if (!routePlanId || !trip.id) return;
@@ -65,13 +73,20 @@ export async function GET(request: Request) {
 
   const tripRows = trips || [];
   const bookingIds = [...new Set(tripRows.map((trip) => trip.booking_id).filter(Boolean))];
-  const routePlanIds = [...new Set(tripRows.map((trip) => trip.route_plan_id).filter(Boolean))];
+  const inferredRoutePlanIds = tripRows
+    .map((trip) => String(trip.id || ""))
+    .filter((id) => id.startsWith("SUPPLY-"))
+    .map((id) => id.slice("SUPPLY-".length))
+    .filter(Boolean);
+  const routePlanIds = [...new Set([...tripRows.map((trip) => trip.route_plan_id).filter(Boolean), ...inferredRoutePlanIds])];
+  const tripIds = [...new Set(tripRows.map((trip) => trip.id).filter(Boolean).map(String))];
   const vehicleIds = [...new Set(tripRows.map((trip) => trip.vehicle_id).filter(Boolean).map(String))];
   const driverIds = [...new Set(tripRows.map((trip) => trip.driver_id).filter(Boolean).map(String))];
-  const [bookingsResult, stopsResult, routePlansResult, eventsResult, proofResult, vehiclesResult, driversResult, bookingAssignmentsResult] = await Promise.all([
+  const [bookingsResult, stopsResult, routePlansResult, routePlansByTripResult, eventsResult, proofResult, vehiclesResult, driversResult, bookingAssignmentsResult] = await Promise.all([
     bookingIds.length ? context.serviceClient.from("bookings").select("*").in("id", bookingIds) : Promise.resolve({ data: [], error: null }),
     !light && tripRows.length ? context.serviceClient.from("trip_stops").select("trip_id,sequence,name,latitude,longitude,status").in("trip_id", tripRows.map((trip) => trip.id)) : Promise.resolve({ data: [], error: null }),
     routePlanIds.length ? context.serviceClient.from("route_plans").select("*").in("id", routePlanIds) : Promise.resolve({ data: [], error: null }),
+    tripIds.length ? context.serviceClient.from("route_plans").select("*").in("trip_id", tripIds) : Promise.resolve({ data: [], error: null }),
     !light && tripRows.length ? context.serviceClient.from("trip_events").select("*").in("trip_id", tripRows.map((trip) => trip.id)).order("created_at", { ascending: true }) : Promise.resolve({ data: [], error: null }),
     tripRows.length && (!light || includePerformanceTimestamps)
       ? includePerformanceTimestamps
@@ -82,8 +97,10 @@ export async function GET(request: Request) {
     driverIds.length ? context.serviceClient.from("users").select("id,courier_id,role").in("id", driverIds) : Promise.resolve({ data: [], error: null }),
     bookingIds.length ? context.serviceClient.from("booking_assignments").select("booking_id,driver_id,vehicle_id,route_plan_id").in("booking_id", bookingIds) : Promise.resolve({ data: [], error: null }),
   ]);
-  if (routePlansResult.error && !isRoutePlanSchemaUnavailable(routePlansResult.error)) {
-    return NextResponse.json({ error: `Unable to load trip route plans: ${routePlansResult.error.message}` }, { status: 500 });
+  const routePlanError = [routePlansResult.error, routePlansByTripResult.error]
+    .find((candidate) => candidate && !isMissingRoutePlanTripLinkColumn(candidate));
+  if (routePlanError && !isRoutePlanSchemaUnavailable(routePlanError)) {
+    return NextResponse.json({ error: `Unable to load trip route plans: ${routePlanError.message}` }, { status: 500 });
   }
   const isOptionalActivityTableMissing = (error: { message: string } | null) =>
     Boolean(error && /could not find the table|schema cache|relation .* does not exist/i.test(error.message));
@@ -106,9 +123,13 @@ export async function GET(request: Request) {
     list.push(stop);
     stops.set(String(stop.trip_id), list);
   });
-  const routePlans = new Map((routePlansResult.data || [])
+  const routePlanRows = [...(routePlansResult.data || []), ...(routePlansByTripResult.data || [])];
+  const routePlans = new Map(routePlanRows
     .filter((routePlan) => belongsToAirshipCourier(routePlan, airshipCourierIds))
     .map((routePlan) => [String(routePlan.id), normalizeRoutePlan(routePlan)]));
+  const routePlansByTripId = new Map([...routePlans.values()]
+    .filter((routePlan) => routePlan.tripId)
+    .map((routePlan) => [String(routePlan.tripId), routePlan]));
   const airshipVehicleIds = new Set((vehiclesResult.data || [])
     .filter((vehicle) => belongsToAirshipCourier(vehicle, airshipCourierIds))
     .map((vehicle) => String(vehicle.id)));
@@ -130,10 +151,14 @@ export async function GET(request: Request) {
   }));
   const airshipTrips = tripRows.filter((trip) => {
     const routePlanId = String(trip.route_plan_id || "");
+    const inferredRoutePlanId = String(trip.id || "").startsWith("SUPPLY-") ? String(trip.id).slice("SUPPLY-".length) : "";
+    const linkedRoutePlan = routePlansByTripId.get(String(trip.id));
     const bookingId = String(trip.booking_id || "");
     const assignment = bookingId ? assignmentByBookingId.get(bookingId) : null;
     return isAirshipCourier(trip.courier) || airshipCourierIds.has(String(trip.courier_id || ""))
       || Boolean(routePlanId && routePlans.has(routePlanId))
+      || Boolean(inferredRoutePlanId && routePlans.has(inferredRoutePlanId))
+      || Boolean(linkedRoutePlan)
       || Boolean(bookingId && bookings.has(bookingId))
       || Boolean(trip.vehicle_id && airshipVehicleIds.has(String(trip.vehicle_id)))
       || Boolean(trip.driver_id && airshipDriverIds.has(String(trip.driver_id)))
@@ -142,21 +167,39 @@ export async function GET(request: Request) {
   });
   return NextResponse.json(airshipTrips.map((trip) => {
     const booking = bookings.get(String(trip.booking_id));
-    const routePlan = routePlans.get(String(trip.route_plan_id));
+    const inferredRoutePlanId = String(trip.id || "").startsWith("SUPPLY-") ? String(trip.id).slice("SUPPLY-".length) : "";
+    const routePlan = routePlans.get(String(trip.route_plan_id))
+      || (inferredRoutePlanId ? routePlans.get(inferredRoutePlanId) : null)
+      || routePlansByTripId.get(String(trip.id));
     const assignment = trip.booking_id ? assignmentByBookingId.get(String(trip.booking_id)) : null;
     const tripStops = (stops.get(String(trip.id)) || []).sort((left, right) => left.sequence - right.sequence);
     const routeStops = Array.isArray(routePlan?.deliveryDestinations) ? routePlan.deliveryDestinations : [];
     const resolvedStops = (tripStops.length ? tripStops : routeStops).map(normalizeTripStop).filter(Boolean);
+    const routeDetails = routePlan?.routeDetails && typeof routePlan.routeDetails === "object"
+      ? routePlan.routeDetails as Record<string, unknown>
+      : {};
+    const locationText = (...values: unknown[]) => values.map((value) => {
+      if (typeof value === "string") return value.trim();
+      if (!value || typeof value !== "object" || Array.isArray(value)) return "";
+      const location = value as Record<string, unknown>;
+      return String(location.address || location.formatted_address || location.formatted || location.display_name || location.name || location.location || "").trim();
+    }).find((value) => value && !/^(origin|destination) (not recorded|unavailable)$/i.test(value)) || null;
+    const routeStopsFromDetails = Array.isArray(routeDetails.stops) ? routeDetails.stops : [];
+    const routeOrigin = routeDetails.origin || routeDetails.from || routePlan?.depot || null;
+    const routeDestination = routeDetails.destination || routeDetails.dropoff || routeDetails.to
+      || routeStopsFromDetails[routeStopsFromDetails.length - 1]
+      || routeStops[routeStops.length - 1]
+      || null;
     return normalizeTrip({
       ...trip,
       vehicle_id: trip.vehicle_id || assignment?.vehicle_id || null,
       driver_id: trip.driver_id || assignment?.driver_id || null,
-      route_plan_id: trip.route_plan_id || assignment?.route_plan_id || null,
+      route_plan_id: trip.route_plan_id || assignment?.route_plan_id || routePlan?.id || null,
       routePlan: routePlan || null,
       distance_km: routePlan?.optimizedDistanceKm ?? trip.distance_km,
       duration_minutes: routePlan?.optimizedDurationMinutes ?? trip.duration_minutes,
-      from_location: trip.from_location || routePlan?.pickupLocation || booking?.pickup_location,
-      to_location: trip.to_location || booking?.dropoff_location,
+      from_location: locationText(trip.from_location, routePlan?.pickupLocation, routeOrigin, booking?.pickup_location),
+      to_location: locationText(trip.to_location, routeDestination, booking?.dropoff_location),
       from_latitude: trip.from_latitude ?? routePlan?.pickupLatitude ?? booking?.pickup_latitude,
       from_longitude: trip.from_longitude ?? routePlan?.pickupLongitude ?? booking?.pickup_longitude,
       to_latitude: trip.to_latitude ?? booking?.dropoff_latitude,

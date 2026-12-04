@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
+import { applyFtmBudgetExpense, resolveFtmBudgetCategory } from "../../lib/server/ftmBudgetExpenses";
 
 export const dynamic = "force-dynamic";
 const COST_CATEGORIES = new Set(["Fuel", "Maintenance", "Toll", "Salary", "Insurance", "Other", "Driver", "Parking", "Revenue"]);
@@ -256,7 +257,15 @@ export async function PATCH(request: Request) {
       if (linkedReviewError) return NextResponse.json({ error: `Unable to update linked source reviews: ${linkedReviewError.message}` }, { status: 409 });
       const { data: linked, error: linkedError } = await supabase.from("cost_entries").select("*").eq("id", id).single();
       if (linkedError) return NextResponse.json({ error: `Review saved, but refresh failed: ${linkedError.message}` }, { status: 500 });
-      return NextResponse.json(normalizeCost(linked));
+      let budgetSyncWarning: string | undefined;
+      if (status === "approved" && !linked.driver_id && String(linked.source_app || "").toLowerCase() !== "driver_app") {
+        const budgetCategory = resolveFtmBudgetCategory(linked.category, linked.category_details ?? linked.category_metadata ?? linked.details);
+        if (budgetCategory && Number(linked.amount) > 0 && (linked.entry_date || linked.created_at)) {
+          try { await applyFtmBudgetExpense(supabase, { sourceModule: "cost_entries", sourceRecordId: id, amount: Number(linked.amount), expenseDate: String(linked.entry_date || linked.created_at).slice(0, 10), category: budgetCategory, vehicleId: linked.vehicle_id ? String(linked.vehicle_id) : null }); }
+          catch { budgetSyncWarning = "Expense approval was saved, but budget utilization could not be synchronized. Refresh the budget module after its migration is applied."; }
+        }
+      }
+      return NextResponse.json({ ...normalizeCost(linked), ...(budgetSyncWarning ? { budget_sync_warning: budgetSyncWarning } : {}) });
     }
   } else {
     return NextResponse.json({ error: "Unsupported expense action." }, { status: 400 });
@@ -264,7 +273,15 @@ export async function PATCH(request: Request) {
 
   const { data, error } = await supabase.from("cost_entries").update(update).eq("id", id).select("*").single();
   if (error) return NextResponse.json({ error: `Unable to update expense: ${error.message}` }, { status: 500 });
-  return NextResponse.json(normalizeCost(data));
+  let budgetSyncWarning: string | undefined;
+  if (action === "review" && String(data.review_status) === "approved" && !data.driver_id && String(data.source_app || "").toLowerCase() !== "driver_app") {
+    const budgetCategory = resolveFtmBudgetCategory(data.category, data.category_details ?? data.category_metadata ?? data.details);
+    if (budgetCategory && Number(data.amount) > 0 && (data.entry_date || data.created_at)) {
+      try { await applyFtmBudgetExpense(supabase, { sourceModule: "cost_entries", sourceRecordId: id, amount: Number(data.amount), expenseDate: String(data.entry_date || data.created_at).slice(0, 10), category: budgetCategory, vehicleId: data.vehicle_id ? String(data.vehicle_id) : null }); }
+      catch { budgetSyncWarning = "Expense approval was saved, but budget utilization could not be synchronized. Refresh the budget module after its migration is applied."; }
+    }
+  }
+  return NextResponse.json({ ...normalizeCost(data), ...(budgetSyncWarning ? { budget_sync_warning: budgetSyncWarning } : {}) });
 }
 
 export async function POST(request: Request) {

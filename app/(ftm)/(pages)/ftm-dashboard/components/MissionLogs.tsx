@@ -62,22 +62,54 @@ function formatDate(value: string | null | undefined, style: "short" | "medium" 
   return Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleString("en-PH", { dateStyle: style, timeStyle: "short" });
 }
 
-export default function MissionLogs({ trips }: { trips: DashboardTrip[] }) {
+function recordLocation(value: unknown) {
+  if (typeof value === "string") return value.trim();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "";
+  const location = value as Record<string, unknown>;
+  return String(location.address || location.formatted_address || location.formatted || location.display_name || location.name || location.location || "").trim();
+}
+
+function routePlanEndpoints(plan: Record<string, unknown>) {
+  const details = (plan.route_details || plan.routeDetails || {}) as Record<string, unknown>;
+  const detailStops = Array.isArray(details.stops) ? details.stops : [];
+  const deliveryStops = Array.isArray(plan.delivery_destinations) ? plan.delivery_destinations
+    : Array.isArray(plan.deliveryDestinations) ? plan.deliveryDestinations : [];
+  const origin = [plan.pickup_location, details.origin, details.from, plan.depot].map(recordLocation).find(Boolean);
+  const destination = [
+    details.destination,
+    details.dropoff,
+    details.to,
+    detailStops[detailStops.length - 1],
+    deliveryStops[deliveryStops.length - 1],
+    plan.destination,
+  ].map(recordLocation).find(Boolean);
+  return { origin: origin || "Origin not recorded", destination: destination || "Destination not recorded" };
+}
+
+export default function MissionLogs({ trips, routePlans = [] }: { trips: DashboardTrip[]; routePlans?: Array<Record<string, unknown>> }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ActivityFilter>("all");
+  const assignedTrips = useMemo(() => trips.filter((trip) => Boolean(
+    String(trip.driver_id || trip.driverId || "").trim()
+    && String(trip.vehicle_id || trip.vehicleId || "").trim()
+  )), [trips]);
   const counts = useMemo(() => ({
-    all: trips.length,
-    active: trips.filter((trip) => matchesFilter(String(trip.status || ""), "active")).length,
-    completed: trips.filter((trip) => matchesFilter(String(trip.status || ""), "completed")).length,
-    delayed: trips.filter((trip) => matchesFilter(String(trip.status || ""), "delayed")).length,
-  }), [trips]);
+    all: assignedTrips.length,
+    active: assignedTrips.filter((trip) => matchesFilter(String(trip.status || ""), "active")).length,
+    completed: assignedTrips.filter((trip) => matchesFilter(String(trip.status || ""), "completed")).length,
+    delayed: assignedTrips.filter((trip) => matchesFilter(String(trip.status || ""), "delayed")).length,
+  }), [assignedTrips]);
 
   const filteredTrips = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return trips
+    return assignedTrips
       .filter((trip) => matchesFilter(String(trip.status || ""), filter))
       .filter((trip) => !term || [
         trip.id,
+        trip.route_name,
+        trip.routeName,
+        trip.routePlan?.name,
+        trip.routePlan?.route_name,
         tripPurpose(trip) === "company_supply" ? "Company Supply supply" : tripPurpose(trip) === "business_parcel" ? "Business Parcel parcel" : "",
         trip.status,
         trip.driverName,
@@ -89,7 +121,7 @@ export default function MissionLogs({ trips }: { trips: DashboardTrip[] }) {
         ...(trip.events || []).flatMap((event) => [event.status, event.remarks]),
       ].some((value) => String(value || "").toLowerCase().includes(term)))
       .sort((a, b) => (tripTimestamp(b)?.getTime() || 0) - (tripTimestamp(a)?.getTime() || 0));
-  }, [trips, filter, query]);
+  }, [assignedTrips, filter, query]);
 
   return (
     <section className="w-full space-y-4" aria-label="Operational activity records">
@@ -125,7 +157,7 @@ export default function MissionLogs({ trips }: { trips: DashboardTrip[] }) {
           })}
         </div>
 
-        <p className="mt-3 text-[11px] text-slate-500" aria-live="polite">Showing <span className="font-semibold text-slate-700">{filteredTrips.length}</span> of {trips.length} trip records</p>
+        <p className="mt-3 text-[11px] text-slate-500" aria-live="polite">Showing <span className="font-semibold text-slate-700">{filteredTrips.length}</span> of {assignedTrips.length} trips with a driver and vehicle assigned</p>
       </div>
 
       {filteredTrips.length ? (
@@ -136,6 +168,17 @@ export default function MissionLogs({ trips }: { trips: DashboardTrip[] }) {
             const completed = /complete|deliver|arrived|finished/i.test(status);
             const timestamp = tripTimestamp(trip);
             const events = [...(trip.events || [])].sort((a, b) => (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0));
+            const routePlan = trip.routePlan || trip.route_plan;
+            const routePlanName = [
+              trip.route_name,
+              trip.routeName,
+              trip.name,
+              routePlan?.name,
+              routePlan?.route_name,
+              routePlan?.routeName,
+              routePlan?.routeDetails?.route_name,
+              routePlan?.route_details?.route_name,
+            ].map((value) => String(value || "").trim()).find(Boolean);
             const origin = trip.fromLocation || trip.pickup_location || "Origin unavailable";
             const destination = trip.toLocation || trip.destination_location || "Destination unavailable";
             const statusClass = delayed ? "border-rose-100 bg-rose-50 text-rose-700" : completed ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-pink-100 bg-pink-50 text-[#a30040]";
@@ -152,7 +195,10 @@ export default function MissionLogs({ trips }: { trips: DashboardTrip[] }) {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <p className="min-w-0 truncate text-[10px] font-bold uppercase tracking-[.1em] text-[#b80049]">Trip {trip.id || "ID unavailable"}</p>
+                        <div className="min-w-0">
+                          <p className="truncate text-[10px] font-bold uppercase tracking-[.1em] text-[#b80049]">{routePlanName || `Trip ${trip.id || "ID unavailable"}`}</p>
+                          {routePlanName && trip.id && <p className="mt-0.5 truncate font-mono text-[9px] text-slate-400">Trip {trip.id}</p>}
+                        </div>
                         <PurposeBadge purpose={tripPurpose(trip)} />
                       </div>
                       <div className="flex items-center gap-2">
@@ -204,9 +250,57 @@ export default function MissionLogs({ trips }: { trips: DashboardTrip[] }) {
         </ol>
       ) : (
         <div className="grid min-h-52 place-items-center rounded-2xl border border-dashed border-pink-200 bg-white px-5 text-center shadow-[0_4px_14px_rgba(81,16,48,0.035)]">
-          <div><span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-pink-50 text-[#b80049]"><Activity size={20} aria-hidden="true" /></span><p className="mt-3 text-sm font-semibold text-slate-800">{trips.length ? "No activity matches these filters" : "No trip activity recorded yet"}</p><p className="mt-1 text-xs text-slate-500">{trips.length ? "Try a different status or search term." : "Trip and dispatch updates will appear here when available."}</p></div>
+          <div><span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-pink-50 text-[#b80049]"><Activity size={20} aria-hidden="true" /></span><p className="mt-3 text-sm font-semibold text-slate-800">{assignedTrips.length ? "No activity matches these filters" : trips.length ? "No trips have both resources assigned" : "No trip activity recorded yet"}</p><p className="mt-1 text-xs text-slate-500">{assignedTrips.length ? "Try a different status or search term." : trips.length ? "Saved plans and unassigned trips stay separate until both a driver and vehicle are assigned." : "Trip and dispatch updates will appear here when available."}</p></div>
         </div>
       )}
+
+      <section className="space-y-3" aria-label="Saved route plans">
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-pink-100 pb-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#b80049]">Route library</p>
+            <h3 className="mt-1 text-lg font-bold tracking-tight text-slate-950">Saved route plans</h3>
+            <p className="mt-1 text-xs text-slate-500">Planned routes are listed separately from trips and dispatch activity.</p>
+          </div>
+          <span className="rounded-full border border-pink-100 bg-white px-3 py-1 text-xs font-semibold text-slate-600">{routePlans.length} {routePlans.length === 1 ? "plan" : "plans"}</span>
+        </div>
+        {routePlans.length ? (
+          <ol className="grid gap-3 xl:grid-cols-2">
+            {routePlans.map((plan, index) => {
+              const details = (plan.route_details || plan.routeDetails || {}) as Record<string, unknown>;
+              const name = [plan.name, plan.route_name, plan.routeName, details.route_name, details.routeName]
+                .map((value) => String(value || "").trim()).find(Boolean) || `Saved route plan ${plan.id || index + 1}`;
+              const endpoints = routePlanEndpoints(plan);
+              const status = String(plan.status || "Status not recorded").replace(/_/g, " ");
+              const updated = typeof (plan.updated_at || plan.created_at) === "string" ? String(plan.updated_at || plan.created_at) : null;
+              return (
+                <li key={String(plan.id || index)}>
+                  <article className="h-full rounded-2xl border border-pink-100 bg-white p-4 shadow-[0_4px_14px_rgba(81,16,48,0.04)]">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[9px] font-bold uppercase tracking-[.13em] text-[#b80049]">Saved route plan</p>
+                        <h4 className="mt-1 truncate text-sm font-bold text-slate-900">{name}</h4>
+                        {plan.id != null && <p className="mt-0.5 truncate font-mono text-[9px] text-slate-400">Plan {String(plan.id)}</p>}
+                      </div>
+                      <span className="rounded-full border border-pink-100 bg-pink-50 px-2.5 py-1 text-[10px] font-semibold capitalize text-[#a30040]">{status}</span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)] items-start gap-2 border-t border-slate-100 pt-3">
+                      <div className="min-w-0"><p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Origin</p><p className="mt-1 break-words text-xs font-medium text-slate-700">{endpoints.origin}</p></div>
+                      <span className="pt-3 text-center text-xs font-bold text-[#cf4b7e]" aria-hidden="true">→</span>
+                      <div className="min-w-0"><p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Destination</p><p className="mt-1 break-words text-xs font-medium text-slate-700">{endpoints.destination}</p></div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
+                      {Boolean(plan.route_type) && <span>{String(plan.route_type).replace(/_/g, " ")}</span>}
+                      {updated && <time dateTime={updated}>Updated {formatDate(updated, "short")}</time>}
+                    </div>
+                  </article>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="rounded-xl border border-dashed border-pink-200 bg-white px-4 py-6 text-center text-xs text-slate-500">No saved route plans recorded.</p>
+        )}
+      </section>
     </section>
   );
 }

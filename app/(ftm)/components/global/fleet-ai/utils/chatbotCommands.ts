@@ -4,7 +4,7 @@ import type { QuickAction } from "../types/chatbot";
 
 export function quickActionsForRole(role: AppRole | null): QuickAction[] {
   if (!role || role === "customer") return [];
-  return QUICK_ACTIONS.filter((action) => action.roles.includes(role));
+  return QUICK_ACTIONS.filter((action) => action.roles.some((allowedRole) => allowedRole === role));
 }
 
 /** Resolves "them"/"it"-style follow-ups is handled by the AI's own memory of

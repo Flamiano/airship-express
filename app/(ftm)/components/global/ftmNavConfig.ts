@@ -112,12 +112,6 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
       { key: "cost", label: "Cost Analysis", path: "/cost", icon: "payments" },
     ],
   },
-  {
-    title: "Administration",
-    items: [
-      { key: "users", label: "Manage Users", path: "/users", icon: "manage_accounts" },
-    ],
-  },
 ];
 
 /** Strip the query string so "/alerts?tab=active" can be checked against allowed paths. */

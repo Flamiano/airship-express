@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticateFtmRequest } from "../../../../../lib/server/ftmRequestAuth";
 
 export const dynamic = "force-dynamic";
-const VALID_ROLES = new Set(["admin", "fleet_manager", "dispatcher", "driver", "customer"]);
+const VALID_ROLES = new Set(["admin", "fleet_manager", "finance", "dispatcher", "driver", "customer"]);
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,13 +24,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const { data: updatedAuth, error: authError } = await supabase.auth.admin.updateUserById(id, { app_metadata: { role } });
   if (authError) return NextResponse.json({ error: authError.message || "Failed to update auth role" }, { status: 500 });
   const { data: profile, error: profileError } = await supabase.from("users").update({ role }).eq("id", id).select("id, email, full_name, role").maybeSingle();
-  if (profileError) return NextResponse.json({ error: profileError.message || "Failed to update profile role" }, { status: 500 });
+  if (profileError) {
+    await supabase.auth.admin.updateUserById(id, { app_metadata: { role: existing?.role || null } });
+    return NextResponse.json({ error: profileError.message || "Failed to update profile role" }, { status: 500 });
+  }
   const { error: auditError } = await supabase.from("role_change_audit").insert({
     changed_by: context.user.id,
     target_user: id,
     old_role: existing?.role || null,
     new_role: role,
   });
-  if (auditError) console.error("Role change audit write failed:", auditError.message);
+  if (auditError) {
+    await supabase.from("users").update({ role: existing?.role || null }).eq("id", id);
+    await supabase.auth.admin.updateUserById(id, { app_metadata: { role: existing?.role || null } });
+    return NextResponse.json({ error: "Role change was rolled back because the audit record could not be saved.", details: auditError.message }, { status: 500 });
+  }
   return NextResponse.json(profile || { id, email: updatedAuth.user?.email || null, role });
 }

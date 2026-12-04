@@ -86,13 +86,13 @@ function getMaxUsersPerDevice() {
   }
 }
 
-export function canRegisterPasskeyForDevice(userId: string) {
+export function canRegisterPasskeyForDevice(userId: string, limit = getMaxUsersPerDevice()) {
   const users = getDeviceUserIds();
-  return users.includes(userId) || users.length < getMaxUsersPerDevice();
+  return users.includes(userId) || users.length < limit;
 }
 
-export function getPasskeyDeviceLimitMessage() {
-  return `This browser device has reached the administrator limit of ${getMaxUsersPerDevice()} user${getMaxUsersPerDevice() === 1 ? "" : "s"}. Remove a device enrollment or ask an administrator to increase the limit.`;
+export function getPasskeyDeviceLimitMessage(limit = getMaxUsersPerDevice()) {
+  return `This browser device has reached the administrator limit of ${limit} user${limit === 1 ? "" : "s"}. Remove a device enrollment or ask an administrator to increase the limit.`;
 }
 
 export function recordPasskeyUserOnDevice(userId: string) {

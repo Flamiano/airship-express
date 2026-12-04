@@ -19,14 +19,17 @@ export async function GET(request: Request) {
     if (!courierIds.size) return NextResponse.json([]);
     const requestedCourierId = new URL(request.url).searchParams.get("courier_id");
     if (requestedCourierId && !courierIds.has(requestedCourierId)) return NextResponse.json([]);
-    const queryDrivers = async (includePhone: boolean, includeLicense: boolean) => {
-      const fields = ["id", "email", "full_name", ...(includePhone ? ["phone"] : []), "role", "is_active", "courier_id", "created_at", "updated_at", ...(includeLicense ? ["license_number", "license_expiration"] : [])].join(", ");
+    const queryDrivers = async (includePhone: boolean, includeLicense: boolean, includeDispatchStatus = true) => {
+      const fields = ["id", "email", "full_name", ...(includePhone ? ["phone"] : []), "role", "is_active", "courier_id", ...(includeDispatchStatus ? ["dispatch_status"] : []), "created_at", "updated_at", ...(includeLicense ? ["license_number", "license_expiration"] : [])].join(", ");
       const result = await context.serviceClient.from("users").select(fields).eq("role", "driver").in("courier_id", [...courierIds]).order("full_name", { ascending: true });
       return { data: result.data as unknown as Array<Record<string, unknown>> | null, error: result.error };
     };
     let driverResult = await queryDrivers(true, true);
     if (driverResult.error && /license_number|license_expiration|column .* does not exist|schema cache/i.test(driverResult.error.message)) {
       driverResult = await queryDrivers(true, false);
+    }
+    if (driverResult.error && /dispatch_status|column .* does not exist|schema cache/i.test(driverResult.error.message)) {
+      driverResult = await queryDrivers(true, false, false);
     }
     if (driverResult.error && /phone|column .* does not exist|schema cache/i.test(driverResult.error.message)) {
       driverResult = await queryDrivers(false, false);
@@ -41,6 +44,7 @@ export async function GET(request: Request) {
     const driverIds = filteredDrivers.map((driver) => String(driver.id));
     const activeAssignmentStatuses = new Set(["assigned", "accepted", "in_progress"]);
     const canonicalVehicleByDriver = new Map<string, string>();
+    const activeAssignedDriverIds = new Set<string>();
     if (driverIds.length) {
       const { data: assignments } = await context.serviceClient
         .from("booking_assignments")
@@ -53,13 +57,18 @@ export async function GET(request: Request) {
         if (driverId && vehicleId && activeAssignmentStatuses.has(String(assignment.status || "").toLowerCase()) && !canonicalVehicleByDriver.has(driverId)) {
           canonicalVehicleByDriver.set(driverId, vehicleId);
         }
+        if (driverId && activeAssignmentStatuses.has(String(assignment.status || "").toLowerCase())) activeAssignedDriverIds.add(driverId);
       });
     }
 
     const enriched = await Promise.all(filteredDrivers.map(async (driver) => {
       const result: Record<string, unknown> = {
         ...driver,
-        status: driver.is_active === false ? "Inactive" : "Available",
+        status: driver.is_active === false
+          ? "Inactive"
+          : activeAssignedDriverIds.has(String(driver.id))
+            ? "Assigned"
+            : /unavailable|inactive|disabled|suspended|leave/i.test(String(driver.dispatch_status || "")) ? driver.dispatch_status : "Available",
         courier: courierNames.get(String(driver.courier_id)) || null,
       };
       const canonicalVehicleId = canonicalVehicleByDriver.get(String(driver.id));

@@ -4,36 +4,9 @@ import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
 import { normalizeBooking, validateBookingAssignment } from "../../../../lib/server/ftmBookings";
-import { isAirshipCourier } from "../../../../lib/server/ftmCourier";
+import { belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../../../lib/server/ftmCourier";
 
 export const dynamic = "force-dynamic";
-
-async function updateResourceStatus(
-  supabase: SupabaseClient,
-  resource: { driverId?: string | null; vehicleId?: string | null },
-  status: string,
-) {
-  const updates: Array<PromiseLike<{ error: { message: string } | null }>> = [];
-  if (resource.vehicleId) {
-    updates.push((async () => {
-      const availability = status.toLowerCase() === "available" ? "available" : status.toLowerCase();
-      const assignmentStatus = status.toLowerCase().replace(/\s+/g, "_");
-      const primary = await supabase.from("vehicles")
-        .update({ status, availability, assignment_status: assignmentStatus })
-        .eq("id", resource.vehicleId);
-      if (primary.error && /assignment_status|column .* does not exist|schema cache/i.test(primary.error.message)) {
-        return supabase.from("vehicles").update({ status, availability }).eq("id", resource.vehicleId);
-      }
-      return primary;
-    })());
-  }
-  if (resource.driverId) {
-    updates.push(supabase.from("users").update({ is_active: status.toLowerCase() !== "inactive" }).eq("id", resource.driverId));
-  }
-  (await Promise.all(updates)).forEach((result) => {
-    if (result.error) console.warn(`Unable to update ${status.toLowerCase()} resource status:`, result.error.message);
-  });
-}
 
 type BookingTripSource = {
   id: string;
@@ -139,7 +112,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   let validation;
   try {
-    validation = await validateBookingAssignment(supabase, bookingBefore, driver_id, vehicle_id, body.courier_id || body.courier);
+    const { data: linkedTrip, error: tripLookupError } = await supabase.from("trips").select("id").eq("booking_id", bookingId).maybeSingle();
+    if (tripLookupError) throw new Error(`Unable to verify the booking's current trip: ${tripLookupError.message}`);
+    validation = await validateBookingAssignment(supabase, bookingBefore, driver_id, vehicle_id, body.courier_id || body.courier, linkedTrip?.id ? String(linkedTrip.id) : undefined);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Driver and vehicle are not eligible for this booking." }, { status: 409 });
   }
@@ -147,31 +122,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Only Airship Express bookings can be assigned from VRDS." }, { status: 409 });
   }
 
-  const assignedAt = new Date().toISOString();
-  const { data: assignment, error: assignmentError } = await supabase.from("booking_assignments").upsert({
-    booking_id: bookingId,
-    driver_id,
-    vehicle_id,
-    route_plan_id: bookingBefore.route_plan_id || null,
-    assigned_at: assignedAt,
-    status: "assigned",
-    updated_at: assignedAt,
-  }, { onConflict: "booking_id" }).select("*").single();
-  if (assignmentError) {
-    return NextResponse.json({ error: `Unable to save shared booking assignment: ${assignmentError.message}` }, { status: 500 });
-  }
-
-  const { data: previous } = await supabase.from("bookings").select("driver_id, vehicle_id").eq("id", bookingId).maybeSingle();
   const assignedVehiclePlate = validation.vehicle.plate_number || vehicle_plate || null;
-  const { data, error } = await supabase.from("bookings").update({
-    driver_id,
-    driver_name: driver_name || null,
-    vehicle_id,
-    vehicle_plate: assignedVehiclePlate,
-    status: "DRIVER_VEHICLE_ASSIGNED",
-  }).eq("id", bookingId).select("*").maybeSingle();
-  if (error) return NextResponse.json({ error: `Unable to assign booking resources: ${error.message}` }, { status: 500 });
+  const { data, error } = await supabase.rpc("assign_ftm_booking_resources", {
+    p_booking_id: bookingId,
+    p_driver_id: driver_id,
+    p_vehicle_id: vehicle_id,
+    p_driver_name: driver_name || validation.driver.full_name || null,
+    p_vehicle_plate: assignedVehiclePlate,
+    p_actor_id: context.user.id,
+  });
+  if (error) {
+    const conflict = /overlapping|already on an active|unavailable|capacity|eligible|courier|cancelled|completed/i.test(error.message);
+    return NextResponse.json({ error: error.message || "Unable to assign booking resources." }, { status: conflict ? 409 : 500 });
+  }
   if (!data) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  const { data: assignment, error: assignmentLookupError } = await supabase.from("booking_assignments").select("*").eq("booking_id", bookingId).maybeSingle();
+  if (assignmentLookupError) return NextResponse.json({ error: `Assignment was saved, but its current record could not be loaded: ${assignmentLookupError.message}`, booking_id: bookingId }, { status: 500 });
+  const assignedAt = new Date().toISOString();
 
   if (data.route_plan_id) {
     const [{ data: routePlan, error: routePlanLookupError }, { data: assignedVehicle, error: vehicleLookupError }] = await Promise.all([
@@ -246,10 +213,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
   }
 
-  if (previous && (previous.driver_id !== driver_id || previous.vehicle_id !== vehicle_id)) {
-    await updateResourceStatus(supabase, { driverId: previous.driver_id, vehicleId: previous.vehicle_id }, "Available");
-  }
-  await updateResourceStatus(supabase, { driverId: driver_id, vehicleId: vehicle_id }, "Assigned");
   const syncedTripId = await syncAssignedTrip(supabase, data, { driverId: driver_id, driverName: driver_name, vehicleId: vehicle_id, vehiclePlate: assignedVehiclePlate });
   if (!syncedTripId) {
     return NextResponse.json({
@@ -306,4 +269,53 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     ...normalizeBooking(data),
     assignment,
   });
+}
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const auth = await authenticateFtmRequest(request);
+  if (!("context" in auth)) return auth.response;
+  const { context } = auth;
+  if (!hasPermission(context.user.role, "vrds", "view")) {
+    return NextResponse.json({ error: "Permission denied: vrds.view" }, { status: 403 });
+  }
+  const couriers = await getAirshipCouriers(context.serviceClient).catch((error) => ({ error }));
+  if ("error" in couriers) return NextResponse.json({ error: "Unable to verify booking ownership." }, { status: 500 });
+  const courierIds = new Set(couriers.map((courier) => courier.id));
+  const { data: booking, error: bookingError } = await context.serviceClient.from("bookings").select("id,courier_id,courier,route_plan_id").eq("id", id).maybeSingle();
+  if (bookingError) return NextResponse.json({ error: `Unable to load booking: ${bookingError.message}` }, { status: 500 });
+  if (!booking) return NextResponse.json({ error: "Booking not found." }, { status: 404 });
+  let scopeRecord = booking;
+  if (!belongsToAirshipCourier(scopeRecord, courierIds) && booking.route_plan_id) {
+    const { data: routePlan, error: planError } = await context.serviceClient.from("route_plans").select("courier_id,courier").eq("id", booking.route_plan_id).maybeSingle();
+    if (planError) return NextResponse.json({ error: `Unable to verify booking route ownership: ${planError.message}` }, { status: 500 });
+    scopeRecord = { ...booking, courier_id: booking.courier_id || routePlan?.courier_id, courier: booking.courier || routePlan?.courier };
+  }
+  if (!belongsToAirshipCourier(scopeRecord, courierIds)) return NextResponse.json({ error: "Booking not found." }, { status: 404 });
+  const { data, error } = await context.serviceClient
+    .from("booking_assignment_history")
+    .select("id,booking_id,previous_driver_id,previous_vehicle_id,driver_id,vehicle_id,action,reason,actor_id,created_at")
+    .eq("booking_id", id)
+    .order("created_at", { ascending: false });
+  if (error) return NextResponse.json({ error: `Unable to load assignment history: ${error.message}` }, { status: 500 });
+  const userIds = [...new Set((data || []).flatMap((row) => [row.driver_id, row.previous_driver_id, row.actor_id].filter(Boolean).map(String)))];
+  const vehicleIds = [...new Set((data || []).flatMap((row) => [row.vehicle_id, row.previous_vehicle_id].filter(Boolean).map(String)))];
+  const { data: users, error: usersError } = userIds.length
+    ? await context.serviceClient.from("users").select("id,full_name,email").in("id", userIds)
+    : { data: [], error: null };
+  if (usersError) return NextResponse.json({ error: `Unable to resolve assignment history names: ${usersError.message}` }, { status: 500 });
+  const { data: vehicles, error: vehiclesError } = vehicleIds.length
+    ? await context.serviceClient.from("vehicles").select("id,plate_number").in("id", vehicleIds)
+    : { data: [], error: null };
+  if (vehiclesError) return NextResponse.json({ error: `Unable to resolve assignment history vehicles: ${vehiclesError.message}` }, { status: 500 });
+  const names = new Map((users || []).map((user) => [String(user.id), String(user.full_name || user.email || user.id)] as const));
+  const plates = new Map((vehicles || []).map((vehicle) => [String(vehicle.id), String(vehicle.plate_number || vehicle.id)] as const));
+  return NextResponse.json((data || []).map((row) => ({
+    ...row,
+    driver_name: row.driver_id ? names.get(String(row.driver_id)) || null : null,
+    previous_driver_name: row.previous_driver_id ? names.get(String(row.previous_driver_id)) || null : null,
+    vehicle_plate: row.vehicle_id ? plates.get(String(row.vehicle_id)) || null : null,
+    previous_vehicle_plate: row.previous_vehicle_id ? plates.get(String(row.previous_vehicle_id)) || null : null,
+    actor_name: row.actor_id ? names.get(String(row.actor_id)) || null : null,
+  })));
 }

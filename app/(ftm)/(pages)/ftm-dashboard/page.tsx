@@ -56,6 +56,9 @@ export type DashboardVehicle = {
 
 export type DashboardTrip = {
   id?: string;
+  name?: string | null;
+  route_name?: string | null;
+  routeName?: string | null;
   status?: string | null;
   transport_purpose?: string | null;
   purpose?: string | null;
@@ -115,20 +118,28 @@ export type DashboardTrip = {
   eta_at?: string | null;
   actual_departure?: string | null;
   routePlan?: {
+    id?: string | number | null;
+    name?: string | null;
+    route_name?: string | null;
+    routeName?: string | null;
     route_type?: string | null;
     expected_arrival?: string | null;
     transport_purpose?: string | null;
     purpose?: string | null;
-    route_details?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
-    routeDetails?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    route_details?: { route_name?: string | null; transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    routeDetails?: { route_name?: string | null; transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
   } | null;
   route_plan?: {
+    id?: string | number | null;
+    name?: string | null;
+    route_name?: string | null;
+    routeName?: string | null;
     route_type?: string | null;
     expected_arrival?: string | null;
     transport_purpose?: string | null;
     purpose?: string | null;
-    route_details?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
-    routeDetails?: { transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    route_details?: { route_name?: string | null; transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
+    routeDetails?: { route_name?: string | null; transport_purpose?: string | null; purpose?: string | null; supply_manifest?: string | null; schedule?: { window_end?: string | null; expected_arrival?: string | null } | null } | null;
   } | null;
   actual_distance_km?: number | string | null;
   odometer_start_km?: number | string | null;
@@ -1042,7 +1053,7 @@ export default function Home() {
 
         {(dashboardMode === "scroll" || dashboardView === "activity") && (
           <div id="ftm-mission-logs" key="activity" className={`dashboard-view-in space-y-5 ${dashboardMode === "scroll" ? "scroll-mt-32 md:scroll-mt-24" : ""}`}>
-            <MissionLogs trips={snapshot.trips} />
+            <MissionLogs trips={snapshot.trips} routePlans={snapshot.routePlans ?? []} />
           </div>
         )}
       </main>

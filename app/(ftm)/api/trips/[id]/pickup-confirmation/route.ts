@@ -28,6 +28,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: trip, error: tripError } = await context.serviceClient.from("trips").select("*").eq("id", id).maybeSingle();
   if (tripError) return NextResponse.json({ error: `Unable to load trip: ${tripError.message}` }, { status: 500 });
   if (!trip) return NextResponse.json({ error: "Trip not found" }, { status: 404 });
+  if (!trip.driver_id || !trip.vehicle_id) {
+    return NextResponse.json({ error: "A driver and vehicle must both be assigned before pickup can be confirmed." }, { status: 409 });
+  }
+  if (!/^(scheduled|accepted|driver accepted)$/i.test(String(trip.status || "").trim())) {
+    return NextResponse.json({ error: "The assigned driver must accept the trip before pickup can be confirmed." }, { status: 409 });
+  }
   if (body.driver_id && trip.driver_id && String(body.driver_id) !== String(trip.driver_id)) {
     return NextResponse.json({ error: "Only the assigned driver can confirm this pickup." }, { status: 403 });
   }

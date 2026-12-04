@@ -1574,3 +1574,54 @@ body.custom-cursor-hidden [data-cursor-ignore] {
   background-image: none !important;
   color: #172033;
 }
+
+/* FTM-wide white and pink clay surfaces. Semantic/status colors stay untouched. */
+.ftm-soft-app {
+  --ftm-clay-paper: #fffafd;
+  --ftm-clay-pink: #f8eaf0;
+  --ftm-clay-line: #f0d5e0;
+  --ftm-clay-ink: #27202a;
+  --ftm-clay-raised: inset 0 2px 3px rgba(255,255,255,.98), inset 0 -2px 4px rgba(184,0,73,.035), 0 5px 12px rgba(95,31,59,.11);
+  --ftm-clay-inset: inset 0 3px 7px rgba(94,37,62,.11), inset 0 1px 2px rgba(94,37,62,.06);
+}
+
+.ftm-soft-app :is(div, section, article)[class*="rounded-"][class*="border"]:is([class*="bg-white"], [class*="bg-slate-50"], [class*="bg-slate-100"]),
+.ftm-soft-app :is(.fvm-panel, .fvm-panel-subtle, .fvm-feed-card) {
+  border-color: var(--ftm-clay-line) !important;
+  background-color: var(--ftm-clay-paper) !important;
+  box-shadow: var(--ftm-clay-raised) !important;
+}
+
+.ftm-soft-app :is(div, section, article)[class*="rounded-"][class*="border"]:is([class*="bg-white"], [class*="bg-slate-50"], [class*="bg-slate-100"]):hover,
+.ftm-soft-app :is(.fvm-panel, .fvm-panel-subtle, .fvm-feed-card):hover {
+  box-shadow: inset 0 2px 3px rgba(255,255,255,.98), inset 0 -2px 4px rgba(184,0,73,.04), 0 7px 15px rgba(95,31,59,.14) !important;
+}
+
+/* White secondary controls use a raised clay surface; colored actions retain their meaning. */
+.ftm-soft-app :is(button, a)[class*="rounded-"][class*="border"][class*="bg-white"] {
+  border-color: var(--ftm-clay-line) !important;
+  box-shadow: inset 0 2px 3px rgba(255,255,255,.98), 0 3px 7px rgba(95,31,59,.1) !important;
+}
+
+.ftm-soft-app :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border-color: #efd7e1;
+  background-color: #fffafd;
+  box-shadow: var(--ftm-clay-inset);
+}
+
+.ftm-soft-app :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
+  border-color: #e778a6;
+  box-shadow: inset 0 2px 5px rgba(94,37,62,.08), 0 0 0 3px rgba(232,105,157,.16);
+  outline: none;
+}
+
+.ftm-soft-app :is(input, select, textarea)::placeholder {
+  color: #9b8791;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ftm-soft-app :is(div, section, article)[class*="rounded-"][class*="border"]:is([class*="bg-white"], [class*="bg-slate-50"], [class*="bg-slate-100"]),
+  .ftm-soft-app :is(.fvm-panel, .fvm-panel-subtle, .fvm-feed-card) {
+    transition: box-shadow 160ms ease, border-color 160ms ease;
+  }
+}
