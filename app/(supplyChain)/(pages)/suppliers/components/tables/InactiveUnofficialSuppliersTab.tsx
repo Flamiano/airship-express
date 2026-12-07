@@ -30,9 +30,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../../../lib/services/client/supabase";
-import { Supplier, PurchaseOrder } from "../../types";
+import { Supplier, PurchaseOrder, isAdminOrExecutiveRole } from "../../types";
+import { user } from "../../../../lib/services/Class/user";
 import { SearchableDropdown, SearchableDropdownOption } from "../../../../components/ui/SearchableDropdown";
 import { Pagination } from "../../../../components/global/pagination";
+import { useConfirm } from "../../../../components/ui/ConfirmModal";
 import { SetSupplierMeetingModal } from "../../../procurement/components/SetSupplierMeetingModal";
 import { fetchSupplierMeetingsAction } from "../../../procurement/server/meeting-actions";
 import { SupplierViewModal } from "../modals/SupplierViewModal";
@@ -58,6 +60,7 @@ export function InactiveUnofficialSuppliersTab({
     onRefreshParent,
     onViewPurchaseOrder,
 }: InactiveUnofficialSuppliersTabProps) {
+    const { confirm } = useConfirm();
     const [suppliersList, setSuppliersList] = useState<InactiveSupplierItem[]>([]);
     const [allPurchaseOrders, setAllPurchaseOrders] = useState<PurchaseOrder[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -86,6 +89,14 @@ export function InactiveUnofficialSuppliersTab({
     const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
 
     const [isUpdatingStatusId, setIsUpdatingStatusId] = useState<number | null>(null);
+    const [canManageSuppliers, setCanManageSuppliers] = useState(false);
+
+    useEffect(() => {
+        const syncRole = () => setCanManageSuppliers(isAdminOrExecutiveRole(user.getRole()));
+        syncRole();
+        window.addEventListener("storage", syncRole);
+        return () => window.removeEventListener("storage", syncRole);
+    }, []);
 
     // Handle updating supplier details and SOW in database
     const handleUpdateSupplier = async (e: React.FormEvent) => {
@@ -193,9 +204,10 @@ export function InactiveUnofficialSuppliersTab({
 
             setAllPurchaseOrders(pos);
 
-            // Filter inactive OR unofficial/unverified suppliers (Section 6)
+            // Filter inactive OR unofficial/unverified suppliers (Section 6), excluding archived rows
             // Active verified suppliers must appear in Active Suppliers directory, not in Inactive & Unofficial Suppliers tab.
             const filtered = allSuppliers.filter((s) => {
+                if (s.is_archived === true) return false;
                 const isInactive = s.is_active === false || (s.status || "").toLowerCase() === "inactive";
                 const notesLower = (s.notes || "").toLowerCase();
                 
@@ -741,19 +753,21 @@ export function InactiveUnofficialSuppliersTab({
                                                             <span className="hidden xl:inline">Details</span>
                                                         </button>
 
-                                                        {/* Edit Supplier & SOW */}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setEditingSupplier({ ...supplier });
-                                                                setIsEditModalOpen(true);
-                                                            }}
-                                                            className="px-2.5 py-1.5 rounded-xl bg-[#e8ecf4] dark:bg-[#1a1c2d] text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400 text-xs font-bold transition-all shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_5px_rgba(163,177,198,0.3)] active:shadow-[inset_1px_1px_2px_rgba(163,177,198,0.4)] flex items-center gap-1 cursor-pointer border border-white/60 dark:border-white/10"
-                                                            title="Edit Supplier Details & SOW Contract"
-                                                        >
-                                                            <Pencil className="w-3.5 h-3.5 text-pink-500" />
-                                                            <span className="hidden xl:inline">Edit</span>
-                                                        </button>
+                                                        {/* Edit Supplier & SOW (Admin / Executive Only) */}
+                                                        {canManageSuppliers && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setEditingSupplier({ ...supplier });
+                                                                    setIsEditModalOpen(true);
+                                                                }}
+                                                                className="px-2.5 py-1.5 rounded-xl bg-[#e8ecf4] dark:bg-[#1a1c2d] text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400 text-xs font-bold transition-all shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_5px_rgba(163,177,198,0.3)] active:shadow-[inset_1px_1px_2px_rgba(163,177,198,0.4)] flex items-center gap-1 cursor-pointer border border-white/60 dark:border-white/10"
+                                                                title="Edit Supplier Details & SOW Contract"
+                                                            >
+                                                                <Pencil className="w-3.5 h-3.5 text-pink-500" />
+                                                                <span className="hidden xl:inline">Edit</span>
+                                                            </button>
+                                                        )}
 
                                                         {/* Meeting */}
                                                         <button
@@ -860,6 +874,7 @@ export function InactiveUnofficialSuppliersTab({
                     isOpen={isViewModalOpen}
                     supplier={selectedViewSupplier}
                     purchaseOrders={allPurchaseOrders}
+                    canEditDelete={canManageSuppliers}
                     onClose={() => {
                         setIsViewModalOpen(false);
                         setSelectedViewSupplier(null);
@@ -870,16 +885,31 @@ export function InactiveUnofficialSuppliersTab({
                         setIsEditModalOpen(true);
                     }}
                     onDelete={async (id, name) => {
+                        const confirmed = await confirm({
+                            title: "Archive Supplier",
+                            message: `Are you sure you want to archive "${name}"?`,
+                            confirmText: "Archive",
+                            cancelText: "Cancel",
+                            confirmVariant: "danger",
+                        });
+                        if (!confirmed) return;
                         try {
-                            const { error } = await supabase.from("suppliers").delete().eq("id", id);
+                            const { error } = await supabase
+                                .from("suppliers")
+                                .update({
+                                    is_archived: true,
+                                    is_active: false,
+                                    updated_at: new Date().toISOString(),
+                                })
+                                .eq("id", id);
                             if (error) throw error;
-                            toast.success(`Supplier "${name}" deleted.`);
+                            toast.success(`Supplier "${name}" archived.`);
                             setIsViewModalOpen(false);
                             setSelectedViewSupplier(null);
                             loadInactiveSuppliersData(true);
                             onRefreshParent?.();
                         } catch (err: any) {
-                            toast.error(err.message || "Failed to delete supplier.");
+                            toast.error(err.message || "Failed to archive supplier.");
                         }
                     }}
                     onScheduleMeeting={(sup) => {

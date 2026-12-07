@@ -7,6 +7,14 @@ import { downloadCSV } from "../../lib/exportUtils";
 import { ExecutiveDataPayload } from "../../hooks/useExecutiveData";
 import { AIChartResult } from "../../../../api/supplyChain/executive/ai-query/route";
 import Portal from "../../../../components/client/Portal";
+import {
+    NEU_SURFACE,
+    NEU_WELL,
+    NEU_INPUT,
+    NEU_BTN,
+    NEU_BTN_PRIMARY,
+    NEU_ICON_WELL,
+} from "../../lib/executiveNeuStyles";
 
 interface AiChartGeneratorTabProps {
     data: ExecutiveDataPayload;
@@ -622,12 +630,10 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
     return (
         <div className="space-y-6">
-            {/* Top Header & Context Description (Raindrop Banner) */}
-            {/* Header Neumorphic Banner */}
-            <div className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Top Header & Context Description */}
+            <div className={`${NEU_SURFACE} p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
                 <div className="flex items-center gap-3.5">
-                    {/* Icon Pill */}
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-500 to-rose-400 text-white flex items-center justify-center text-lg shadow-[0_4px_16px_rgba(236,72,153,0.35),inset_0_1px_0_rgba(255,255,255,0.4)] shrink-0">
+                    <div className={`${NEU_ICON_WELL} w-12 h-12 text-pink-500 text-lg shrink-0`}>
                         <i className="fa-solid fa-wand-magic-sparkles" />
                     </div>
                     <div>
@@ -642,14 +648,13 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
                 {savedQueries.length > 0 && (
                     <div className="flex items-center gap-2 self-end sm:self-center">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-[#ebf0f7] dark:bg-[#14151c] text-pink-700 dark:text-pink-300 border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3),inset_-1px_-1px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5)]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse" />
+                        <span className={`${NEU_WELL} inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold text-pink-600 dark:text-pink-300`}>
                             {savedQueries.length} {savedQueries.length === 1 ? 'chart' : 'charts'} cached
                         </span>
                         <button
                             type="button"
                             onClick={handleClearAll}
-                            className="px-3 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-full transition-all cursor-pointer border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.3),-2px_-2px_5px_rgba(255,255,255,0.8)] dark:shadow-[2px_2px_6px_rgba(0,0,0,0.5)] active:scale-95"
+                            className={`${NEU_BTN} px-3 py-1 text-[11px] text-rose-600 dark:text-rose-400`}
                         >
                             <i className="fas fa-trash-alt mr-1 text-[10px]" /> Clear All
                         </button>
@@ -657,28 +662,27 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                 )}
             </div>
 
-            {/* Prompt Formulation Card (Neumorphic Styling) */}
-            <div className="p-6 sm:p-7 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] space-y-4">
+            {/* Prompt Formulation Card */}
+            <div className={`${NEU_SURFACE} p-5 sm:p-6 space-y-4`}>
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200/60 dark:border-slate-800/80">
                     <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-pink-500 animate-pulse" />
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                             1. What would you like to query or visualize?
                         </span>
                     </div>
 
                     {/* Domain Filter Chips */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                        <span className="text-[11px] text-slate-400 mr-1 font-medium">Domain:</span>
+                    <div className={`${NEU_WELL} inline-flex items-center gap-1 p-1 rounded-2xl overflow-x-auto no-scrollbar max-w-full`}>
+                        <span className="text-[11px] text-slate-400 px-2 font-medium shrink-0">Domain:</span>
                         {(['all', 'inventory', 'procurement', 'suppliers', 'documents', 'user-activity', 'trash'] as const).map(d => (
                             <button
                                 key={d}
                                 type="button"
                                 onClick={() => setDomainFilter(d)}
-                                className={`px-3 py-1 text-[11px] font-bold rounded-2xl capitalize transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                                className={`px-3 py-1 text-[11px] font-bold rounded-xl capitalize transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                                     domainFilter === d
-                                        ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)]'
-                                        : 'bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06)]'
+                                        ? 'bg-pink-500 text-white shadow-sm'
+                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
                                 {d === 'user-activity' ? 'Activity Logs' : d === 'documents' ? 'Documents' : d === 'trash' ? 'Trash' : d}
@@ -694,7 +698,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                         onChange={(e) => setPrompt(e.target.value)}
                         placeholder="E.g., Show inventory stock breakdown by category... or Analyze recent user activity logs... or Audit compliance documents by type..."
                         rows={3}
-                        className="w-full p-4 text-xs sm:text-sm bg-[#ebf0f7]/95 dark:bg-[#14151c]/95 border border-slate-200/50 dark:border-slate-800/60 rounded-2xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-pink-500/30 focus:border-pink-500 transition-all resize-none shadow-[inset_2px_2px_5px_rgba(166,175,195,0.4),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)]"
+                        className={`${NEU_INPUT} w-full p-4 text-xs sm:text-sm rounded-2xl text-slate-900 dark:text-white placeholder-slate-400 resize-none`}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.shiftKey) {
                                 e.preventDefault();
@@ -753,13 +757,13 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                         <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                             Presentation:
                         </span>
-                        <div className="inline-flex rounded-2xl p-1 bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.4),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)] overflow-x-auto max-w-full">
+                        <div className={`${NEU_WELL} inline-flex rounded-2xl p-1 overflow-x-auto max-w-full`}>
                             <button
                                 type="button"
                                 onClick={() => setDisplayMode('chart')}
                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                                     displayMode === 'chart'
-                                        ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)]'
+                                        ? 'bg-pink-500 text-white shadow-sm'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
@@ -771,7 +775,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                 onClick={() => setDisplayMode('text')}
                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                                     displayMode === 'text'
-                                        ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)]'
+                                        ? 'bg-pink-500 text-white shadow-sm'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
@@ -783,7 +787,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                 onClick={() => setDisplayMode('both')}
                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                                     displayMode === 'both'
-                                        ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)]'
+                                        ? 'bg-pink-500 text-white shadow-sm'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
@@ -802,7 +806,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                     onClick={() => handleGenerate(undefined, undefined, undefined, true)}
                                     disabled={isLoading || !prompt.trim()}
                                     title="Update the currently displayed chart and summary with this prompt without adding another saved entry"
-                                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 text-white border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)] font-bold text-xs rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
+                                    className={`${NEU_BTN_PRIMARY} inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs disabled:opacity-50 disabled:cursor-not-allowed`}
                                 >
                                     {isLoading ? (
                                         <>
@@ -822,7 +826,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                     onClick={() => handleGenerate(undefined, undefined, undefined, false)}
                                     disabled={isLoading || !prompt.trim()}
                                     title="Generate as a separate saved chart in cache (max 4 FIFO)"
-                                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-700 dark:text-slate-100 border border-white/70 dark:border-[#2a2b38] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06)] font-bold text-xs rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
+                                    className={`${NEU_BTN} inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-slate-700 dark:text-slate-100 text-xs disabled:opacity-50 disabled:cursor-not-allowed`}
                                 >
                                     <i className="fa-solid fa-plus text-[10px] text-pink-500" />
                                     <span>Save as New</span>
@@ -833,7 +837,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                 type="button"
                                 onClick={() => handleGenerate()}
                                 disabled={isLoading || !prompt.trim()}
-                                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 text-white border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)] font-bold text-xs rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
+                                className={`${NEU_BTN_PRIMARY} inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs disabled:opacity-50 disabled:cursor-not-allowed`}
                             >
                                 {isLoading ? (
                                     <>
@@ -895,8 +899,8 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                     }}
                                     className={`group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
                                         isSelected
-                                            ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)]'
-                                            : 'bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06)]'
+                                            ? `${NEU_BTN_PRIMARY}`
+                                            : `${NEU_BTN} text-slate-700 dark:text-slate-200`
                                     }`}
                                 >
                                     <i className={`fas ${
@@ -962,7 +966,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                     onClick={() => setShowScopeDetails(!showScopeDetails)}
                                                     onMouseEnter={() => setShowScopeDetails(true)}
                                                     onMouseLeave={() => setShowScopeDetails(false)}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-b from-amber-500 to-amber-600 text-white text-xs font-bold border border-amber-400/80 shadow-[0_3px_10px_rgba(245,158,11,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] hover:brightness-105 transition-all cursor-pointer active:scale-95"
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500 text-white text-xs font-bold shadow-sm hover:bg-amber-600 transition-all cursor-pointer active:scale-95"
                                                 >
                                                     <span className="w-3.5 h-3.5 rounded-full bg-white text-amber-600 flex items-center justify-center text-[10px] font-black leading-none">
                                                         !
@@ -1047,7 +1051,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             type="button"
                                             disabled={isLoading || !inlinePromptText.trim()}
                                             onClick={() => handleGenerate(inlinePromptText, undefined, undefined, true)}
-                                            className="px-4 py-2 bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 text-white font-bold text-xs rounded-xl border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] cursor-pointer disabled:opacity-50 transition-all inline-flex items-center gap-1.5 active:scale-95"
+                                            className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs inline-flex items-center gap-1.5 disabled:opacity-50`}
                                         >
                                             <i className="fas fa-arrows-rotate text-[10px]" />
                                             <span>Run Query</span>
@@ -1154,7 +1158,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                 type="button"
                                                 disabled={isLoading || !inlinePromptText.trim()}
                                                 onClick={() => handleGenerate(inlinePromptText, undefined, undefined, true)}
-                                                className="px-3.5 py-1.5 bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] font-bold text-xs rounded-xl cursor-pointer disabled:opacity-50 transition-all inline-flex items-center gap-1.5 active:scale-95"
+                                                className={`${NEU_BTN_PRIMARY} px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5 disabled:opacity-50`}
                                             >
                                                 <i className="fas fa-arrows-rotate text-[10px]" />
                                                 <span>Update Chart</span>
@@ -1206,7 +1210,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             title={`Switch to ${t} chart`}
                                             className={`px-3 py-1 text-[11px] font-bold rounded-xl capitalize transition-all cursor-pointer active:scale-95 ${
                                                 (chartTypeOverride || activeResult.chart.type) === t
-                                                    ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)]'
+                                                    ? 'bg-pink-500 text-white shadow-sm'
                                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                             }`}
                                         >
@@ -1304,7 +1308,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                         title={`Switch to ${t} chart`}
                                                         className={`px-2.5 py-1 text-[10px] font-bold rounded-xl capitalize transition-all cursor-pointer flex items-center gap-1 active:scale-95 ${
                                                             activeChartType === t
-                                                                ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)]'
+                                                                ? 'bg-pink-500 text-white shadow-sm'
                                                                 : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                                                         }`}
                                                     >
@@ -1397,7 +1401,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                 <button
                                     type="button"
                                     onClick={() => setIsBriefModalOpen(true)}
-                                    className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                                    className={`${NEU_BTN_PRIMARY} w-full py-2.5 px-4 text-xs flex items-center justify-center gap-2`}
                                 >
                                     <i className="fas fa-file-lines text-white text-xs" />
                                     <span>Open Complete Executive Brief</span>
@@ -1595,7 +1599,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         <button
                                             type="button"
                                             onClick={() => setIsBriefModalOpen(false)}
-                                            className="px-5 py-2 text-xs font-bold rounded-2xl bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all cursor-pointer active:scale-95"
+                                            className={`${NEU_BTN_PRIMARY} px-5 py-2 text-xs`}
                                         >
                                             Close Brief
                                         </button>
@@ -1669,7 +1673,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                             onClick={() => setChartTypeOverride(t)}
                                                             className={`px-3 py-1.5 text-xs font-bold rounded-xl capitalize transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ${
                                                                 currentType === t
-                                                                    ? 'bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)]'
+                                                                    ? 'bg-pink-500 text-white shadow-sm'
                                                                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                                                             }`}
                                                         >

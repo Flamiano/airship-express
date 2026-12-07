@@ -8,6 +8,13 @@ import ProcurementCard from "../ProcurementCard";
 import RecentTransactions from "../RecentTransactions";
 import QuickActions from "../QuickActions";
 import { ExecutiveDataPayload } from "../../hooks/useExecutiveData";
+import {
+    NEU_SURFACE,
+    NEU_SUBCARD,
+    NEU_WELL,
+    NEU_BTN,
+    NEU_ICON_WELL,
+} from "../../lib/executiveNeuStyles";
 
 interface OverviewTabProps {
     data: ExecutiveDataPayload;
@@ -42,7 +49,7 @@ export default function OverviewTab({ data, onOpenModal }: OverviewTabProps) {
         const textColor = isDark ? '#f8fafc' : '#0f172a';
         const mutedColor = isDark ? '#94a3b8' : '#334155';
         const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-        const cardBgColor = isDark ? '#191a24' : '#f0f3f8';
+        const cardBgColor = isDark ? '#12131b' : '#ebf0f7';
 
         // 1. Supplier Category Breakdown
         if (supplierChartInstance.current) {
@@ -242,163 +249,124 @@ export default function OverviewTab({ data, onOpenModal }: OverviewTabProps) {
     }, [renderCharts]);
 
     return (
-        <div className="space-y-6">
-            {/* charts grid */}
+        <div className="space-y-5">
+            {/* Charts Grid */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* supplier partner categories */}
+                {/* 1. Supplier Network */}
                 <div
                     onClick={() => onOpenModal('suppliers')}
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-purple-300 dark:hover:border-purple-800 transition-all cursor-pointer group"
+                    className={`${NEU_SURFACE} p-5 space-y-3.5 hover:border-purple-400/40 dark:hover:border-purple-400/30 transition-all cursor-pointer`}
                 >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">
-                            <i className="fas fa-handshake text-purple-500"></i>
-                            <span>Supplier Network Breakdown</span>
-                            {/* info badge */}
-                            <div className="info-badge-container" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className="w-4 h-4 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900 text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0 transition-transform hover:scale-110 shadow-2xs"
-                                    aria-label="Chart information"
-                                >
-                                    !
-                                </button>
-                                <div className="tooltip-popover">
-                                    <p className="font-bold text-purple-400">Chart Details</p>
-                                    <p className="text-slate-200 dark:text-slate-300 mt-1">Distribution of approved vendor partners grouped by supply category. Sourced from suppliers table.</p>
-                                </div>
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 ${NEU_ICON_WELL} text-purple-500 text-xs`}>
+                                <i className="fas fa-handshake" />
                             </div>
+                            <h3 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                Supplier Network
+                            </h3>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Realtime
-                            </span>
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenModal('suppliers'); }}
-                                className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                            >
-                                View Partners
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenModal('suppliers');
+                            }}
+                            className={`${NEU_BTN} px-2.5 py-1 text-[11px] font-semibold`}
+                        >
+                            <span>Inspect</span>
+                        </button>
                     </div>
-                    <div className="h-56 relative">
+                    <div className={`${NEU_WELL} p-3 rounded-2xl h-56 relative`}>
                         {hasSupplierData ? (
                             <canvas ref={supplierCanvasRef} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-4">
-                                <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-800/50 flex items-center justify-center text-purple-500 dark:text-purple-400 mb-2.5">
-                                    <i className="fas fa-handshake text-base"></i>
+                                <div className={`w-10 h-10 ${NEU_SUBCARD} flex items-center justify-center text-purple-500 mb-2`}>
+                                    <i className="fas fa-handshake text-sm" />
                                 </div>
-                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Suppliers Registered</span>
-                                <span className="text-[11px] text-slate-400 dark:text-slate-500 max-w-[220px] mt-0.5 leading-tight">No approved vendor partners found in network</span>
+                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Suppliers</span>
+                                <span className="text-[11px] text-slate-400 mt-0.5">No approved vendor partners found</span>
                             </div>
                         )}
                     </div>
                 </div>
 
-                {/* inventory categories */}
+                {/* 2. Inventory SKUs */}
                 <div
                     onClick={() => onOpenModal('inventory')}
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-emerald-300 dark:hover:border-emerald-800 transition-all cursor-pointer group"
+                    className={`${NEU_SURFACE} p-5 space-y-3.5 hover:border-emerald-400/40 dark:hover:border-emerald-400/30 transition-all cursor-pointer`}
                 >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">
-                            <i className="fas fa-boxes text-emerald-500"></i>
-                            <span className="text-slate-900 dark:text-white">Inventory SKU Breakdown</span>
-                            {/* info badge */}
-                            <div className="info-badge-container" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className="w-4 h-4 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900 text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0 transition-transform hover:scale-110 shadow-2xs"
-                                    aria-label="Chart information"
-                                >
-                                    !
-                                </button>
-                                <div className="tooltip-popover">
-                                    <p className="font-bold text-emerald-400">Chart Details</p>
-                                    <p className="text-slate-200 dark:text-slate-300 mt-1">Distribution of unique catalogued inventory SKUs by category. Sourced from inventory_items table.</p>
-                                </div>
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 ${NEU_ICON_WELL} text-emerald-500 text-xs`}>
+                                <i className="fas fa-boxes-stacked" />
                             </div>
+                            <h3 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                Inventory SKUs
+                            </h3>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Realtime
-                            </span>
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenModal('inventory'); }}
-                                className="text-xs font-bold text-pink-600 dark:text-pink-400 hover:underline cursor-pointer"
-                            >
-                                Details
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenModal('inventory');
+                            }}
+                            className={`${NEU_BTN} px-2.5 py-1 text-[11px] font-semibold`}
+                        >
+                            <span>Inspect</span>
+                        </button>
                     </div>
-                    <div className="h-56 relative">
+                    <div className={`${NEU_WELL} p-3 rounded-2xl h-56 relative`}>
                         {hasInventoryData ? (
                             <canvas ref={inventoryCanvasRef} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-4">
-                                <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/50 flex items-center justify-center text-emerald-500 dark:text-emerald-400 mb-2.5">
-                                    <i className="fas fa-boxes text-base"></i>
+                                <div className={`w-10 h-10 ${NEU_SUBCARD} flex items-center justify-center text-emerald-500 mb-2`}>
+                                    <i className="fas fa-boxes-stacked text-sm" />
                                 </div>
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Inventory SKUs</span>
-                                <span className="text-[11px] text-slate-400 dark:text-slate-500 max-w-[220px] mt-0.5 leading-tight">No catalogued inventory SKUs found in database</span>
+                                <span className="text-[11px] text-slate-400 mt-0.5">No catalogued inventory SKUs found</span>
                             </div>
                         )}
                     </div>
                 </div>
 
-                {/* procurement pipeline */}
+                {/* 3. Procurement Requests */}
                 <div
                     onClick={() => onOpenModal('procurement')}
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-indigo-300 dark:hover:border-indigo-800 transition-all cursor-pointer group"
+                    className={`${NEU_SURFACE} p-5 space-y-3.5 hover:border-indigo-400/40 dark:hover:border-indigo-400/30 transition-all cursor-pointer`}
                 >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">
-                            <i className="fas fa-shopping-bag text-indigo-500"></i>
-                            <span>Procurement Requests</span>
-                            {/* info badge */}
-                            <div className="info-badge-container" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className="w-4 h-4 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-900 text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0 transition-transform hover:scale-110 shadow-2xs"
-                                    aria-label="Chart information"
-                                >
-                                    !
-                                </button>
-                                <div className="tooltip-popover">
-                                    <p className="font-bold text-indigo-400">Chart Details</p>
-                                    <p className="text-slate-200 dark:text-slate-300 mt-1">Status pipeline of purchase requisitions (Pending, Approved, Rejected, Completed). Sourced from purchase_requests table.</p>
-                                </div>
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 ${NEU_ICON_WELL} text-indigo-500 text-xs`}>
+                                <i className="fas fa-shopping-bag" />
                             </div>
+                            <h3 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                Procurement Requests
+                            </h3>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Realtime
-                            </span>
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenModal('procurement'); }}
-                                className="text-xs font-bold text-pink-600 dark:text-pink-400 hover:underline cursor-pointer"
-                            >
-                                View All
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenModal('procurement');
+                            }}
+                            className={`${NEU_BTN} px-2.5 py-1 text-[11px] font-semibold`}
+                        >
+                            <span>Inspect</span>
+                        </button>
                     </div>
-                    <div className="h-56 relative">
+                    <div className={`${NEU_WELL} p-3 rounded-2xl h-56 relative`}>
                         {hasProcurementData ? (
                             <canvas ref={procurementCanvasRef} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-4">
-                                <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/50 flex items-center justify-center text-indigo-500 dark:text-indigo-400 mb-2.5">
-                                    <i className="fas fa-shopping-bag text-base"></i>
+                                <div className={`w-10 h-10 ${NEU_SUBCARD} flex items-center justify-center text-indigo-500 mb-2`}>
+                                    <i className="fas fa-shopping-bag text-sm" />
                                 </div>
-                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Procurement Requests</span>
-                                <span className="text-[11px] text-slate-400 dark:text-slate-500 max-w-[220px] mt-0.5 leading-tight">No purchase requisitions found in the current pipeline</span>
+                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Requests</span>
+                                <span className="text-[11px] text-slate-400 mt-0.5">No purchase requisitions found</span>
                             </div>
                         )}
                     </div>
@@ -407,123 +375,132 @@ export default function OverviewTab({ data, onOpenModal }: OverviewTabProps) {
 
             {/* Executive Highlights: Issued POs, Defects & Replacements */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Issued POs Card */}
                 <Link
                     href="?tab=issued-pos"
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-pink-300 dark:hover:border-pink-800 transition-all group block"
+                    className={`${NEU_SUBCARD} p-5 hover:border-pink-400/40 dark:hover:border-pink-400/30 transition-all group block space-y-3`}
                 >
-                    <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">
-                            <i className="fas fa-file-invoice-dollar text-pink-500" />
-                            <span>Issued Purchase Orders</span>
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 ${NEU_ICON_WELL} text-pink-500 text-xs`}>
+                                <i className="fas fa-file-invoice-dollar" />
+                            </div>
+                            <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                Issued Purchase Orders
+                            </span>
                         </div>
-                        <span className="text-xs font-bold text-pink-600 dark:text-pink-400 group-hover:translate-x-0.5 transition-transform">
-                            View Intelligence &rarr;
+                        <span className="text-xs font-bold text-pink-600 dark:text-pink-400 group-hover:translate-x-0.5 transition-transform shrink-0">
+                            View →
                         </span>
                     </div>
-                    <div className="flex items-baseline justify-between">
+                    <div className="flex items-baseline justify-between gap-2">
                         <div>
-                            <span className="text-2xl font-black text-slate-900 dark:text-white">
+                            <span className="text-2xl font-black font-mono text-slate-900 dark:text-white">
                                 {data.issuedPOsAnalytics?.issuedOrdersCount ?? 0}
                             </span>
-                            <span className="text-xs text-slate-500 ml-1.5 font-bold">issued orders</span>
+                            <span className="text-xs text-slate-500 ml-1.5 font-medium">orders</span>
                         </div>
                         <div className="text-right">
-                            <span className="text-xs font-bold text-slate-500 block">Approved Spend</span>
-                            <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Approved Spend</span>
+                            <span className="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400">
                                 ₱{(data.issuedPOsAnalytics?.totalApprovedValue ?? 0).toLocaleString()}
                             </span>
                         </div>
                     </div>
-                    <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
+                    <div className={`${NEU_WELL} px-3 py-2 rounded-xl flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400`}>
                         <span>{data.issuedPOsAnalytics?.distinctItemsOrderedCount ?? 0} distinct items</span>
                         <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            {data.issuedPOsAnalytics?.fullyReceivedCount ?? 0} fulfilled / {data.issuedPOsAnalytics?.awaitingDeliveryCount ?? 0} awaiting
+                            {data.issuedPOsAnalytics?.fullyReceivedCount ?? 0} fulfilled · {data.issuedPOsAnalytics?.awaitingDeliveryCount ?? 0} awaiting
                         </span>
                     </div>
                 </Link>
 
-                {/* Defective Received Units Card */}
                 <Link
                     href="?tab=defects-replacements"
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-rose-300 dark:hover:border-rose-800 transition-all group block"
+                    className={`${NEU_SUBCARD} p-5 hover:border-rose-400/40 dark:hover:border-rose-400/30 transition-all group block space-y-3`}
                 >
-                    <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">
-                            <i className="fas fa-triangle-exclamation text-rose-500" />
-                            <span>Defective Items Received</span>
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 ${NEU_ICON_WELL} text-rose-500 text-xs`}>
+                                <i className="fas fa-triangle-exclamation" />
+                            </div>
+                            <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                Defective Items
+                            </span>
                         </div>
-                        <span className="text-xs font-bold text-rose-600 dark:text-rose-400 group-hover:translate-x-0.5 transition-transform">
-                            View Incidents &rarr;
+                        <span className="text-xs font-bold text-rose-600 dark:text-rose-400 group-hover:translate-x-0.5 transition-transform shrink-0">
+                            View →
                         </span>
                     </div>
-                    <div className="flex items-baseline justify-between">
+                    <div className="flex items-baseline justify-between gap-2">
                         <div>
-                            <span className="text-2xl font-black text-rose-600 dark:text-rose-400">
+                            <span className="text-2xl font-black font-mono text-rose-600 dark:text-rose-400">
                                 {data.defectiveItemsAnalytics?.totalDefectiveUnits ?? 0}
                             </span>
-                            <span className="text-xs text-slate-500 ml-1.5 font-bold">defective units</span>
+                            <span className="text-xs text-slate-500 ml-1.5 font-medium">units</span>
                         </div>
                         <div className="text-right">
-                            <span className="text-xs font-bold text-slate-500 block">In Quarantine</span>
-                            <span className="text-sm font-black text-amber-600 dark:text-amber-400">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">In Quarantine</span>
+                            <span className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">
                                 {data.defectiveItemsAnalytics?.quarantinedUnits ?? 0} units
                             </span>
                         </div>
                     </div>
-                    <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
+                    <div className={`${NEU_WELL} px-3 py-2 rounded-xl flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400`}>
                         <span>{data.defectiveItemsAnalytics?.affectedItemsCount ?? 0} items affected</span>
                         <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            {data.defectiveItemsAnalytics?.approvedForReturnUnits ?? 0} approved for RMA
+                            {data.defectiveItemsAnalytics?.approvedForReturnUnits ?? 0} approved RMA
                         </span>
                     </div>
                 </Link>
 
-                {/* Replacement Received Card */}
                 <Link
                     href="?tab=defects-replacements"
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-emerald-300 dark:hover:border-emerald-800 transition-all group block"
+                    className={`${NEU_SUBCARD} p-5 hover:border-emerald-400/40 dark:hover:border-emerald-400/30 transition-all group block space-y-3`}
                 >
-                    <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">
-                            <i className="fas fa-arrows-rotate text-emerald-500" />
-                            <span>Replacement Items Received</span>
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 ${NEU_ICON_WELL} text-emerald-500 text-xs`}>
+                                <i className="fas fa-arrows-rotate" />
+                            </div>
+                            <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                Replacements Received
+                            </span>
                         </div>
-                        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform">
-                            View Replacements &rarr;
+                        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0">
+                            View →
                         </span>
                     </div>
-                    <div className="flex items-baseline justify-between">
+                    <div className="flex items-baseline justify-between gap-2">
                         <div>
-                            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                            <span className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400">
                                 {data.replacementAnalytics?.totalReplacementsReceived ?? 0}
                             </span>
-                            <span className="text-xs text-slate-500 ml-1.5 font-bold">restocked units</span>
+                            <span className="text-xs text-slate-500 ml-1.5 font-medium">restocked</span>
                         </div>
                         <div className="text-right">
-                            <span className="text-xs font-bold text-slate-500 block">Awaiting Fulfillment</span>
-                            <span className="text-sm font-black text-amber-600 dark:text-amber-400">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Awaiting</span>
+                            <span className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">
                                 {data.replacementAnalytics?.awaitingFulfillmentCount ?? 0} cases
                             </span>
                         </div>
                     </div>
-                    <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>{data.replacementAnalytics?.replacementDeliveriesCount ?? 0} deliveries verified</span>
+                    <div className={`${NEU_WELL} px-3 py-2 rounded-xl flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400`}>
+                        <span>{data.replacementAnalytics?.replacementDeliveriesCount ?? 0} deliveries</span>
                         <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            {data.replacementAnalytics?.acceptedAfterInspectionUnits ?? 0} units passed QC
+                            {data.replacementAnalytics?.acceptedAfterInspectionUnits ?? 0} passed QC
                         </span>
                     </div>
                 </Link>
             </div>
 
-            {/* middle section */}
+            {/* Middle Section */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <OperationsSummary data={data.operationsSummary} />
                 <ProcurementCard data={data.procurementSummary} />
                 <QuickActions />
             </div>
 
-            {/* bottom section */}
+            {/* Bottom Section */}
             <RecentTransactions transactions={data.recentTransactions} />
         </div>
     );

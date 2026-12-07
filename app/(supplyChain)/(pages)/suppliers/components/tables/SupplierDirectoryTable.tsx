@@ -35,6 +35,7 @@ interface SupplierDirectoryTableProps {
     onDeleteSupplier: (id: number, name: string) => void;
     onMessageSupplier?: (supplier: Supplier) => void;
     onManageAccount?: (supplier: Supplier) => void;
+    canEditDelete?: boolean;
 }
 
 export function SupplierDirectoryTable({
@@ -62,6 +63,7 @@ export function SupplierDirectoryTable({
     onDeleteSupplier,
     onMessageSupplier,
     onManageAccount,
+    canEditDelete = false,
 }: SupplierDirectoryTableProps) {
     const categoryOptions: SearchableDropdownOption[] = useMemo(() => {
         return categories.map((cat) => ({
@@ -108,7 +110,7 @@ export function SupplierDirectoryTable({
                         title="Filter by category"
                     />
 
-                    {selectedSuppliers.size > 0 && (
+                    {canEditDelete && selectedSuppliers.size > 0 && (
                         <button
                             type="button"
                             onClick={onBulkDelete}
@@ -122,7 +124,7 @@ export function SupplierDirectoryTable({
             </div>
 
             {/* bulk selection toolbar */}
-            {selectedSuppliers.size > 0 && (
+            {canEditDelete && selectedSuppliers.size > 0 && (
                 <div className="px-4 py-2.5 mb-3 bg-[#ebf0f7] dark:bg-[#14151c] rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)] flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1 duration-200">
                     <div className="flex items-center gap-2.5">
                         <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-xl bg-pink-600 text-white font-bold text-xs border border-pink-400/80 shadow-[0_2px_6px_rgba(236,72,153,0.3)]">
@@ -276,16 +278,20 @@ export function SupplierDirectoryTable({
                                                     ariaLabel={`View ${supplier.name}`}
                                                     onClick={() => onViewSupplier(supplier)}
                                                 />
-                                                <CrudActionButton
-                                                    action="edit"
-                                                    ariaLabel={`Edit ${supplier.name}`}
-                                                    onClick={() => onEditSupplier(supplier)}
-                                                />
-                                                <CrudActionButton
-                                                    action="delete"
-                                                    ariaLabel={`Delete ${supplier.name}`}
-                                                    onClick={() => onDeleteSupplier(supplier.id, supplier.name)}
-                                                />
+                                                {canEditDelete && (
+                                                    <>
+                                                        <CrudActionButton
+                                                            action="edit"
+                                                            ariaLabel={`Edit ${supplier.name}`}
+                                                            onClick={() => onEditSupplier(supplier)}
+                                                        />
+                                                        <CrudActionButton
+                                                            action="delete"
+                                                            ariaLabel={`Delete ${supplier.name}`}
+                                                            onClick={() => onDeleteSupplier(supplier.id, supplier.name)}
+                                                        />
+                                                    </>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -312,7 +318,7 @@ export function SupplierDirectoryTable({
                         </span> suppliers
                     </span>
 
-                    {selectedSuppliers.size > 0 && (
+                    {canEditDelete && selectedSuppliers.size > 0 && (
                         <div className="flex items-center gap-2 pl-3 border-l border-slate-200/60 dark:border-slate-800 animate-in fade-in duration-150">
                             <span className="px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-bold border border-pink-200/80 dark:border-pink-900/40 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
                                 {selectedSuppliers.size} selected

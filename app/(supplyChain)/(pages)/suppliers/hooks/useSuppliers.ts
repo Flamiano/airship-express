@@ -220,8 +220,9 @@ export function useSuppliers() {
                 .order("name");
             if (error) throw error;
             const allSuppliers = data || [];
-            const activeOnly = allSuppliers.filter((s) => s.is_active !== false && (s.status || "").toLowerCase() !== "inactive");
-            const potentialOnly = allSuppliers.filter(
+            const nonArchived = allSuppliers.filter((s) => s.is_archived !== true);
+            const activeOnly = nonArchived.filter((s) => s.is_active !== false && (s.status || "").toLowerCase() !== "inactive");
+            const potentialOnly = nonArchived.filter(
                 (s) => s.is_active === false || (s.notes && (s.notes.toLowerCase().includes("[manual potential supplier lead]") || s.notes.toLowerCase().includes("[potential supplier lead]")))
             );
             setSuppliers(activeOnly);
@@ -289,13 +290,18 @@ export function useSuppliers() {
             // Check for duplicate supplier name
             const { data: existingSuppliers } = await supabase
                 .from("suppliers")
-                .select("id, name, is_active")
+                .select("id, name, is_active, is_archived")
                 .ilike("name", trimmedName)
                 .limit(1);
 
             if (existingSuppliers && existingSuppliers.length > 0) {
                 const ex = existingSuppliers[0];
-                toast.error(`Duplicate Supplier: "${ex.name}" already exists in ${ex.is_active ? "Registered Suppliers" : "Potential Suppliers"}.`);
+                const locationLabel = ex.is_archived
+                    ? "Archived Suppliers"
+                    : ex.is_active
+                    ? "Registered Suppliers"
+                    : "Potential Suppliers";
+                toast.error(`Duplicate Supplier: "${ex.name}" already exists in ${locationLabel}.`);
                 setIsSubmitting(false);
                 return;
             }
@@ -416,12 +422,12 @@ export function useSuppliers() {
         }
     };
 
-    // handle deactivating a single supplier (soft deactivation preserves contracts, documents, and history)
+    // handle archiving a single supplier (soft-archive with is_archived = true preserves contracts, documents, and history)
     const handleDeleteSupplier = async (supplierId: number, supplierName: string) => {
         const confirmed = await confirm({
-            title: "Deactivate Supplier",
-            message: `Are you sure you want to deactivate "${supplierName}"? This will hide the supplier from active directories while preserving all contracts, documents, quotations, and transaction history.`,
-            confirmText: "Deactivate",
+            title: "Archive Supplier",
+            message: `Are you sure you want to archive "${supplierName}"? This will move the supplier to archived status (is_archived = true) instead of deleting it, preserving all contracts, documents, quotations, and history.`,
+            confirmText: "Archive",
             cancelText: "Cancel",
             confirmVariant: "danger",
         });
@@ -429,28 +435,32 @@ export function useSuppliers() {
         try {
             const { error } = await supabase
                 .from("suppliers")
-                .update({ is_active: false, status: "inactive" })
+                .update({
+                    is_archived: true,
+                    is_active: false,
+                    updated_at: new Date().toISOString(),
+                })
                 .eq("id", supplierId);
             if (error) throw error;
-            toast.success(`Supplier "${supplierName}" deactivated successfully (documents and history preserved)!`);
+            toast.success(`Supplier "${supplierName}" archived successfully!`);
             fetchSuppliers();
             setShowModal(false);
         } catch (error: any) {
-            console.error("Error deactivating supplier:", error);
-            toast.error(error.message || "Failed to deactivate supplier");
+            console.error("Error archiving supplier:", error);
+            toast.error(error.message || "Failed to archive supplier");
         }
     };
 
-    // handle bulk deactivating selected suppliers
+    // handle bulk archiving selected suppliers
     const handleBulkDelete = async () => {
         if (selectedSuppliers.size === 0) {
             toast.warning("Please select at least one supplier");
             return;
         }
         const confirmed = await confirm({
-            title: "Deactivate Selected Suppliers",
-            message: `Are you sure you want to deactivate ${selectedSuppliers.size} selected supplier(s)? This preserves all related documents, quotations, and historical records.`,
-            confirmText: "Deactivate All",
+            title: "Archive Selected Suppliers",
+            message: `Are you sure you want to archive ${selectedSuppliers.size} selected supplier(s)? This moves them to archived status (is_archived = true) and preserves all related documents, quotations, and historical records.`,
+            confirmText: "Archive All",
             cancelText: "Cancel",
             confirmVariant: "danger",
         });
@@ -458,15 +468,19 @@ export function useSuppliers() {
         try {
             const { error } = await supabase
                 .from("suppliers")
-                .update({ is_active: false, status: "inactive" })
+                .update({
+                    is_archived: true,
+                    is_active: false,
+                    updated_at: new Date().toISOString(),
+                })
                 .in("id", Array.from(selectedSuppliers));
             if (error) throw error;
-            toast.success(`${selectedSuppliers.size} supplier(s) deactivated successfully!`);
+            toast.success(`${selectedSuppliers.size} supplier(s) archived successfully!`);
             setSelectedSuppliers(new Set());
             fetchSuppliers();
         } catch (error: any) {
-            console.error("Error bulk deactivating suppliers:", error);
-            toast.error(error.message || "Failed to deactivate suppliers");
+            console.error("Error bulk archiving suppliers:", error);
+            toast.error(error.message || "Failed to archive suppliers");
         }
     };
 
@@ -590,9 +604,9 @@ export function useSuppliers() {
         setShowPurchaseOrderModal(true);
     };
 
-    // computed filtered suppliers (active suppliers only)
+    // computed filtered suppliers (active & non-archived suppliers only)
     const filteredSuppliers = suppliers.filter((supplier) => {
-        if (supplier.is_active === false) return false;
+        if (supplier.is_active === false || supplier.is_archived === true) return false;
         const matchesSearch =
             supplier.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
             supplier.contact_person?.toLowerCase().includes(searchTerm.toLowerCase()) ||

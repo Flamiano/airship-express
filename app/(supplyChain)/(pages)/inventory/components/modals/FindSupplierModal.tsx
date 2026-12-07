@@ -62,8 +62,25 @@ import {
     SlidersHorizontal,
     ArrowUpDown,
     CheckCheck,
-    MessageSquare
+    MessageSquare,
+    Archive,
+    ArchiveRestore
 } from 'lucide-react';
+
+const NEU_SHELL =
+    'bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.08] shadow-[0_24px_60px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.75)]';
+const NEU_SUBCARD =
+    'rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[5px_5px_12px_rgba(166,175,195,0.32),-5px_-5px_12px_rgba(255,255,255,0.9)] dark:shadow-[5px_5px_12px_rgba(0,0,0,0.5),-3px_-3px_9px_rgba(255,255,255,0.025)]';
+const NEU_WELL =
+    'bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_3px_3px_7px_rgba(166,175,195,0.36),inset_-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6),inset_-2px_-2px_6px_rgba(255,255,255,0.025)]';
+const NEU_INPUT =
+    'rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.05] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 shadow-[inset_2.5px_2.5px_6px_rgba(166,175,195,0.36),inset_-2.5px_-2.5px_6px_rgba(255,255,255,0.9)] dark:shadow-[inset_2.5px_2.5px_6px_rgba(0,0,0,0.6),inset_-2px_-2px_5px_rgba(255,255,255,0.025)] focus:outline-none focus:border-pink-500/70 transition-all';
+const NEU_BTN =
+    'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-slate-700 dark:text-slate-200 border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5),-3px_-3px_8px_rgba(255,255,255,0.03)] hover:text-pink-600 dark:hover:text-pink-400 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none';
+const NEU_BTN_PRIMARY =
+    'inline-flex items-center justify-center gap-1.5 rounded-xl bg-pink-500 hover:bg-pink-600 text-white border border-pink-400/50 dark:border-pink-400/30 shadow-[4px_4px_10px_rgba(236,72,153,0.28),-2px_-2px_6px_rgba(255,255,255,0.7)] dark:shadow-[4px_4px_12px_rgba(0,0,0,0.55)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none';
+const NEU_ICON_WELL =
+    'rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)] flex items-center justify-center shrink-0';
 
 // Dynamic import with SSR disabled for Leaflet map component
 const SupplierSourcingMap = dynamic(
@@ -71,11 +88,11 @@ const SupplierSourcingMap = dynamic(
     {
         ssr: false,
         loading: () => (
-            <div className="w-full h-full min-h-[380px] rounded-3xl bg-[#0f111a] flex flex-col items-center justify-center p-6 text-white space-y-3 shadow-[-4px_-4px_12px_rgba(255,255,255,0.02),_6px_6px_18px_rgba(0,0,0,0.8)] border border-white/[0.06]">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-600 to-rose-500 text-white flex items-center justify-center shadow-lg shadow-pink-500/30 animate-pulse">
+            <div className={`${NEU_WELL} w-full h-full min-h-[380px] rounded-2xl flex flex-col items-center justify-center p-6 text-slate-600 dark:text-slate-300 space-y-3`}>
+                <div className={`${NEU_ICON_WELL} w-12 h-12 text-pink-500`}>
                     <Compass className="w-6 h-6 animate-spin" />
                 </div>
-                <p className="text-xs font-bold text-slate-300">Searching OpenStreetMap Overpass API...</p>
+                <p className="text-xs font-bold">Searching OpenStreetMap Overpass API...</p>
             </div>
         ),
     }
@@ -87,6 +104,7 @@ interface FindSupplierModalProps {
     request: InventoryRequest | null;
     suppliers?: any[];
     onOpenPOModal?: (item: any, selectedSupplier?: any) => void;
+    onSupplierRestored?: () => void;
 }
 
 const LOCATION_PRESETS = [
@@ -127,8 +145,8 @@ export function findOfficialSupplierMatch(
     const rawId = String(business.id || '').replace(/^db-supplier-/, '').trim();
 
     return dbSuppliersList.find((s: any) => {
-        // Must be active and not inactive
-        if (s.is_active === false || (s.status || '').toLowerCase() === 'inactive') {
+        // Must be active, not archived, and not inactive
+        if (s.is_archived === true || s.is_active === false || (s.status || '').toLowerCase() === 'inactive') {
             return false;
         }
 
@@ -149,6 +167,35 @@ export function findOfficialSupplierMatch(
         if (rawId && String(s.id).trim() === rawId) return true;
 
         // Match by name
+        const sName = (s.name || '').toLowerCase().trim();
+        if (bName && sName) {
+            if (bName === sName) return true;
+            const cleanB = bName.replace(/\b(inc|corp|corporation|ltd|co|company|trading|enterprises|philippines)\b/gi, '').trim();
+            const cleanS = sName.replace(/\b(inc|corp|corporation|ltd|co|company|trading|enterprises|philippines)\b/gi, '').trim();
+            if (cleanB.length >= 3 && cleanS.length >= 3 && (cleanB === cleanS || cleanB.includes(cleanS) || cleanS.includes(cleanB))) {
+                return true;
+            }
+        }
+
+        return false;
+    }) || null;
+}
+
+// Helper: Check if business/supplier matches an archived supplier in DB (is_archived = true)
+export function findArchivedSupplierMatch(
+    business: any,
+    dbSuppliersList: any[] = []
+): any | null {
+    if (!business) return null;
+
+    const bName = (business.name || '').toLowerCase().trim();
+    const rawId = String(business.id || '').replace(/^db-supplier-/, '').trim();
+
+    return dbSuppliersList.find((s: any) => {
+        if (s.is_archived !== true) return false;
+
+        if (rawId && String(s.id).trim() === rawId) return true;
+
         const sName = (s.name || '').toLowerCase().trim();
         if (bName && sName) {
             if (bName === sName) return true;
@@ -255,11 +302,14 @@ interface BusinessCardItemProps {
     isSaved: boolean;
     isSaving: boolean;
     isOfficial: boolean;
+    isArchived?: boolean;
+    isRestoring?: boolean;
     offersItem: boolean;
     onSelect: (b: OSMStoreDetails) => void;
     onAdd: (b: OSMStoreDetails) => void;
     onOrderOfficial: (b: OSMStoreDetails) => void;
     onInquire: (b: OSMStoreDetails) => void;
+    onRestore?: (b: OSMStoreDetails) => void;
 }
 
 const BusinessCardItem = React.memo(function BusinessCardItem({
@@ -268,11 +318,14 @@ const BusinessCardItem = React.memo(function BusinessCardItem({
     isSaved,
     isSaving,
     isOfficial,
+    isArchived = false,
+    isRestoring = false,
     offersItem,
     onSelect,
     onAdd,
     onOrderOfficial,
     onInquire,
+    onRestore,
 }: BusinessCardItemProps) {
     return (
         <div
@@ -287,46 +340,54 @@ const BusinessCardItem = React.memo(function BusinessCardItem({
                     onSelect(b);
                 }
             }}
-            className={`p-4 rounded-2xl transition-all cursor-pointer space-y-2.5 shadow-none focus:outline-hidden focus:ring-2 focus:ring-pink-500 focus:border-pink-500 ${
+            className={`${NEU_SUBCARD} p-4 cursor-pointer space-y-2.5 transition-all focus:outline-none focus:ring-2 focus:ring-pink-500 ${
                 isSelected
-                    ? 'bg-pink-50/60 dark:bg-pink-950/20 border-2 border-pink-500 ring-2 ring-pink-500/20'
-                    : 'bg-white dark:bg-[#161826] border border-slate-200 dark:border-slate-800 hover:border-pink-300 dark:hover:border-pink-800'
+                    ? 'ring-2 ring-pink-500/60 border-pink-400/60 dark:border-pink-500/50'
+                    : isArchived
+                    ? 'border-amber-400/60 dark:border-amber-500/40'
+                    : 'hover:border-pink-300/60 dark:hover:border-pink-800/50'
             }`}
         >
             <div className="flex items-start justify-between gap-2">
                 <div>
-                    <h3 className="text-xs font-black text-slate-900 dark:text-slate-100 hover:text-pink-600 transition-colors">
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-pink-600 transition-colors">
                         {b.name}
                     </h3>
-                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                    <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                        {isArchived && (
+                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
+                                <Archive className="w-2.5 h-2.5" />
+                                Archived Supplier
+                            </span>
+                        )}
                         {b.matchLevel === 'exact' ? (
-                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-pink-500 text-white shadow-xs shadow-pink-500/40 inline-flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-pink-500 text-white inline-flex items-center gap-1">
                                 <Sparkles className="w-2.5 h-2.5" />
                                 Direct Match
                             </span>
                         ) : b.matchLevel === 'category' ? (
-                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 inline-flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1">
                                 <Tag className="w-2.5 h-2.5" />
                                 Category Match
                             </span>
                         ) : (
-                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
                                 <Compass className="w-2.5 h-2.5" />
                                 Possible Supplier
                             </span>
                         )}
-                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-[#e2e8f0]/80 dark:bg-[#1e2030] text-slate-600 dark:text-slate-300">
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300">
                             {b.category || 'Store'}
                         </span>
                     </div>
                 </div>
 
-                <span className={`px-2.5 py-1 rounded-xl text-[10px] font-black shrink-0 ${
+                <span className={`px-2.5 py-1 rounded-xl text-[10px] font-bold shrink-0 ${
                     b.distanceKm <= 5
-                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                         : b.distanceKm <= 15
-                        ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                        : 'bg-[#e2e8f0] dark:bg-[#1a1c2c] text-slate-700 dark:text-slate-300'
+                        ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                        : 'bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300'
                 }`}>
                     {b.distanceKm} km away
                 </span>
@@ -348,26 +409,49 @@ const BusinessCardItem = React.memo(function BusinessCardItem({
                 {b.website && (
                     <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                         <Globe className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="truncate text-pink-600 hover:underline">{b.website}</span>
+                        <span className="truncate text-pink-600 dark:text-pink-400 hover:underline">{b.website}</span>
                     </div>
                 )}
             </div>
 
             {/* Action Buttons: [ View Details ] and [ Add as Potential Supplier ] */}
-            <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200/60 dark:border-white/[0.04]">
+            <div className="pt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/60 dark:border-white/[0.06]">
                 <button
                     type="button"
                     onClick={(e) => {
                         e.stopPropagation();
                         onSelect(b);
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#181a26] text-slate-700 dark:text-slate-300 hover:text-pink-600 text-[11px] font-bold shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)] border border-white/60 dark:border-white/[0.04] transition-all flex items-center gap-1 cursor-pointer"
+                    className={`${NEU_BTN} px-3 py-1.5 text-[11px] font-bold`}
                 >
                     <span>View Details</span>
                     <ArrowRight className="w-3 h-3" />
                 </button>
 
-                {isOfficial ? (
+                {isArchived ? (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onRestore?.(b);
+                        }}
+                        disabled={isRestoring}
+                        className="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all inline-flex items-center gap-1 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950 disabled:opacity-50"
+                        title="Restore this archived supplier back into active/potential pool"
+                    >
+                        {isRestoring ? (
+                            <>
+                                <i className="fas fa-spinner fa-spin mr-1" />
+                                <span>Restoring...</span>
+                            </>
+                        ) : (
+                            <>
+                                <ArchiveRestore className="w-3 h-3" />
+                                <span>Restore Supplier</span>
+                            </>
+                        )}
+                    </button>
+                ) : isOfficial ? (
                     <div className="flex items-center gap-1.5 flex-wrap">
                         <button
                             type="button"
@@ -375,7 +459,7 @@ const BusinessCardItem = React.memo(function BusinessCardItem({
                                 e.stopPropagation();
                                 onInquire(b);
                             }}
-                            className="px-3 py-1.5 rounded-xl text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-[-2px_-2px_6px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(245,158,11,0.4)]"
+                            className="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all inline-flex items-center gap-1 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950"
                             title={`Inquire with active supplier ${b.name}`}
                         >
                             <MessageSquare className="w-3 h-3" />
@@ -387,7 +471,7 @@ const BusinessCardItem = React.memo(function BusinessCardItem({
                                 e.stopPropagation();
                                 onOrderOfficial(b);
                             }}
-                            className="px-3 py-1.5 rounded-xl text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-[-2px_-2px_6px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(37,99,235,0.4)]"
+                            className="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all inline-flex items-center gap-1 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white"
                             title="Official supplier: Create Purchase Order directly"
                         >
                             <ShoppingCart className="w-3 h-3" />
@@ -402,11 +486,11 @@ const BusinessCardItem = React.memo(function BusinessCardItem({
                             onAdd(b);
                         }}
                         disabled={isSaving}
-                        className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer ${
+                        className={
                             isSaved
-                                ? 'bg-emerald-600 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(16,185,129,0.3)]'
-                                : 'bg-pink-600 hover:bg-pink-500 text-white shadow-[-2px_-2px_6px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(244,63,94,0.4)]'
-                        }`}
+                                ? 'px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 bg-emerald-600 text-white cursor-default'
+                                : `${NEU_BTN_PRIMARY} px-3 py-1.5 text-[11px] font-bold`
+                        }
                     >
                         {isSaving ? (
                             <>
@@ -437,6 +521,7 @@ export function FindSupplierModal({
     request,
     suppliers: initialSuppliers = [],
     onOpenPOModal,
+    onSupplierRestored,
 }: FindSupplierModalProps) {
     const [osmBusinesses, setOsmBusinesses] = useState<OSMStoreDetails[]>([]);
     const [dbSuppliers, setDbSuppliers] = useState<any[]>(initialSuppliers);
@@ -477,8 +562,9 @@ export function FindSupplierModal({
     const [viewAllMatchFilter, setViewAllMatchFilter] = useState<string>('all'); // all | exact | category | possible
     const [viewAllSortBy, setViewAllSortBy] = useState<'distance' | 'name'>('distance');
 
-    // Saving supplier state
+    // Saving / restoring supplier state
     const [savingSupplierId, setSavingSupplierId] = useState<string | null>(null);
+    const [restoringSupplierId, setRestoringSupplierId] = useState<string | null>(null);
     const [addedSupplierIds, setAddedSupplierIds] = useState<Set<string>>(new Set());
     const [isBidAwarded, setIsBidAwarded] = useState<boolean>(false);
     const [awardedSupplierName, setAwardedSupplierName] = useState<string | null>(null);
@@ -1237,6 +1323,41 @@ export function FindSupplierModal({
         setIsMessageModalOpen(true);
     };
 
+    // Restore archived supplier (set is_archived = false)
+    const handleRestoreArchivedSupplier = async (business: OSMStoreDetails, matchedArchived?: any) => {
+        const targetSup = matchedArchived || findArchivedSupplierMatch(business, dbSuppliers);
+        if (!targetSup?.id) {
+            toast.error('Unable to locate archived supplier record.');
+            return;
+        }
+
+        setRestoringSupplierId(String(business.id));
+        try {
+            const { error } = await supabase
+                .from('suppliers')
+                .update({
+                    is_archived: false,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', targetSup.id);
+
+            if (error) throw error;
+
+            setDbSuppliers((prev) =>
+                prev.map((s) =>
+                    String(s.id) === String(targetSup.id) ? { ...s, is_archived: false } : s
+                )
+            );
+            toast.success(`Supplier "${targetSup.name || business.name}" restored from archive.`);
+            onSupplierRestored?.();
+        } catch (err: any) {
+            console.error('Error restoring archived supplier:', err);
+            toast.error(err?.message || 'Failed to restore archived supplier.');
+        } finally {
+            setRestoringSupplierId(null);
+        }
+    };
+
     // Handle "Add as Potential Supplier"
     const handleAddAsPotentialSupplier = async (business: OSMStoreDetails) => {
         if (!business || !business.name || !request) return;
@@ -1317,73 +1438,79 @@ export function FindSupplierModal({
 
     return (
         <Portal>
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-1 sm:p-4 bg-slate-900/65 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
-                {/* Main Modal Shell - Scrollable on mobile/tablet view */}
-                <div 
-                    className={`bg-[#ebf0f7] dark:bg-[#12141f] shadow-none border border-slate-200/80 dark:border-white/10 flex flex-col min-h-0 overflow-y-auto lg:overflow-hidden my-auto transition-all duration-300 ${
-                        isFullMap 
-                            ? 'fixed inset-1 sm:inset-2 w-[calc(100vw-8px)] sm:w-[calc(100vw-16px)] h-[calc(100vh-8px)] sm:h-[calc(100vh-16px)] max-w-none max-h-none rounded-2xl sm:rounded-3xl z-[60]' 
-                            : 'w-full max-w-[1540px] h-[96dvh] sm:h-[95vh] max-h-[960px] rounded-2xl sm:rounded-[32px]'
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-1 sm:p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
+                {/* Main Modal Shell */}
+                <div
+                    className={`${NEU_SHELL} flex flex-col min-h-0 overflow-y-auto lg:overflow-hidden my-auto transition-all duration-300 ${
+                        isFullMap
+                            ? 'fixed inset-1 sm:inset-2 w-[calc(100vw-8px)] sm:w-[calc(100vw-16px)] h-[calc(100vh-8px)] sm:h-[calc(100vh-16px)] max-w-none max-h-none rounded-2xl sm:rounded-3xl z-[60]'
+                            : 'w-full max-w-[1540px] h-[96dvh] sm:h-[95vh] max-h-[960px] rounded-2xl sm:rounded-3xl'
                     }`}
                 >
-                    {/* Modal Top Header - Streamlined & clean on mobile view */}
-                    <div className={`px-3 sm:px-6 ${isFullMap ? 'py-2 sm:py-2.5' : 'py-2.5 sm:py-4'} border-b border-white/80 dark:border-white/[0.05] bg-[#ebf0f7]/80 dark:bg-[#141624]/80 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-3 shrink-0`}>
-                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                            <div className={`${isFullMap ? 'w-8 h-8 sm:w-9 sm:h-9' : 'w-8 h-8 sm:w-11 sm:h-11'} rounded-xl sm:rounded-2xl bg-pink-600 text-white flex items-center justify-center shadow-[-3px_-3px_8px_rgba(255,255,255,0.8),_4px_4px_10px_rgba(219,39,119,0.4)] shrink-0`}>
-                                <Compass className={isFullMap ? "w-4 h-4" : "w-4 h-4 sm:w-5 sm:h-5"} />
+                    {/* Modal Top Header */}
+                    <div className={`px-4 sm:px-6 ${isFullMap ? 'py-2.5' : 'py-3.5'} border-b border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2 sm:gap-3 shrink-0`}>
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className={`${NEU_ICON_WELL} ${isFullMap ? 'w-9 h-9' : 'w-10 h-10'} text-pink-500`}>
+                                <Compass className={isFullMap ? 'w-4 h-4' : 'w-5 h-5'} />
                             </div>
                             <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                                    <h2 className={`${isFullMap ? 'text-xs sm:text-base' : 'text-xs sm:text-lg'} font-black text-slate-900 dark:text-white tracking-tight truncate`}>
-                                        FIND POTENTIAL SUPPLIERS
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h2 className={`${isFullMap ? 'text-sm sm:text-base' : 'text-sm sm:text-base'} font-bold text-slate-900 dark:text-white tracking-tight truncate`}>
+                                        Find Potential Suppliers
                                     </h2>
-                                    {/* Saved suppliers counter & link to /procurement?stage=3 */}
-                                    <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 rounded-xl bg-[#ebf0f7] dark:bg-[#181a28] border border-white/80 dark:border-white/[0.05] shadow-[-2px_-2px_5px_rgba(255,255,255,0.85),_2px_2px_5px_rgba(163,177,198,0.35)] dark:shadow-[-1px_-1px_3px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)]">
-                                        <Store className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-pink-600 dark:text-pink-400" />
-                                        <span className="text-[10px] sm:text-[11px] font-black text-slate-800 dark:text-slate-100">
-                                            {totalSavedForThisRequest} <span className="hidden xs:inline">Saved</span>
+                                    {/* Compact PR pill */}
+                                    <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-pink-500/10 text-pink-600 dark:text-pink-400">
+                                        <span className="font-mono font-bold">
+                                            {request.request_number || (request.id ? `PR-${String(request.id).slice(0, 8)}` : 'PR-GENERAL')}
+                                        </span>
+                                        <span className="opacity-50">•</span>
+                                        <span className="truncate max-w-[160px]">{request.department || 'Office / General'}</span>
+                                    </span>
+                                    {/* Saved suppliers counter & link to Stage 3 */}
+                                    <div className={`${NEU_WELL} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl`}>
+                                        <Store className="w-3.5 h-3.5 text-pink-500" />
+                                        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                                            {totalSavedForThisRequest} Saved
                                         </span>
                                         <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">•</span>
                                         <a
                                             href="/procurement?stage=3"
-                                            className="hidden sm:flex text-[11px] font-black text-pink-600 dark:text-pink-400 hover:text-pink-700 dark:hover:text-pink-300 hover:underline items-center gap-1 cursor-pointer"
+                                            className="hidden sm:inline-flex text-[11px] font-bold text-pink-600 dark:text-pink-400 hover:underline items-center gap-1 cursor-pointer"
                                             title="View saved potential suppliers and quotations in Stage 3"
                                         >
                                             <span>Stage 3 &rarr;</span>
                                         </a>
                                     </div>
-                                    {isFullMap ? (
-                                        <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl text-[10px] font-black bg-pink-500/10 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 border border-pink-500/20">
-                                            <span>PR: {request.request_number || (request.id ? `PR-${String(request.id).slice(0, 8)}` : 'PR-GENERAL')}</span>
-                                            <span className="text-slate-400">•</span>
-                                            <span>{searchItemName || request.item_name}</span>
-                                        </span>
-                                    ) : (
-                                        <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-xl text-[10px] font-black bg-[#e2e8f0] dark:bg-[#1c1e2e] text-pink-600 dark:text-pink-400 shadow-[inset_1px_1px_3px_rgba(163,177,198,0.4),_inset_-1px_-1px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5),_inset_-1px_-1px_3px_rgba(255,255,255,0.02)] border border-white/60 dark:border-white/[0.04]">
-                                            OpenStreetMap Overpass API
-                                        </span>
-                                    )}
                                 </div>
-                                {!isFullMap && (
-                                    <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
-                                        Discover and evaluate real nearby businesses for pending purchase request • Request remains <strong className="text-amber-600 dark:text-amber-400 font-bold">Pending</strong>
-                                    </p>
-                                )}
                             </div>
                         </div>
 
                         {/* Top Controls */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
+                            {!isFullMap && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMobilePRDetails((prev) => !prev)}
+                                    className={`${NEU_BTN} px-3 py-2 text-xs font-semibold ${
+                                        showMobilePRDetails
+                                            ? 'ring-2 ring-pink-500/40 text-pink-600 dark:text-pink-400'
+                                            : ''
+                                    }`}
+                                    title="Toggle purchase request details & requested items"
+                                >
+                                    <Boxes className="w-3.5 h-3.5 text-pink-500" />
+                                    <span className="hidden sm:inline">Items ({requestedProducts.length})</span>
+                                    <span className="sm:hidden">{requestedProducts.length}</span>
+                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMobilePRDetails ? 'rotate-180' : ''}`} />
+                                </button>
+                            )}
+
                             {isFullMap && (
                                 <>
                                     <button
                                         type="button"
                                         onClick={() => setShowSidebarInFullMap((prev) => !prev)}
-                                        className={`px-3 py-1.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border border-white/60 dark:border-white/[0.04] ${
-                                            showSidebarInFullMap
-                                                ? 'bg-pink-600 text-white shadow-md'
-                                                : 'bg-[#ebf0f7] dark:bg-[#161826] text-slate-700 dark:text-slate-300 hover:text-pink-600'
-                                        }`}
+                                        className={`${showSidebarInFullMap ? NEU_BTN_PRIMARY : NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                                         title="Toggle Stores Directory Drawer"
                                     >
                                         <Store className="w-3.5 h-3.5" />
@@ -1393,11 +1520,7 @@ export function FindSupplierModal({
                                     <button
                                         type="button"
                                         onClick={() => setShowFiltersInFullMap((prev) => !prev)}
-                                        className={`px-3 py-1.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border border-white/60 dark:border-white/[0.04] ${
-                                            showFiltersInFullMap
-                                                ? 'bg-pink-600 text-white shadow-md'
-                                                : 'bg-[#ebf0f7] dark:bg-[#161826] text-slate-700 dark:text-slate-300 hover:text-pink-600'
-                                        }`}
+                                        className={`${showFiltersInFullMap ? NEU_BTN_PRIMARY : NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                                         title="Toggle Search & Radius Filters"
                                     >
                                         <Filter className="w-3.5 h-3.5" />
@@ -1412,7 +1535,7 @@ export function FindSupplierModal({
                                     setIsFullMap((prev) => !prev);
                                     setShowSidebarInFullMap(false);
                                 }}
-                                className="p-2 sm:px-3 sm:py-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] text-slate-600 dark:text-slate-300 hover:text-pink-600 dark:hover:text-pink-400 shadow-[-3px_-3px_8px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_6px_rgba(255,255,255,0.03),_3px_3px_8px_rgba(0,0,0,0.6)] active:shadow-[inset_2px_2px_4px_rgba(163,177,198,0.4)] dark:active:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.6)] transition-all cursor-pointer flex items-center gap-1.5 text-xs font-bold border border-white/60 dark:border-white/[0.04]"
+                                className={`${NEU_BTN} px-2.5 sm:px-3 py-2 text-xs font-semibold`}
                                 title={isFullMap ? 'Exit Full Map (Split View)' : 'Maximize Map View'}
                             >
                                 {isFullMap ? (
@@ -1431,17 +1554,17 @@ export function FindSupplierModal({
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="p-2 sm:p-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 shadow-[-3px_-3px_8px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_6px_rgba(255,255,255,0.03),_3px_3px_8px_rgba(0,0,0,0.6)] active:shadow-[inset_2px_2px_4px_rgba(163,177,198,0.4)] dark:active:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.6)] transition-all cursor-pointer border border-white/60 dark:border-white/[0.04]"
+                                className={`${NEU_BTN} w-9 h-9 text-slate-500 hover:text-rose-500 dark:hover:text-rose-400`}
                                 aria-label="Close modal"
                             >
-                                <X className="w-5 h-5" />
+                                <X className="w-4 h-4" />
                             </button>
                         </div>
                     </div>
 
                     {/* Awarded Bid Notice Banner (Only in Split View) */}
                     {!isFullMap && isBidAwarded && (
-                        <div className="px-6 py-3 bg-amber-500/10 dark:bg-amber-500/15 border-b border-amber-500/30 flex items-center gap-3 text-amber-900 dark:text-amber-200 text-xs shrink-0 animate-in fade-in-50 duration-200">
+                        <div className="px-6 py-2.5 bg-amber-500/10 border-b border-amber-500/20 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs shrink-0 animate-in fade-in-50 duration-200">
                             <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                             <p className="leading-snug">
                                 <strong>Bid Already Awarded:</strong> The procurement evaluation for this requisition is complete and awarded to <strong>{awardedSupplierName || 'the winning supplier'}</strong>. Sourcing and adding new potential suppliers for this requisition is closed.
@@ -1449,116 +1572,59 @@ export function FindSupplierModal({
                         </div>
                     )}
 
-                    {/* Mobile Compact Requisition Summary Bar (Replaces overwhelming desktop headers on mobile) */}
-                    {!isFullMap && (
-                        <div className="lg:hidden px-3.5 py-2 border-b border-white/80 dark:border-white/[0.05] bg-[#e6ecf5] dark:bg-[#141624] flex items-center justify-between gap-2 text-xs shrink-0">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="font-mono font-black text-pink-600 dark:text-pink-400 text-[11px] shrink-0">
-                                    {request.request_number || (request.id ? `PR-${String(request.id).slice(0, 8)}` : 'PR-GENERAL')}
-                                </span>
-                                <span className="text-slate-300 dark:text-slate-600">•</span>
-                                <span className="font-bold text-slate-800 dark:text-slate-200 text-[11px] truncate">
-                                    {searchItemName || request.item_name}
-                                </span>
-                                <span className="text-[10px] text-slate-500 font-mono shrink-0">
-                                    ({requestedProducts[activeProductIndex]?.quantity || 1} {requestedProducts[activeProductIndex]?.unit || 'units'})
-                                </span>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowMobilePRDetails((prev) => !prev)}
-                                className="px-2.5 py-1 rounded-xl bg-[#ebf0f7] dark:bg-[#181a28] text-[10px] font-black text-slate-700 dark:text-slate-300 hover:text-pink-600 border border-white/80 dark:border-white/[0.05] shadow-sm flex items-center gap-1 shrink-0 cursor-pointer"
-                            >
-                                <span>{showMobilePRDetails ? 'Less Info' : 'PR Details'}</span>
-                                <ChevronDown className={`w-3 h-3 transition-transform ${showMobilePRDetails ? 'rotate-180' : ''}`} />
-                            </button>
-                        </div>
-                    )}
-
-                    {/* Purchase Request Overview Header Card (Desktop always, Mobile collapsible) */}
-                    {!isFullMap && (
-                        <div className={`${showMobilePRDetails ? 'flex' : 'hidden lg:flex'} px-4 sm:px-6 py-2.5 border-b border-white/80 dark:border-white/[0.05] bg-[#e6ecf5] dark:bg-[#141624] items-center justify-between gap-4 flex-wrap text-xs shrink-0 animate-in fade-in duration-200`}>
-                            <div className="flex items-center gap-4 flex-wrap">
-                                <div>
-                                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Purchase Request</span>
-                                    <strong className="text-slate-900 dark:text-slate-100 font-mono font-extrabold text-sm">
-                                        {request.request_number || (request.id ? `PR-${String(request.id).slice(0, 8)}` : 'PR-GENERAL')}
-                                    </strong>
-                                </div>
-
-                                <div className="h-7 w-px bg-slate-300 dark:bg-slate-700 hidden sm:block"></div>
-
-                                <div>
-                                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Total Products</span>
-                                    <span className="font-extrabold text-slate-900 dark:text-slate-100">
-                                        {requestedProducts.length} {requestedProducts.length === 1 ? 'Product' : 'Products'}
-                                    </span>
-                                </div>
-
-                                <div className="h-7 w-px bg-slate-300 dark:bg-slate-700 hidden md:block"></div>
-
-                                <div>
-                                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Department</span>
-                                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                                        {request.department || 'Office / General'}
-                                    </span>
-                                </div>
-
-                                {request.purpose && (
-                                    <>
-                                        <div className="h-7 w-px bg-slate-300 dark:bg-slate-700 hidden lg:block"></div>
+                    {/* Collapsible Purchase Request Summary & Requested Products Drawer */}
+                    {!isFullMap && showMobilePRDetails && (
+                        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200/60 dark:border-white/[0.06] bg-[#ebf0f7]/70 dark:bg-[#12131b]/70 space-y-3 shrink-0 animate-in fade-in duration-200">
+                            {/* Requisition Meta Row */}
+                            <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
+                                <div className="flex items-center gap-4 flex-wrap">
+                                    <div>
+                                        <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Purchase Request</span>
+                                        <strong className="text-slate-900 dark:text-slate-100 font-mono font-bold text-xs">
+                                            {request.request_number || (request.id ? `PR-${String(request.id).slice(0, 8)}` : 'PR-GENERAL')}
+                                        </strong>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Department</span>
+                                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                            {request.department || 'Office / General'}
+                                        </span>
+                                    </div>
+                                    {request.purpose && (
                                         <div>
                                             <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Purpose</span>
-                                            <span className="font-medium text-slate-600 dark:text-slate-300 truncate max-w-[180px] inline-block align-bottom" title={request.purpose}>
+                                            <span className="font-medium text-slate-600 dark:text-slate-300 truncate max-w-[240px] inline-block align-bottom" title={request.purpose}>
                                                 {request.purpose}
                                             </span>
                                         </div>
-                                    </>
-                                )}
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <StatusBadge tone="amber" dot size="xs">
-                                    Status: Pending
-                                </StatusBadge>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Interactive Requested Products & Quantity Sourcing Manager (Desktop always, Mobile collapsible) */}
-                    {!isFullMap && (
-                        <div className={`${showMobilePRDetails ? 'block' : 'hidden lg:block'} px-4 sm:px-6 py-3 border-b border-white/80 dark:border-white/[0.05] bg-[#ebf0f7] dark:bg-[#131522] space-y-2.5 shrink-0 animate-in fade-in duration-200`}>
-                            <div className="flex items-center justify-between gap-3 flex-wrap">
-                                <div className="flex items-center gap-2">
-                                    <Boxes className="w-4 h-4 text-pink-600 dark:text-pink-400" />
-                                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                                        Requested Products & Quantities
-                                    </span>
-                                    <span className="text-[11px] text-slate-500 font-medium">
-                                        (Adjust quantities or add products for supplier proposals)
-                                    </span>
+                                    )}
                                 </div>
 
-                                <button
-                                    type="button"
-                                    onClick={() => setIsAddingProduct((prev) => !prev)}
-                                    className="px-3 py-1 rounded-xl text-xs font-bold bg-[#ebf0f7] dark:bg-[#161826] text-pink-600 dark:text-pink-400 hover:text-pink-700 shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)] border border-white/60 dark:border-white/[0.04] flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
-                                >
-                                    <PlusCircle className="w-3.5 h-3.5" />
-                                    <span>{isAddingProduct ? 'Cancel' : '+ Add Product'}</span>
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    <StatusBadge tone="amber" dot size="xs">
+                                        Status: Pending
+                                    </StatusBadge>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddingProduct((prev) => !prev)}
+                                        className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold text-pink-600 dark:text-pink-400`}
+                                    >
+                                        <PlusCircle className="w-3.5 h-3.5" />
+                                        <span>{isAddingProduct ? 'Cancel' : '+ Add Product'}</span>
+                                    </button>
+                                </div>
                             </div>
 
                             {/* Inline Add Product Form */}
                             {isAddingProduct && (
-                                <div className="p-3 rounded-2xl bg-[#e2e8f0]/70 dark:bg-[#181a2b] shadow-[inset_2px_2px_5px_rgba(163,177,198,0.3),_inset_-2px_-2px_5px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.5),_inset_-2px_-2px_5px_rgba(255,255,255,0.02)] border border-white/70 dark:border-white/[0.04] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center animate-in fade-in-50 duration-200">
+                                <div className={`${NEU_SUBCARD} p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center animate-in fade-in-50 duration-200`}>
                                     <div className="sm:col-span-5">
                                         <input
                                             type="text"
                                             value={newProductName}
                                             onChange={(e) => setNewProductName(e.target.value)}
                                             placeholder="Product Name (e.g., Pilot G2 Pens)..."
-                                            className="w-full px-3 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#131522] text-xs font-bold text-slate-900 dark:text-white border border-white/60 dark:border-white/[0.04] shadow-[inset_1px_1px_3px_rgba(163,177,198,0.4)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.6)] focus:outline-none focus:ring-1 focus:ring-pink-500"
+                                            className={`${NEU_INPUT} w-full px-3 py-1.5 text-xs font-semibold`}
                                         />
                                     </div>
                                     <div className="sm:col-span-3 flex items-center gap-1.5">
@@ -1568,14 +1634,14 @@ export function FindSupplierModal({
                                             min={1}
                                             value={newProductQty}
                                             onChange={(e) => setNewProductQty(Math.max(1, parseInt(e.target.value) || 1))}
-                                            className="w-full px-2.5 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#131522] text-xs font-bold text-slate-900 dark:text-white border border-white/60 dark:border-white/[0.04] shadow-[inset_1px_1px_3px_rgba(163,177,198,0.4)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.6)] focus:outline-none focus:ring-1 focus:ring-pink-500"
+                                            className={`${NEU_INPUT} w-full px-2.5 py-1.5 text-xs font-semibold`}
                                         />
                                     </div>
                                     <div className="sm:col-span-2">
                                         <select
                                             value={newProductUnit}
                                             onChange={(e) => setNewProductUnit(e.target.value)}
-                                            className="w-full px-2 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#131522] text-xs font-bold text-slate-900 dark:text-white border border-white/60 dark:border-white/[0.04] focus:outline-none focus:ring-1 focus:ring-pink-500 cursor-pointer"
+                                            className={`${NEU_INPUT} w-full px-2 py-1.5 text-xs font-semibold cursor-pointer`}
                                         >
                                             {COMMON_UNITS.map((u) => (
                                                 <option key={u} value={u}>{u}</option>
@@ -1586,7 +1652,7 @@ export function FindSupplierModal({
                                         <button
                                             type="button"
                                             onClick={handleAddProduct}
-                                            className="w-full py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-[-2px_-2px_4px_rgba(255,255,255,0.3),_2px_2px_6px_rgba(219,39,119,0.4)] transition-all cursor-pointer text-center"
+                                            className={`${NEU_BTN_PRIMARY} w-full py-1.5 text-xs font-bold`}
                                         >
                                             Add
                                         </button>
@@ -1595,16 +1661,14 @@ export function FindSupplierModal({
                             )}
 
                             {/* List of Product Chips with Stepper & Sourcing Action */}
-                            <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
+                            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 max-w-full">
                                 {requestedProducts.map((prod, idx) => {
                                     const isActive = idx === activeProductIndex;
                                     return (
                                         <div
                                             key={prod.id || idx}
-                                            className={`shrink-0 p-2.5 rounded-2xl border transition-all flex items-center gap-2.5 shadow-none ${
-                                                isActive
-                                                    ? 'bg-pink-50/70 dark:bg-pink-950/30 border-2 border-pink-500'
-                                                    : 'bg-white dark:bg-[#161826] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                                            className={`${NEU_SUBCARD} shrink-0 p-2.5 transition-all flex items-center gap-2.5 ${
+                                                isActive ? 'ring-2 ring-pink-500/50 border-pink-400/50' : ''
                                             }`}
                                         >
                                             {/* Product Name & Active Selector */}
@@ -1614,18 +1678,13 @@ export function FindSupplierModal({
                                                 className="text-left cursor-pointer group"
                                                 title="Click to search OpenStreetMap for this item"
                                             >
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className={`text-xs font-black ${isActive ? 'text-pink-600 dark:text-pink-400' : 'text-slate-800 dark:text-slate-200 group-hover:text-pink-500'}`}>
-                                                        {prod.name}
-                                                    </span>
-                                                    {isActive && (
-                                                        <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-ping"></span>
-                                                    )}
-                                                </div>
+                                                <span className={`text-xs font-bold ${isActive ? 'text-pink-600 dark:text-pink-400' : 'text-slate-800 dark:text-slate-200 group-hover:text-pink-500'}`}>
+                                                    {prod.name}
+                                                </span>
                                             </button>
 
                                             {/* Quantity Stepper */}
-                                            <div className="flex items-center bg-[#e2e8f0] dark:bg-[#12141f] rounded-xl px-1.5 py-0.5 shadow-[inset_1px_1px_2px_rgba(163,177,198,0.4)] dark:shadow-[inset_1px_1px_2px_rgba(0,0,0,0.6)]">
+                                            <div className={`${NEU_WELL} flex items-center rounded-xl px-1.5 py-0.5`}>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleUpdateProductQuantity(idx, prod.quantity - 1)}
@@ -1639,7 +1698,7 @@ export function FindSupplierModal({
                                                     min={1}
                                                     value={prod.quantity}
                                                     onChange={(e) => handleUpdateProductQuantity(idx, parseInt(e.target.value) || 1)}
-                                                    className="w-12 text-center bg-transparent text-xs font-black text-slate-900 dark:text-white focus:outline-none"
+                                                    className="w-11 text-center bg-transparent text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
                                                 />
                                                 <button
                                                     type="button"
@@ -1655,7 +1714,7 @@ export function FindSupplierModal({
                                             <select
                                                 value={prod.unit}
                                                 onChange={(e) => handleUpdateProductUnit(idx, e.target.value)}
-                                                className="px-1.5 py-0.5 text-[11px] font-bold bg-[#e2e8f0] dark:bg-[#12141f] text-slate-700 dark:text-slate-300 rounded-lg border-0 focus:outline-none cursor-pointer"
+                                                className={`${NEU_WELL} px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg focus:outline-none cursor-pointer`}
                                             >
                                                 {COMMON_UNITS.map((u) => (
                                                     <option key={u} value={u}>{u}</option>
@@ -1670,7 +1729,7 @@ export function FindSupplierModal({
                                                     e.stopPropagation();
                                                     handleSaveProductUpdate(idx);
                                                 }}
-                                                className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-pink-600 hover:bg-pink-500 text-white shadow-[-1px_-1px_2px_rgba(255,255,255,0.4),_1px_1px_3px_rgba(219,39,119,0.4)] active:scale-95 transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                                                className={`${NEU_BTN_PRIMARY} px-2.5 py-1 text-[10px] font-bold shrink-0`}
                                                 title="Save updated quantity as Draft PO"
                                             >
                                                 {updatingQtyIdx === idx ? (
@@ -1685,11 +1744,7 @@ export function FindSupplierModal({
                                             <button
                                                 type="button"
                                                 onClick={() => handleSelectActiveProduct(idx)}
-                                                className={`p-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                                                    isActive
-                                                        ? 'bg-pink-600 text-white shadow-[-1px_-1px_3px_rgba(255,255,255,0.4),_1px_1px_4px_rgba(219,39,119,0.4)]'
-                                                        : 'bg-[#e2e8f0] dark:bg-[#1a1d2e] text-slate-600 dark:text-slate-300 hover:text-pink-500'
-                                                }`}
+                                                className={`${isActive ? NEU_BTN_PRIMARY : NEU_BTN} p-1.5`}
                                                 title="Search suppliers for this item"
                                             >
                                                 <Compass className="w-3.5 h-3.5" />
@@ -1715,8 +1770,8 @@ export function FindSupplierModal({
 
                     {/* Interactive Search Controls Bar */}
                     {(!isFullMap || showFiltersInFullMap) && (
-                        <div className="p-2.5 sm:p-4 border-b border-white/80 dark:border-white/[0.05] bg-[#ebf0f7] dark:bg-[#131522] space-y-2 shrink-0 animate-in fade-in duration-200">
-                            {/* Mobile View: Compact Single Row Search with Filter Pill Toggle */}
+                        <div className="px-4 sm:px-6 py-3 border-b border-slate-200/60 dark:border-white/[0.06] space-y-2 shrink-0 animate-in fade-in duration-200">
+                            {/* Mobile View */}
                             <div className="lg:hidden space-y-2">
                                 <div className="flex items-center gap-1.5">
                                     <div className="relative flex-1">
@@ -1732,14 +1787,14 @@ export function FindSupplierModal({
                                                 }
                                             }}
                                             placeholder="Search items or stores..."
-                                            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#161826] shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.4),_inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.6)] border border-white/60 dark:border-white/[0.03] text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-pink-500/40"
+                                            className={`${NEU_INPUT} w-full pl-8 pr-3 py-1.5 text-xs font-semibold`}
                                         />
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => runOverpassSearch()}
                                         disabled={loadingOverpass}
-                                        className="px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-md flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-60"
+                                        className={`${NEU_BTN_PRIMARY} px-3 py-1.5 text-xs font-bold shrink-0`}
                                     >
                                         <Search className={`w-3 h-3 ${loadingOverpass ? 'animate-spin' : ''}`} />
                                         <span>{loadingOverpass ? 'Searching...' : 'Search'}</span>
@@ -1747,24 +1802,19 @@ export function FindSupplierModal({
                                     <button
                                         type="button"
                                         onClick={() => setShowMobileFilters((prev) => !prev)}
-                                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
-                                            showMobileFilters
-                                                ? 'bg-pink-600 text-white border-pink-600 shadow-md'
-                                                : 'bg-[#ebf0f7] dark:bg-[#161826] text-slate-700 dark:text-slate-300 border-white/70 dark:border-white/[0.05] shadow-sm'
-                                        }`}
+                                        className={`${showMobileFilters ? NEU_BTN_PRIMARY : NEU_BTN} px-2.5 py-1.5 text-xs font-semibold shrink-0`}
                                         title="Adjust location & radius"
                                     >
                                         <Filter className="w-3.5 h-3.5" />
-                                        <span className="text-[10px] font-black">{selectedRadiusKm}km</span>
+                                        <span className="text-[10px] font-bold">{selectedRadiusKm}km</span>
                                         <ChevronDown className={`w-2.5 h-2.5 transition-transform ${showMobileFilters ? 'rotate-180' : ''}`} />
                                     </button>
                                 </div>
 
-                                {/* Collapsible Location & Radius Filters on Mobile */}
                                 {showMobileFilters && (
-                                    <div className="p-2.5 rounded-2xl bg-[#e2e8f0]/80 dark:bg-[#161826] border border-white/70 dark:border-white/[0.04] shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.3)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.5)] space-y-2 animate-in fade-in duration-150">
+                                    <div className={`${NEU_WELL} p-2.5 rounded-2xl space-y-2 animate-in fade-in duration-150`}>
                                         <div className="flex items-center gap-2">
-                                            <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 shrink-0">City:</span>
+                                            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 shrink-0">City:</span>
                                             {isCustomLocation ? (
                                                 <div className="flex items-center gap-1 flex-1">
                                                     <input
@@ -1778,12 +1828,12 @@ export function FindSupplierModal({
                                                             }
                                                         }}
                                                         placeholder="Enter Philippine city..."
-                                                        className="w-full px-2.5 py-1 rounded-xl bg-[#ebf0f7] dark:bg-[#12141f] text-xs font-bold text-slate-900 dark:text-white border border-white/60 dark:border-white/[0.03] focus:outline-none"
+                                                        className={`${NEU_INPUT} w-full px-2.5 py-1 text-xs font-semibold`}
                                                     />
                                                     <button
                                                         type="button"
                                                         onClick={() => setIsCustomLocation(false)}
-                                                        className="px-2 py-1 rounded-lg text-[9px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                                                        className={`${NEU_BTN} px-2 py-1 text-[10px] font-semibold`}
                                                     >
                                                         Presets
                                                     </button>
@@ -1800,7 +1850,7 @@ export function FindSupplierModal({
                                                             runOverpassSearch(selectedRadiusKm, e.target.value);
                                                         }
                                                     }}
-                                                    className="w-full px-2.5 py-1 rounded-xl bg-[#ebf0f7] dark:bg-[#12141f] text-xs font-bold text-slate-800 dark:text-slate-200 border border-white/60 dark:border-white/[0.03] focus:outline-none"
+                                                    className={`${NEU_INPUT} w-full px-2.5 py-1 text-xs font-semibold`}
                                                 >
                                                     {LOCATION_PRESETS.map((loc) => (
                                                         <option key={loc.value} value={loc.value}>
@@ -1813,7 +1863,7 @@ export function FindSupplierModal({
                                         </div>
 
                                         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                                            <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 shrink-0">Radius:</span>
+                                            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 shrink-0">Radius:</span>
                                             {[
                                                 { label: '10km', val: 10 },
                                                 { label: '25km', val: 25 },
@@ -1829,10 +1879,10 @@ export function FindSupplierModal({
                                                         setSelectedRadiusKm(r.val);
                                                         runOverpassSearch(r.val);
                                                     }}
-                                                    className={`px-2 py-1 rounded-lg text-[10px] font-black shrink-0 transition-all cursor-pointer ${
+                                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 transition-all cursor-pointer ${
                                                         selectedRadiusKm === r.val
-                                                            ? 'bg-pink-600 text-white shadow-sm'
-                                                            : 'bg-[#ebf0f7] dark:bg-[#12141f] text-slate-600 dark:text-slate-300'
+                                                            ? 'bg-pink-500 text-white shadow-sm'
+                                                            : 'text-slate-600 dark:text-slate-300 hover:text-pink-600'
                                                     }`}
                                                 >
                                                     {r.label}
@@ -1843,43 +1893,41 @@ export function FindSupplierModal({
                                 )}
                             </div>
 
-                            {/* Desktop View: Full 4-Column Grid */}
-                            <div className="hidden lg:grid grid-cols-4 gap-3 items-end">
+                            {/* Desktop View: Single Clean Row */}
+                            <div className="hidden lg:grid grid-cols-12 gap-3 items-end">
                                 {/* 1. Requested Item Query */}
-                                <div className="space-y-1">
-                                    <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                                <div className="col-span-4 space-y-1">
+                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
                                         <span className="flex items-center gap-1">
                                             <Tag className="w-3 h-3 text-pink-500" />
-                                            <span>Target Item Query</span>
+                                            <span>Target Item</span>
                                         </span>
                                         {requestedProducts[activeProductIndex] && (
-                                            <span className="text-pink-600 dark:text-pink-400 font-mono font-bold text-[10px]">
+                                            <span className="text-pink-600 dark:text-pink-400 font-mono text-[10px]">
                                                 Req: {requestedProducts[activeProductIndex].quantity} {requestedProducts[activeProductIndex].unit}
                                             </span>
                                         )}
                                     </label>
-                                    <div className="relative">
-                                        <input
-                                            type="text"
-                                            value={searchItemName}
-                                            onChange={(e) => setSearchItemName(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    runOverpassSearch(selectedRadiusKm, undefined, searchItemName);
-                                                }
-                                            }}
-                                            placeholder="e.g. A4 Bond Paper, Printer, Tires... (Press Enter)"
-                                            className="w-full px-3.5 py-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-2px_-2px_5px_rgba(255,255,255,0.03)] border border-white/60 dark:border-white/[0.03] text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-pink-500/40"
-                                        />
-                                    </div>
+                                    <input
+                                        type="text"
+                                        value={searchItemName}
+                                        onChange={(e) => setSearchItemName(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                runOverpassSearch(selectedRadiusKm, undefined, searchItemName);
+                                            }
+                                        }}
+                                        placeholder="e.g. A4 Bond Paper, Printer, Tires..."
+                                        className={`${NEU_INPUT} w-full px-3.5 py-2 text-xs font-semibold`}
+                                    />
                                 </div>
 
                                 {/* 2. Search Location */}
-                                <div className="space-y-1">
-                                    <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                                <div className="col-span-3 space-y-1">
+                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                         <MapPin className="w-3 h-3 text-pink-500" />
-                                        <span>Search Location</span>
+                                        <span>Location</span>
                                     </label>
                                     {isCustomLocation ? (
                                         <div className="flex items-center gap-1">
@@ -1893,61 +1941,58 @@ export function FindSupplierModal({
                                                         runOverpassSearch(selectedRadiusKm, customLocationText);
                                                     }
                                                 }}
-                                                placeholder="Enter Philippine city... (Press Enter)"
-                                                className="w-full px-3.5 py-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-2px_-2px_5px_rgba(255,255,255,0.03)] border border-white/60 dark:border-white/[0.03] text-xs font-bold text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-pink-500/40"
+                                                placeholder="Enter Philippine city..."
+                                                className={`${NEU_INPUT} w-full px-3 py-2 text-xs font-semibold`}
                                             />
                                             <button
                                                 type="button"
                                                 onClick={() => setIsCustomLocation(false)}
-                                                className="px-2 py-2 rounded-xl text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                                                className={`${NEU_BTN} px-2.5 py-2 text-[10px] font-semibold`}
                                                 title="Back to presets"
                                             >
                                                 Presets
                                             </button>
                                         </div>
                                     ) : (
-                                        <div className="flex items-center gap-1">
-                                            <select
-                                                value={selectedLocation}
-                                                onChange={(e) => {
-                                                    if (e.target.value === '__custom__') {
-                                                        setIsCustomLocation(true);
-                                                        setCustomLocationText('');
-                                                    } else {
-                                                        setSelectedLocation(e.target.value);
-                                                        runOverpassSearch(selectedRadiusKm, e.target.value);
-                                                    }
-                                                }}
-                                                className="w-full px-3.5 py-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-2px_-2px_5px_rgba(255,255,255,0.03)] border border-white/60 dark:border-white/[0.03] text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-500/40 cursor-pointer"
-                                            >
-                                                {LOCATION_PRESETS.map((loc) => (
-                                                    <option key={loc.value} value={loc.value}>
-                                                        {loc.label}
-                                                    </option>
-                                                ))}
-                                                <option value="__custom__">+ Custom Location...</option>
-                                            </select>
-                                        </div>
+                                        <select
+                                            value={selectedLocation}
+                                            onChange={(e) => {
+                                                if (e.target.value === '__custom__') {
+                                                    setIsCustomLocation(true);
+                                                    setCustomLocationText('');
+                                                } else {
+                                                    setSelectedLocation(e.target.value);
+                                                    runOverpassSearch(selectedRadiusKm, e.target.value);
+                                                }
+                                            }}
+                                            className={`${NEU_INPUT} w-full px-3.5 py-2 text-xs font-semibold cursor-pointer`}
+                                        >
+                                            {LOCATION_PRESETS.map((loc) => (
+                                                <option key={loc.value} value={loc.value}>
+                                                    {loc.label}
+                                                </option>
+                                            ))}
+                                            <option value="__custom__">+ Custom Location...</option>
+                                        </select>
                                     )}
                                 </div>
 
-                                {/* 3. Search Radius */}
-                                <div className="space-y-1">
+                                {/* 3. Search Radius (Segmented Recessed Well) */}
+                                <div className="col-span-3 space-y-1">
                                     <div className="flex items-center justify-between">
-                                        <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                             <Compass className="w-3 h-3 text-pink-500" />
                                             <span>Radius ({selectedRadiusKm} km)</span>
                                         </label>
-                                        <span className="text-[9px] font-black text-pink-600 dark:text-pink-400">Up to 500 km</span>
                                     </div>
-                                    <div className="flex items-center gap-1 flex-wrap sm:flex-nowrap">
+                                    <div className={`${NEU_WELL} p-1 rounded-xl flex items-center gap-0.5`}>
                                         {[
-                                            { label: '10 km', val: 10 },
-                                            { label: '25 km', val: 25 },
-                                            { label: '50 km', val: 50 },
-                                            { label: '100 km', val: 100 },
-                                            { label: '250 km', val: 250 },
-                                            { label: '500 km', val: 500 },
+                                            { label: '10km', val: 10 },
+                                            { label: '25km', val: 25 },
+                                            { label: '50km', val: 50 },
+                                            { label: '100km', val: 100 },
+                                            { label: '250km', val: 250 },
+                                            { label: '500km', val: 500 },
                                         ].map((r) => (
                                             <button
                                                 key={r.val}
@@ -1956,10 +2001,10 @@ export function FindSupplierModal({
                                                     setSelectedRadiusKm(r.val);
                                                     runOverpassSearch(r.val);
                                                 }}
-                                                className={`flex-1 py-1.5 px-0.5 rounded-xl text-[11px] font-black transition-all cursor-pointer text-center ${
+                                                className={`flex-1 py-1 px-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center ${
                                                     selectedRadiusKm === r.val
-                                                        ? 'bg-pink-600 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.3),_2px_2px_6px_rgba(219,39,119,0.4)]'
-                                                        : 'bg-[#ebf0f7] dark:bg-[#161826] text-slate-600 dark:text-slate-300 shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)] border border-white/60 dark:border-white/[0.04]'
+                                                        ? 'bg-pink-500 text-white shadow-sm'
+                                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                                 }`}
                                             >
                                                 {r.label}
@@ -1969,31 +2014,31 @@ export function FindSupplierModal({
                                 </div>
 
                                 {/* 4. Trigger Search Button */}
-                                <div>
+                                <div className="col-span-2">
                                     <button
                                         type="button"
                                         onClick={() => runOverpassSearch()}
                                         disabled={loadingOverpass}
-                                        className="w-full py-2 px-4 rounded-2xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_10px_rgba(219,39,119,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+                                        className={`${NEU_BTN_PRIMARY} w-full py-2 px-4 text-xs font-bold`}
                                     >
                                         <Search className={`w-3.5 h-3.5 ${loadingOverpass ? 'animate-spin' : ''}`} />
-                                        <span>{loadingOverpass ? 'Searching OSM...' : 'Search Suppliers'}</span>
+                                        <span>{loadingOverpass ? 'Searching...' : 'Search'}</span>
                                     </button>
                                 </div>
                             </div>
                         </div>
                     )}
 
-                    {/* Mobile View Switcher (Map vs Directory) - Ensures Map is prominently accessible on mobile */}
+                    {/* Mobile View Switcher (Map vs Directory) */}
                     {!isFullMap && (
-                        <div className="flex lg:hidden p-1.5 bg-[#e2e8f0]/95 dark:bg-[#141624]/95 border-b border-white/60 dark:border-white/[0.05] shrink-0">
-                            <div className="flex w-full p-1 rounded-2xl bg-[#ebf0f7] dark:bg-[#10121d] shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.4),_inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.6)]">
+                        <div className="flex lg:hidden p-2 border-b border-slate-200/60 dark:border-white/[0.06] shrink-0">
+                            <div className={`${NEU_WELL} flex w-full p-1 rounded-2xl gap-1`}>
                                 <button
                                     type="button"
                                     onClick={() => setMobileTab('map')}
-                                    className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                    className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                         mobileTab === 'map'
-                                            ? 'bg-pink-600 text-white shadow-[-1px_-1px_3px_rgba(255,255,255,0.4),_2px_2px_6px_rgba(219,39,119,0.4)]'
+                                            ? 'bg-pink-500 text-white shadow-sm'
                                             : 'text-slate-600 dark:text-slate-300 hover:text-pink-600'
                                     }`}
                                 >
@@ -2003,9 +2048,9 @@ export function FindSupplierModal({
                                 <button
                                     type="button"
                                     onClick={() => setMobileTab('list')}
-                                    className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                    className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                         mobileTab === 'list'
-                                            ? 'bg-pink-600 text-white shadow-[-1px_-1px_3px_rgba(255,255,255,0.4),_2px_2px_6px_rgba(219,39,119,0.4)]'
+                                            ? 'bg-pink-500 text-white shadow-sm'
                                             : 'text-slate-600 dark:text-slate-300 hover:text-pink-600'
                                     }`}
                                 >
@@ -2019,12 +2064,12 @@ export function FindSupplierModal({
                     {/* Modal Body: Left Directory & Right Leaflet Map */}
                     <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
                         {/* Left Side: Results List or Detailed Business View */}
-                        <div 
-                            className={`flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-white/80 dark:border-white/[0.05] bg-[#ebf0f7] dark:bg-[#12141f] overflow-hidden transition-all duration-300 ${
-                                isFullMap 
+                        <div
+                            className={`flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-slate-200/60 dark:border-white/[0.06] bg-[#f0f3f8] dark:bg-[#161722] overflow-hidden transition-all duration-300 ${
+                                isFullMap
                                     ? showSidebarInFullMap
-                                        ? 'w-full sm:w-[440px] absolute left-0 top-0 bottom-0 z-30 shadow-2xl bg-[#ebf0f7]/95 dark:bg-[#12141f]/95 backdrop-blur-xl border-r h-full animate-in slide-in-from-left duration-200' 
-                                        : 'hidden' 
+                                        ? 'w-full sm:w-[440px] absolute left-0 top-0 bottom-0 z-30 shadow-2xl bg-[#f0f3f8]/95 dark:bg-[#161722]/95 backdrop-blur-xl border-r h-full animate-in slide-in-from-left duration-200'
+                                        : 'hidden'
                                     : `${mobileTab === 'list' ? 'flex flex-1 h-full' : 'hidden lg:flex'} w-full lg:w-[540px] xl:w-[590px] lg:h-full shrink-0`
                             }`}
                         >
@@ -2036,7 +2081,7 @@ export function FindSupplierModal({
                                         <button
                                             type="button"
                                             onClick={() => setActiveDetailView(false)}
-                                            className="px-3 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#161826] text-slate-600 dark:text-slate-300 hover:text-pink-600 text-xs font-bold shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)] flex items-center gap-1 cursor-pointer"
+                                            className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                                         >
                                             <ChevronLeft className="w-3.5 h-3.5" />
                                             <span>Back to Results</span>
@@ -2045,7 +2090,7 @@ export function FindSupplierModal({
                                             <button
                                                 type="button"
                                                 onClick={() => setMobileTab('map')}
-                                                className="lg:hidden px-3 py-1.5 rounded-xl bg-pink-600 text-white text-xs font-black shadow-md flex items-center gap-1 cursor-pointer"
+                                                className={`${NEU_BTN_PRIMARY} lg:hidden px-3 py-1.5 text-xs font-bold`}
                                             >
                                                 <Compass className="w-3.5 h-3.5" />
                                                 <span>View on Map</span>
@@ -2057,22 +2102,22 @@ export function FindSupplierModal({
                                     </div>
 
                                     {/* Business Profile Card */}
-                                    <div className="p-5 rounded-2xl bg-white dark:bg-[#161826] border border-slate-200 dark:border-slate-800 shadow-none space-y-3.5">
-                                        <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+                                    <div className={`${NEU_SUBCARD} p-5 space-y-3.5`}>
+                                        <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200/60 dark:border-white/[0.06]">
                                             <div>
-                                                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                                                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                                                     {selectedBusiness.name}
                                                 </h3>
                                                 <div className="flex items-center gap-1.5 mt-1">
-                                                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-pink-100 dark:bg-pink-950/60 text-pink-600 dark:text-pink-400">
+                                                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-pink-500/10 text-pink-600 dark:text-pink-400">
                                                         {selectedBusiness.category || 'Commercial Store'}
                                                     </span>
-                                                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                                                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                                                         OpenStreetMap Verified
                                                     </span>
                                                 </div>
                                             </div>
-                                            <span className="px-2.5 py-1 rounded-xl text-xs font-black bg-slate-100 dark:bg-[#1f2233] text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                                            <span className={`${NEU_WELL} px-2.5 py-1 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0`}>
                                                 {selectedBusiness.distanceKm} km away
                                             </span>
                                         </div>
@@ -2142,16 +2187,16 @@ export function FindSupplierModal({
                                             )}
 
                                             {selectedBusiness.products && (
-                                                <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-800">
-                                                    <strong className="text-slate-800 dark:text-slate-200 block mb-0.5">What They Supply:</strong>
-                                                    <p className="text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-[#131522] p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                                                <div className="pt-1.5 border-t border-slate-200/60 dark:border-white/[0.06]">
+                                                    <strong className="text-slate-800 dark:text-slate-200 block mb-1">What They Supply:</strong>
+                                                    <p className={`${NEU_WELL} text-[11px] text-slate-600 dark:text-slate-400 p-3 rounded-xl`}>
                                                         {selectedBusiness.products}
                                                     </p>
                                                 </div>
                                             )}
 
                                             {/* External Verification Links (OpenStreetMap & Navigation) */}
-                                            <div className="pt-2 flex items-center gap-2 border-t border-slate-200/80 dark:border-slate-800">
+                                            <div className="pt-2 flex items-center gap-2 border-t border-slate-200/60 dark:border-white/[0.06]">
                                                 <a
                                                     href={
                                                         selectedBusiness.osmId && /^[0-9]+$/.test(String(selectedBusiness.osmId))
@@ -2160,7 +2205,7 @@ export function FindSupplierModal({
                                                     }
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="flex-1 py-1.5 px-2.5 rounded-xl bg-slate-100 dark:bg-[#1b1e2e] text-slate-700 dark:text-slate-300 hover:text-pink-600 text-[11px] font-bold border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-1.5 transition-colors"
+                                                    className={`${NEU_BTN} flex-1 py-1.5 px-2.5 text-[11px] font-semibold`}
                                                 >
                                                     <Globe className="w-3.5 h-3.5 text-pink-500" />
                                                     <span>View on OpenStreetMap</span>
@@ -2171,7 +2216,7 @@ export function FindSupplierModal({
                                                     href={`https://www.google.com/maps/dir/?api=1&origin=14.6017,120.9721&destination=${selectedBusiness.coords.lat},${selectedBusiness.coords.lng}`}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="flex-1 py-1.5 px-2.5 rounded-xl bg-slate-100 dark:bg-[#1b1e2e] text-slate-700 dark:text-slate-300 hover:text-pink-600 text-[11px] font-bold border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-1.5 transition-colors"
+                                                    className={`${NEU_BTN} flex-1 py-1.5 px-2.5 text-[11px] font-semibold`}
                                                 >
                                                     <Navigation className="w-3.5 h-3.5 text-blue-500" />
                                                     <span>Route from HQ</span>
@@ -2180,12 +2225,39 @@ export function FindSupplierModal({
                                             </div>
                                         </div>
 
-                                        {/* Action Button: Dynamic based on Official (in suppliers table & active) vs Potential Lead */}
-                                        <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.04]">
+                                        {/* Action Button: Dynamic based on Archived vs Official vs Potential Lead */}
+                                        <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
                                             {(() => {
+                                                const archivedSup = findArchivedSupplierMatch(selectedBusiness, dbSuppliers);
                                                 const officialSup = findOfficialSupplierMatch(selectedBusiness, dbSuppliers);
                                                 const isOfficial = Boolean(officialSup);
                                                 const isAlreadySaved = isBusinessAlreadySaved(selectedBusiness);
+
+                                                if (archivedSup) {
+                                                    return (
+                                                        <div className="space-y-2.5">
+                                                            <div className={`${NEU_WELL} p-2.5 rounded-xl flex items-start gap-2 text-[11px] text-amber-700 dark:text-amber-300`}>
+                                                                <Archive className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+                                                                <span>
+                                                                    This supplier is currently archived. Restore it to re-engage or add as a potential supplier.
+                                                                </span>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRestoreArchivedSupplier(selectedBusiness, archivedSup)}
+                                                                disabled={restoringSupplierId === String(selectedBusiness.id)}
+                                                                className="w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950 disabled:opacity-50"
+                                                            >
+                                                                <ArchiveRestore className="w-4 h-4" />
+                                                                <span>
+                                                                    {restoringSupplierId === String(selectedBusiness.id)
+                                                                        ? 'Restoring from Archive...'
+                                                                        : 'Restore from Archive'}
+                                                                </span>
+                                                            </button>
+                                                        </div>
+                                                    );
+                                                }
 
                                                 if (isOfficial) {
                                                     return (
@@ -2193,7 +2265,7 @@ export function FindSupplierModal({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleInquireSupplier(selectedBusiness)}
-                                                                className="w-full py-2.5 rounded-2xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_10px_rgba(245,158,11,0.4)]"
+                                                                className="w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950"
                                                                 title={`Inquire with active supplier ${selectedBusiness.name}`}
                                                             >
                                                                 <MessageSquare className="w-4 h-4" />
@@ -2202,7 +2274,7 @@ export function FindSupplierModal({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleOrderFromOfficialSupplier(selectedBusiness, officialSup)}
-                                                                className="w-full py-2.5 rounded-2xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_10px_rgba(37,99,235,0.45)]"
+                                                                className="w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white"
                                                                 title="Official supplier: Create Purchase Order directly"
                                                             >
                                                                 <ShoppingCart className="w-4 h-4" />
@@ -2217,11 +2289,11 @@ export function FindSupplierModal({
                                                         type="button"
                                                         onClick={() => handleAddAsPotentialSupplier(selectedBusiness)}
                                                         disabled={savingSupplierId === String(selectedBusiness.id)}
-                                                        className={`w-full py-2.5 rounded-2xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                                                        className={
                                                             isAlreadySaved
-                                                                ? 'bg-emerald-600 text-white shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_8px_rgba(16,185,129,0.4)]'
-                                                                : 'bg-pink-600 hover:bg-pink-500 text-white shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_10px_rgba(219,39,119,0.45)]'
-                                                        }`}
+                                                                ? 'w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 bg-emerald-600 text-white cursor-default'
+                                                                : `${NEU_BTN_PRIMARY} w-full py-2.5 text-xs font-bold`
+                                                        }
                                                     >
                                                         {savingSupplierId === String(selectedBusiness.id) ? (
                                                             <>
@@ -2249,7 +2321,7 @@ export function FindSupplierModal({
                                 /* Results List View */
                                 <>
                                     {/* Search & Radius Filter inside results */}
-                                    <div className="p-3.5 border-b border-white/80 dark:border-white/[0.05] bg-[#ebf0f7] dark:bg-[#131522] space-y-2.5 shrink-0">
+                                    <div className="p-3.5 border-b border-slate-200/60 dark:border-white/[0.06] space-y-2.5 shrink-0">
                                         <div className="relative">
                                             <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                                             <input
@@ -2257,7 +2329,7 @@ export function FindSupplierModal({
                                                 placeholder="Filter businesses by name, address or products..."
                                                 value={resultsSearchTerm}
                                                 onChange={(e) => setResultsSearchTerm(e.target.value)}
-                                                className="w-full pl-9 pr-8 py-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-2px_-2px_5px_rgba(255,255,255,0.03)] border border-white/60 dark:border-white/[0.03] text-xs font-semibold text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-pink-500/40 transition-all"
+                                                className={`${NEU_INPUT} w-full pl-9 pr-8 py-2 text-xs font-semibold`}
                                             />
                                             {resultsSearchTerm && (
                                                 <button
@@ -2270,69 +2342,46 @@ export function FindSupplierModal({
                                             )}
                                         </div>
 
-                                        {/* Distance Filter Chips */}
-                                        <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                                            <div className="flex items-center gap-1 text-slate-500">
+                                        {/* Proximity Filter Chips */}
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                                 <Compass className="w-3 h-3 text-pink-500" />
-                                                <span className="text-[10px] font-bold">Filter Proximity:</span>
+                                                <span>Proximity:</span>
+                                            </span>
+                                            <div className={`${NEU_WELL} inline-flex items-center p-1 rounded-xl gap-0.5 flex-wrap`}>
+                                                {[
+                                                    { label: 'All', val: 'all' },
+                                                    { label: '< 15 km', val: '15' },
+                                                    { label: '< 50 km', val: '50' },
+                                                    { label: '< 150 km', val: '150' },
+                                                    { label: '< 500 km', val: '500' },
+                                                ].map((chip) => (
+                                                    <button
+                                                        key={chip.val}
+                                                        type="button"
+                                                        onClick={() => setDistanceFilter(chip.val)}
+                                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                                            distanceFilter === chip.val
+                                                                ? 'bg-pink-500 text-white shadow-sm'
+                                                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                                        }`}
+                                                    >
+                                                        {chip.label}
+                                                    </button>
+                                                ))}
                                             </div>
-                                            {[
-                                                { label: 'All', val: 'all' },
-                                                { label: '< 15 km', val: '15' },
-                                                { label: '< 50 km', val: '50' },
-                                                { label: '< 150 km', val: '150' },
-                                                { label: '< 500 km', val: '500' },
-                                            ].map((chip) => (
-                                                <button
-                                                    key={chip.val}
-                                                    type="button"
-                                                    onClick={() => setDistanceFilter(chip.val)}
-                                                    className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold transition-all cursor-pointer ${
-                                                        distanceFilter === chip.val
-                                                            ? 'bg-pink-600 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.3),_2px_2px_6px_rgba(244,63,94,0.4)]'
-                                                            : 'bg-[#ebf0f7] dark:bg-[#161826] text-slate-600 dark:text-slate-300 shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)] border border-white/60 dark:border-white/[0.04]'
-                                                    }`}
-                                                >
-                                                    {chip.label}
-                                                </button>
-                                            ))}
                                         </div>
                                     </div>
 
-                                    {/* Match Summary Banner */}
-                                    {filteredBusinesses.length > 0 && (
-                                        <div className="mx-3.5 mt-2.5 px-3.5 py-2.5 rounded-2xl bg-pink-500/10 dark:bg-pink-950/20 border border-pink-500/20 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2.5">
-                                            <Sparkles className="w-4 h-4 text-pink-500 shrink-0 mt-0.5" />
-                                            <div className="space-y-0.5">
-                                                <p className="font-black text-slate-900 dark:text-slate-100">
-                                                    {filteredBusinesses.some(b => b.matchLevel === 'exact')
-                                                        ? `🎯 Found Direct Store Matches & Possible Suppliers`
-                                                        : `💡 Showing ${filteredBusinesses.length} Possible Suppliers near ${isCustomLocation ? (customLocationText || 'Custom Location') : selectedLocation}`}
-                                                </p>
-                                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                    {filteredBusinesses.some(b => b.matchLevel === 'exact')
-                                                        ? 'Direct store matches found for your requested item keywords.'
-                                                        : `No exact store name for "${searchItemName || request.item_name}" — displaying real nearby stores able to supply related items.`}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    )}
-
                                     {/* Businesses Results List */}
                                     <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 overscroll-contain">
-                                        <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-white/[0.04]">
+                                        <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-white/[0.06]">
                                             <div className="flex items-center gap-2">
-                                                <span className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                                                    {filteredBusinesses.some(b => b.matchLevel === 'exact') ? 'MATCHING SUPPLIERS' : 'POSSIBLE SUPPLIERS'}
+                                                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
+                                                    {filteredBusinesses.some(b => b.matchLevel === 'exact') ? 'Matching Suppliers' : 'Possible Suppliers'}
                                                 </span>
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-pink-500/10 dark:bg-pink-500/20 text-pink-600 dark:text-pink-400 border border-pink-500/20">
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/10 text-pink-600 dark:text-pink-400">
                                                     {filteredBusinesses.length} {filteredBusinesses.length === 1 ? 'store' : 'stores'}
-                                                </span>
-                                                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-medium ml-1" title="Use Arrow Up / Down / Left / Right on keyboard to navigate suppliers">
-                                                    <kbd className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-700 dark:text-slate-300">↑</kbd>
-                                                    <kbd className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-700 dark:text-slate-300">↓</kbd>
-                                                    <kbd className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-700 dark:text-slate-300">←</kbd>
-                                                    <kbd className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-700 dark:text-slate-300">→</kbd>
                                                 </span>
                                             </div>
 
@@ -2340,7 +2389,7 @@ export function FindSupplierModal({
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsViewAllOpen(true)}
-                                                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#ebf0f7] dark:bg-[#161826] text-pink-600 dark:text-pink-400 hover:text-pink-700 shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)] border border-white/60 dark:border-white/[0.04] flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
+                                                    className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold text-pink-600 dark:text-pink-400`}
                                                     title="Open full-screen grid view of all matching suppliers"
                                                 >
                                                     <Grid className="w-3.5 h-3.5" />
@@ -2351,7 +2400,7 @@ export function FindSupplierModal({
                                                     <button
                                                         type="button"
                                                         onClick={() => setShowSidebarInFullMap(false)}
-                                                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-rose-500 cursor-pointer flex items-center gap-1 transition-all"
+                                                        className={`${NEU_BTN} px-2.5 py-1.5 text-xs font-semibold`}
                                                         title="Hide Stores List"
                                                     >
                                                         <X className="w-3.5 h-3.5" />
@@ -2371,7 +2420,7 @@ export function FindSupplierModal({
                                             <div className="py-10 text-center text-xs text-slate-400 space-y-3 p-4">
                                                 <AlertCircle className="w-8 h-8 mx-auto text-amber-500 mb-1" />
                                                 <div className="space-y-1">
-                                                    <p className="font-extrabold text-slate-800 dark:text-slate-200 text-sm">No suppliers match active filter criteria</p>
+                                                    <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">No suppliers match active filter criteria</p>
                                                     <p className="text-[11px] text-slate-500">Your keyword or distance filter filtered out all {allBusinesses.length} possible businesses near {selectedLocation}.</p>
                                                 </div>
                                                 <button
@@ -2381,7 +2430,7 @@ export function FindSupplierModal({
                                                         setCategoryFilter('all');
                                                         setDistanceFilter('all');
                                                     }}
-                                                    className="px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs shadow-md shadow-pink-500/30 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                                                    className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs font-bold`}
                                                 >
                                                     <RefreshCw className="w-3.5 h-3.5" />
                                                     <span>Show All Possible Suppliers</span>
@@ -2390,7 +2439,9 @@ export function FindSupplierModal({
                                         ) : (
                                             <>
                                                 {filteredBusinesses.slice(0, visibleCardsLimit).map((b, idx) => {
+                                                    const archSup = findArchivedSupplierMatch(b, dbSuppliers);
                                                     const offSup = findOfficialSupplierMatch(b, dbSuppliers);
+                                                    const isArch = Boolean(archSup);
                                                     const isOff = Boolean(offSup);
                                                     const offers = checkSupplierOffersItem(b, currentItemNameForOffer, currentItemCatForOffer, offSup);
                                                     return (
@@ -2401,11 +2452,14 @@ export function FindSupplierModal({
                                                             isSaved={isBusinessAlreadySaved(b)}
                                                             isSaving={savingSupplierId === String(b.id)}
                                                             isOfficial={isOff}
+                                                            isArchived={isArch}
+                                                            isRestoring={restoringSupplierId === String(b.id)}
                                                             offersItem={offers}
                                                             onSelect={handleSelectBusiness}
                                                             onAdd={handleAddAsPotentialSupplier}
                                                             onOrderOfficial={(targetB) => handleOrderFromOfficialSupplier(targetB, offSup)}
                                                             onInquire={handleInquireSupplier}
+                                                            onRestore={(targetB) => handleRestoreArchivedSupplier(targetB, archSup)}
                                                         />
                                                     );
                                                 })}
@@ -2415,7 +2469,7 @@ export function FindSupplierModal({
                                                         <button
                                                             type="button"
                                                             onClick={() => setVisibleCardsLimit((prev) => prev + 30)}
-                                                            className="w-full py-2.5 px-4 rounded-2xl bg-white dark:bg-[#161826] text-pink-600 dark:text-pink-400 font-bold text-xs border border-pink-200 dark:border-pink-900/40 shadow-sm hover:bg-pink-50 dark:hover:bg-pink-950/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                                                            className={`${NEU_BTN} w-full py-2.5 px-4 text-pink-600 dark:text-pink-400 font-bold text-xs`}
                                                         >
                                                             <span>Load More Stores ({filteredBusinesses.length - visibleCardsLimit} remaining)</span>
                                                             <ChevronDown className="w-3.5 h-3.5" />
@@ -2430,7 +2484,7 @@ export function FindSupplierModal({
                         </div>
 
                         {/* Right Side: Leaflet Sourcing Map */}
-                        <div className={`${mobileTab === 'map' ? 'flex flex-1' : 'hidden lg:flex lg:flex-1'} min-h-[380px] sm:min-h-[440px] h-[60vh] lg:h-full relative ${isFullMap ? 'p-0' : 'p-1.5 sm:p-3'} bg-[#0d0f17] flex-col`}>
+                        <div className={`${mobileTab === 'map' ? 'flex flex-1' : 'hidden lg:flex lg:flex-1'} min-h-[380px] sm:min-h-[440px] h-[60vh] lg:h-full relative ${isFullMap ? 'p-0' : 'p-2 sm:p-3'} bg-[#ebf0f7] dark:bg-[#12131b] flex-col`}>
                             <SupplierSourcingMap
                                 suppliers={filteredBusinesses}
                                 selectedSupplierId={selectedBusiness?.id || null}
@@ -2447,8 +2501,13 @@ export function FindSupplierModal({
                                     const orig = allBusinesses.find((b) => String(b.id) === String(sup.id)) || (sup as any);
                                     handleInquireSupplier(orig);
                                 }}
+                                onRestoreArchivedSupplier={(sup) => {
+                                    const orig = allBusinesses.find((b) => String(b.id) === String(sup.id)) || (sup as any);
+                                    handleRestoreArchivedSupplier(orig);
+                                }}
                                 getSupplierActionState={(sup) => {
                                     const orig = allBusinesses.find((b) => String(b.id) === String(sup.id)) || (sup as any);
+                                    const arch = findArchivedSupplierMatch(orig, dbSuppliers);
                                     const off = findOfficialSupplierMatch(orig, dbSuppliers);
                                     const offers = checkSupplierOffersItem(orig, currentItemNameForOffer, currentItemCatForOffer, off);
                                     const saved = isBusinessAlreadySaved(orig);
@@ -2456,6 +2515,7 @@ export function FindSupplierModal({
                                         isOfficial: Boolean(off),
                                         offersItem: offers,
                                         isSaved: saved,
+                                        isArchived: Boolean(arch),
                                     };
                                 }}
                                 hqCoord={activeCenterCoords}
@@ -2472,9 +2532,9 @@ export function FindSupplierModal({
                                     <button
                                         type="button"
                                         onClick={() => setMobileTab('list')}
-                                        className="px-4 py-2 rounded-2xl bg-slate-900/95 hover:bg-slate-900 text-white text-xs font-black shadow-2xl border border-white/20 backdrop-blur-md flex items-center gap-2 cursor-pointer transition-all active:scale-95"
+                                        className={`${NEU_BTN} px-4 py-2 text-xs font-bold`}
                                     >
-                                        <Store className="w-3.5 h-3.5 text-pink-400" />
+                                        <Store className="w-3.5 h-3.5 text-pink-500" />
                                         <span>Stores Directory ({filteredBusinesses.length})</span>
                                     </button>
                                 </div>
@@ -2483,20 +2543,41 @@ export function FindSupplierModal({
                             {/* Floating Quick Action Pill in Full Map Mode when a supplier is selected */}
                             {isFullMap && selectedBusiness && (
                                 <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-in fade-in slide-in-from-bottom-3 duration-200 pointer-events-auto">
-                                    <div className="flex items-center gap-2.5 p-2 pl-4 pr-2 bg-slate-900/90 dark:bg-black/90 backdrop-blur-md rounded-2xl border border-white/20 shadow-2xl">
+                                    <div className={`${NEU_SHELL} rounded-2xl flex items-center gap-2.5 p-2 pl-4`}>
                                         <div className="flex flex-col">
-                                            <span className="text-xs font-black text-white truncate max-w-[180px] sm:max-w-xs">
+                                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[180px] sm:max-w-xs">
                                                 {selectedBusiness.name}
                                             </span>
-                                            <span className="text-[10px] text-pink-400 font-semibold">
+                                            <span className="text-[10px] text-pink-600 dark:text-pink-400 font-semibold">
                                                 {selectedBusiness.distanceKm} km away • {selectedBusiness.category || 'Store'}
                                             </span>
                                         </div>
                                         {(() => {
+                                            const arch = findArchivedSupplierMatch(selectedBusiness, dbSuppliers);
                                             const off = findOfficialSupplierMatch(selectedBusiness, dbSuppliers);
                                             const isOff = Boolean(off);
                                             const offers = checkSupplierOffersItem(selectedBusiness, currentItemNameForOffer, currentItemCatForOffer, off);
                                             const isSaved = isBusinessAlreadySaved(selectedBusiness);
+
+                                            if (arch) {
+                                                return (
+                                                    <div className="flex items-center gap-2 ml-1">
+                                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                                                            <Archive className="w-3 h-3" />
+                                                            Archived
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRestoreArchivedSupplier(selectedBusiness, arch)}
+                                                            disabled={restoringSupplierId === String(selectedBusiness.id)}
+                                                            className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950 disabled:opacity-50"
+                                                        >
+                                                            <ArchiveRestore className="w-3.5 h-3.5" />
+                                                            <span>Restore Supplier</span>
+                                                        </button>
+                                                    </div>
+                                                );
+                                            }
 
                                             if (isOff) {
                                                 return (
@@ -2504,7 +2585,7 @@ export function FindSupplierModal({
                                                         <button
                                                             type="button"
                                                             onClick={() => handleInquireSupplier(selectedBusiness)}
-                                                            className="px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/30"
+                                                            className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950"
                                                         >
                                                             <MessageSquare className="w-3.5 h-3.5" />
                                                             <span>Inquire</span>
@@ -2512,10 +2593,10 @@ export function FindSupplierModal({
                                                         <button
                                                             type="button"
                                                             onClick={() => handleOrderFromOfficialSupplier(selectedBusiness, off)}
-                                                            className="px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-500/30"
+                                                            className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white"
                                                         >
                                                             <ShoppingCart className="w-3.5 h-3.5" />
-                                                            <span>Order(Official supplier)</span>
+                                                            <span>Order (Official supplier)</span>
                                                         </button>
                                                     </div>
                                                 );
@@ -2526,11 +2607,11 @@ export function FindSupplierModal({
                                                     type="button"
                                                     onClick={() => handleAddAsPotentialSupplier(selectedBusiness)}
                                                     disabled={savingSupplierId === String(selectedBusiness.id)}
-                                                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ml-1 ${
+                                                    className={
                                                         isSaved
-                                                            ? 'bg-emerald-600 text-white'
-                                                            : 'bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white shadow-lg shadow-pink-500/30'
-                                                    }`}
+                                                            ? 'px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ml-1 bg-emerald-600 text-white cursor-default'
+                                                            : `${NEU_BTN_PRIMARY} px-3 py-1.5 text-xs font-bold ml-1`
+                                                    }
                                                 >
                                                     {isSaved ? (
                                                         <>
@@ -2554,11 +2635,11 @@ export function FindSupplierModal({
 
                     {/* Modal Footer (hidden in Full Map mode to maximize map canvas) */}
                     {!isFullMap && (
-                        <div className="px-3 sm:px-6 py-2.5 sm:py-4 border-t border-white/80 dark:border-white/[0.05] bg-[#ebf0f7] dark:bg-[#141624] flex items-center justify-between gap-2 sm:gap-3 shrink-0 flex-wrap">
-                            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        <div className="px-4 sm:px-6 py-3 border-t border-slate-200/60 dark:border-white/[0.06] bg-[#f0f3f8] dark:bg-[#161722] flex items-center justify-between gap-2 sm:gap-3 shrink-0 flex-wrap">
+                            <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                                 <Building2 className="w-4 h-4 text-pink-500" />
                                 <span>
-                                    Search Anchor: <strong>{activeCenterCoords.name}</strong> ({activeCenterCoords.latitude.toFixed(4)}, {activeCenterCoords.longitude.toFixed(4)})
+                                    Search Anchor: <strong className="text-slate-700 dark:text-slate-200">{activeCenterCoords.name}</strong> ({activeCenterCoords.latitude.toFixed(4)}, {activeCenterCoords.longitude.toFixed(4)})
                                 </span>
                             </div>
 
@@ -2566,16 +2647,35 @@ export function FindSupplierModal({
                                 <button
                                     type="button"
                                     onClick={onClose}
-                                    className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] text-slate-700 dark:text-slate-300 font-bold text-xs shadow-[-3px_-3px_8px_rgba(255,255,255,0.85),_3px_3px_8px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_6px_rgba(255,255,255,0.02),_3px_3px_8px_rgba(0,0,0,0.65)] hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all cursor-pointer border border-white/60 dark:border-white/[0.04] text-center"
+                                    className={`${NEU_BTN} flex-1 sm:flex-none px-4 sm:px-5 py-2 text-xs font-semibold`}
                                 >
                                     Close
                                 </button>
 
                                 {selectedBusiness && (() => {
+                                    const arch = findArchivedSupplierMatch(selectedBusiness, dbSuppliers);
                                     const off = findOfficialSupplierMatch(selectedBusiness, dbSuppliers);
                                     const isOff = Boolean(off);
                                     const offers = checkSupplierOffersItem(selectedBusiness, currentItemNameForOffer, currentItemCatForOffer, off);
                                     const isSaved = isBusinessAlreadySaved(selectedBusiness);
+
+                                    if (arch) {
+                                        return (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRestoreArchivedSupplier(selectedBusiness, arch)}
+                                                disabled={restoringSupplierId === String(selectedBusiness.id)}
+                                                className="flex-1 sm:flex-none px-4 sm:px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950 disabled:opacity-50"
+                                            >
+                                                <ArchiveRestore className="w-4 h-4" />
+                                                <span>
+                                                    {restoringSupplierId === String(selectedBusiness.id)
+                                                        ? 'Restoring...'
+                                                        : 'Restore Supplier'}
+                                                </span>
+                                            </button>
+                                        );
+                                    }
 
                                     if (isOff) {
                                         return (
@@ -2583,7 +2683,7 @@ export function FindSupplierModal({
                                                 <button
                                                     type="button"
                                                     onClick={() => handleInquireSupplier(selectedBusiness)}
-                                                    className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 rounded-2xl text-xs font-black shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_10px_rgba(245,158,11,0.45)] transition-all flex items-center justify-center gap-1.5 cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950"
+                                                    className="flex-1 sm:flex-none px-4 sm:px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950"
                                                 >
                                                     <MessageSquare className="w-4 h-4" />
                                                     <span>Inquire</span>
@@ -2591,7 +2691,7 @@ export function FindSupplierModal({
                                                 <button
                                                     type="button"
                                                     onClick={() => handleOrderFromOfficialSupplier(selectedBusiness, off)}
-                                                    className="flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 rounded-2xl text-xs font-black shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_10px_rgba(37,99,235,0.45)] transition-all flex items-center justify-center gap-1.5 cursor-pointer bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white"
+                                                    className="flex-1 sm:flex-none px-4 sm:px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white"
                                                 >
                                                     <ShoppingCart className="w-4 h-4" />
                                                     <span>Order (Official)</span>
@@ -2605,11 +2705,11 @@ export function FindSupplierModal({
                                             type="button"
                                             onClick={() => handleAddAsPotentialSupplier(selectedBusiness)}
                                             disabled={savingSupplierId === String(selectedBusiness.id)}
-                                            className={`flex-1 sm:flex-none px-4 sm:px-5 py-2 sm:py-2.5 rounded-2xl text-xs font-black shadow-[-2px_-2px_6px_rgba(255,255,255,0.25),_3px_3px_10px_rgba(244,63,94,0.45)] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                                            className={
                                                 isSaved
-                                                    ? 'bg-emerald-600 text-white'
-                                                    : 'bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white'
-                                            }`}
+                                                    ? 'flex-1 sm:flex-none px-4 sm:px-5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 bg-emerald-600 text-white cursor-default'
+                                                    : `${NEU_BTN_PRIMARY} flex-1 sm:flex-none px-4 sm:px-5 py-2 text-xs font-bold`
+                                            }
                                         >
                                             {isSaved ? (
                                                 <>
@@ -2633,20 +2733,20 @@ export function FindSupplierModal({
 
             {/* View All Matching Suppliers Full Modal */}
             {isViewAllOpen && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
-                    <div className="bg-[#ebf0f7] dark:bg-[#12141f] rounded-[32px] shadow-[-16px_-16px_36px_rgba(255,255,255,0.9),_20px_20px_48px_rgba(0,0,0,0.85)] border border-white/90 dark:border-white/[0.08] flex flex-col w-full max-w-6xl h-[92vh] max-h-[900px] overflow-hidden my-auto animate-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
+                    <div className={`${NEU_SHELL} rounded-3xl flex flex-col w-full max-w-6xl h-[92vh] max-h-[900px] overflow-hidden my-auto animate-in zoom-in-95 duration-200`}>
                         {/* View All Header */}
-                        <div className="px-6 py-4 border-b border-white/80 dark:border-white/[0.05] bg-[#ebf0f7]/90 dark:bg-[#141624]/90 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+                        <div className="px-6 py-4 border-b border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
                             <div className="flex items-center gap-3">
-                                <div className="w-11 h-11 rounded-2xl bg-pink-600 text-white flex items-center justify-center shadow-[-3px_-3px_8px_rgba(255,255,255,0.8),_4px_4px_10px_rgba(219,39,119,0.4)] shrink-0">
+                                <div className={`${NEU_ICON_WELL} w-11 h-11 text-pink-500`}>
                                     <Grid className="w-5 h-5" />
                                 </div>
                                 <div>
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                                            ALL SOURCED & MATCHING SUPPLIERS
+                                        <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                                            All Sourced &amp; Matching Suppliers
                                         </h2>
-                                        <span className="px-2.5 py-0.5 rounded-xl text-xs font-black bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20">
+                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-pink-500/10 text-pink-600 dark:text-pink-400">
                                             {viewAllBusinesses.length} of {allBusinesses.length} {allBusinesses.length === 1 ? 'store' : 'stores'}
                                         </span>
                                     </div>
@@ -2659,7 +2759,7 @@ export function FindSupplierModal({
                             <button
                                 type="button"
                                 onClick={() => setIsViewAllOpen(false)}
-                                className="p-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 shadow-[-3px_-3px_8px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_6px_rgba(255,255,255,0.02),_3px_3px_8px_rgba(0,0,0,0.6)] active:shadow-[inset_2px_2px_4px_rgba(163,177,198,0.4)] transition-all cursor-pointer border border-white/60 dark:border-white/[0.04]"
+                                className={`${NEU_BTN} w-10 h-10 text-slate-500 hover:text-rose-500 dark:hover:text-rose-400`}
                                 aria-label="Close View All Modal"
                             >
                                 <X className="w-5 h-5" />
@@ -2667,7 +2767,7 @@ export function FindSupplierModal({
                         </div>
 
                         {/* Filter Controls Bar within View All */}
-                        <div className="p-4 border-b border-white/80 dark:border-white/[0.05] bg-[#ebf0f7] dark:bg-[#131522] space-y-3 shrink-0">
+                        <div className="px-6 py-3.5 border-b border-slate-200/60 dark:border-white/[0.06] space-y-3 shrink-0">
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
                                 {/* Search Filter */}
                                 <div className="sm:col-span-5 relative">
@@ -2677,7 +2777,7 @@ export function FindSupplierModal({
                                         placeholder="Filter by store name, address, or products..."
                                         value={resultsSearchTerm}
                                         onChange={(e) => setResultsSearchTerm(e.target.value)}
-                                        className="w-full pl-9 pr-8 py-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-2px_-2px_5px_rgba(255,255,255,0.03)] border border-white/60 dark:border-white/[0.03] text-xs font-semibold text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-pink-500/40"
+                                        className={`${NEU_INPUT} w-full pl-9 pr-8 py-2 text-xs font-semibold`}
                                     />
                                     {resultsSearchTerm && (
                                         <button
@@ -2691,7 +2791,7 @@ export function FindSupplierModal({
                                 </div>
 
                                 {/* Match Level Filter Tabs */}
-                                <div className="sm:col-span-4 flex items-center bg-[#e2e8f0] dark:bg-[#161826] p-1 rounded-2xl shadow-[inset_1px_1px_3px_rgba(163,177,198,0.3)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5)]">
+                                <div className={`${NEU_WELL} sm:col-span-4 flex items-center p-1 rounded-2xl`}>
                                     {[
                                         { label: 'All', val: 'all' },
                                         { label: 'Direct Matches', val: 'exact' },
@@ -2702,9 +2802,9 @@ export function FindSupplierModal({
                                             key={tab.val}
                                             type="button"
                                             onClick={() => setViewAllMatchFilter(tab.val)}
-                                            className={`flex-1 py-1 rounded-xl text-[10px] font-black transition-all cursor-pointer ${
+                                            className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
                                                 viewAllMatchFilter === tab.val
-                                                    ? 'bg-pink-600 text-white shadow-xs'
+                                                    ? 'bg-pink-500 text-white shadow-sm'
                                                     : 'text-slate-600 dark:text-slate-400 hover:text-pink-600'
                                             }`}
                                         >
@@ -2714,33 +2814,35 @@ export function FindSupplierModal({
                                 </div>
 
                                 {/* Sort By Toggle */}
-                                <div className="sm:col-span-3 flex items-center justify-end gap-1.5">
+                                <div className="sm:col-span-3 flex items-center justify-end gap-2">
                                     <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
                                         <ArrowUpDown className="w-3 h-3 text-pink-500" />
                                         <span>Sort:</span>
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setViewAllSortBy('distance')}
-                                        className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black transition-all cursor-pointer ${
-                                            viewAllSortBy === 'distance'
-                                                ? 'bg-pink-600 text-white shadow-sm'
-                                                : 'bg-[#ebf0f7] dark:bg-[#161826] text-slate-600 dark:text-slate-300 border border-white/60 dark:border-white/[0.04]'
-                                        }`}
-                                    >
-                                        Proximity
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setViewAllSortBy('name')}
-                                        className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black transition-all cursor-pointer ${
-                                            viewAllSortBy === 'name'
-                                                ? 'bg-pink-600 text-white shadow-sm'
-                                                : 'bg-[#ebf0f7] dark:bg-[#161826] text-slate-600 dark:text-slate-300 border border-white/60 dark:border-white/[0.04]'
-                                        }`}
-                                    >
-                                        Name A-Z
-                                    </button>
+                                    <div className={`${NEU_WELL} inline-flex items-center p-1 rounded-xl gap-0.5`}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewAllSortBy('distance')}
+                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                                viewAllSortBy === 'distance'
+                                                    ? 'bg-pink-500 text-white shadow-sm'
+                                                    : 'text-slate-600 dark:text-slate-300'
+                                            }`}
+                                        >
+                                            Proximity
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewAllSortBy('name')}
+                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                                viewAllSortBy === 'name'
+                                                    ? 'bg-pink-500 text-white shadow-sm'
+                                                    : 'text-slate-600 dark:text-slate-300'
+                                            }`}
+                                        >
+                                            Name A-Z
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2750,7 +2852,7 @@ export function FindSupplierModal({
                             {viewAllBusinesses.length === 0 ? (
                                 <div className="py-20 text-center text-xs text-slate-400 space-y-3">
                                     <AlertCircle className="w-10 h-10 mx-auto text-amber-500 mb-1" />
-                                    <p className="font-extrabold text-slate-800 dark:text-slate-200 text-base">No matching suppliers found</p>
+                                    <p className="font-bold text-slate-800 dark:text-slate-200 text-base">No matching suppliers found</p>
                                     <p className="text-xs text-slate-500 max-w-sm mx-auto">Try clearing your search terms or relaxing match level filters.</p>
                                     <button
                                         type="button"
@@ -2759,7 +2861,7 @@ export function FindSupplierModal({
                                             setViewAllMatchFilter('all');
                                             setDistanceFilter('all');
                                         }}
-                                        className="px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+                                        className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs font-bold`}
                                     >
                                         Reset Filters
                                     </button>
@@ -2773,24 +2875,24 @@ export function FindSupplierModal({
                                         return (
                                             <div
                                                 key={`viewall-${b.id}-${idx}`}
-                                                className={`p-4 sm:p-5 rounded-2xl transition-all flex flex-col justify-between space-y-3.5 shadow-none ${
+                                                className={`${NEU_SUBCARD} p-4 sm:p-5 transition-all flex flex-col justify-between space-y-3.5 ${
                                                     isSelected
-                                                        ? 'bg-pink-50/60 dark:bg-pink-950/20 border-2 border-pink-500 ring-2 ring-pink-500/20'
-                                                        : 'bg-white dark:bg-[#161826] border border-slate-200 dark:border-slate-800 hover:border-pink-300 dark:hover:border-pink-800'
+                                                        ? 'ring-2 ring-pink-500/60 border-pink-400/60'
+                                                        : 'hover:border-pink-300/60 dark:hover:border-pink-800/50'
                                                 }`}
                                             >
                                                 {/* Top Card Header */}
                                                 <div className="space-y-1.5">
                                                     <div className="flex items-start justify-between gap-2">
-                                                        <h3 className="text-sm font-black text-slate-900 dark:text-white leading-snug">
+                                                        <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                                                             {b.name}
                                                         </h3>
-                                                        <span className={`px-2.5 py-1 rounded-xl text-[10px] font-black shrink-0 ${
+                                                        <span className={`px-2.5 py-1 rounded-xl text-[10px] font-bold shrink-0 ${
                                                             b.distanceKm <= 5
-                                                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                                                                 : b.distanceKm <= 15
-                                                                ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                                                                : 'bg-[#e2e8f0] dark:bg-[#1a1c2c] text-slate-700 dark:text-slate-300'
+                                                                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                                                                : 'bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300'
                                                         }`}>
                                                             {b.distanceKm} km away
                                                         </span>
@@ -2798,29 +2900,29 @@ export function FindSupplierModal({
 
                                                     <div className="flex items-center gap-1.5 flex-wrap">
                                                         {b.matchLevel === 'exact' ? (
-                                                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-pink-500 text-white shadow-xs shadow-pink-500/40 inline-flex items-center gap-1">
+                                                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-pink-500 text-white inline-flex items-center gap-1">
                                                                 <Sparkles className="w-2.5 h-2.5" />
                                                                 Direct Match
                                                             </span>
                                                         ) : b.matchLevel === 'category' ? (
-                                                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 inline-flex items-center gap-1">
+                                                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1">
                                                                 <Tag className="w-2.5 h-2.5" />
                                                                 Category Match
                                                             </span>
                                                         ) : (
-                                                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
+                                                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
                                                                 <Compass className="w-2.5 h-2.5" />
                                                                 Possible Supplier
                                                             </span>
                                                         )}
-                                                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-[#e2e8f0]/80 dark:bg-[#1e2030] text-slate-600 dark:text-slate-300">
+                                                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300">
                                                             {b.category || 'Commercial Store'}
                                                         </span>
                                                     </div>
                                                 </div>
 
                                                 {/* Details */}
-                                                <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 bg-slate-50 dark:bg-[#131522] p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                                                <div className={`${NEU_WELL} text-xs text-slate-600 dark:text-slate-300 space-y-1.5 p-3 rounded-xl`}>
                                                     {b.location && (
                                                         <div className="flex items-start gap-2">
                                                             <MapPin className="w-3.5 h-3.5 text-pink-500 shrink-0 mt-0.5" />
@@ -2852,23 +2954,44 @@ export function FindSupplierModal({
                                                 </div>
 
                                                 {/* Card Bottom Actions */}
-                                                <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200/60 dark:border-white/[0.04]">
+                                                <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200/60 dark:border-white/[0.06]">
                                                     <button
                                                         type="button"
                                                         onClick={() => {
                                                             handleSelectBusiness(b);
                                                             setIsViewAllOpen(false);
                                                         }}
-                                                        className="px-3 py-2 rounded-xl bg-[#ebf0f7] dark:bg-[#181a26] text-slate-700 dark:text-slate-300 hover:text-pink-600 text-xs font-bold shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.02),_2px_2px_5px_rgba(0,0,0,0.6)] border border-white/60 dark:border-white/[0.04] transition-all flex items-center gap-1.5 cursor-pointer"
+                                                        className={`${NEU_BTN} px-3 py-2 text-xs font-semibold`}
                                                     >
                                                         <Navigation className="w-3.5 h-3.5 text-pink-500" />
                                                         <span>Pin on Map</span>
                                                     </button>
 
                                                     {(() => {
+                                                        const arch = findArchivedSupplierMatch(b, dbSuppliers);
                                                         const off = findOfficialSupplierMatch(b, dbSuppliers);
                                                         const isOff = Boolean(off);
                                                         const offers = checkSupplierOffersItem(b, currentItemNameForOffer, currentItemCatForOffer, off);
+
+                                                        if (arch) {
+                                                            return (
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className="px-2 py-1 rounded-xl text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
+                                                                        <Archive className="w-3 h-3" />
+                                                                        Archived
+                                                                    </span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleRestoreArchivedSupplier(b, arch)}
+                                                                        disabled={restoringSupplierId === String(b.id)}
+                                                                        className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950 disabled:opacity-50"
+                                                                    >
+                                                                        <ArchiveRestore className="w-3.5 h-3.5" />
+                                                                        <span>Restore Supplier</span>
+                                                                    </button>
+                                                                </div>
+                                                            );
+                                                        }
 
                                                         if (isOff) {
                                                             return (
@@ -2879,7 +3002,7 @@ export function FindSupplierModal({
                                                                             setIsViewAllOpen(false);
                                                                             handleInquireSupplier(b);
                                                                         }}
-                                                                        className="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-[-2px_-2px_5px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(245,158,11,0.3)]"
+                                                                        className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-amber-500 hover:bg-amber-600 text-slate-950"
                                                                     >
                                                                         <MessageSquare className="w-3.5 h-3.5" />
                                                                         <span>Inquire</span>
@@ -2890,10 +3013,10 @@ export function FindSupplierModal({
                                                                             setIsViewAllOpen(false);
                                                                             handleOrderFromOfficialSupplier(b, off);
                                                                         }}
-                                                                        className="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(37,99,235,0.3)]"
+                                                                        className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white"
                                                                     >
                                                                         <ShoppingCart className="w-3.5 h-3.5" />
-                                                                        <span>Order(Official supplier)</span>
+                                                                        <span>Order (Official supplier)</span>
                                                                     </button>
                                                                 </div>
                                                             );
@@ -2904,11 +3027,11 @@ export function FindSupplierModal({
                                                                 type="button"
                                                                 onClick={() => handleAddAsPotentialSupplier(b)}
                                                                 disabled={savingSupplierId === String(b.id)}
-                                                                className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                                                                className={
                                                                     isSaved
-                                                                        ? 'bg-emerald-600 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(16,185,129,0.3)]'
-                                                                        : 'bg-pink-600 hover:bg-pink-500 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.2),_2px_2px_6px_rgba(244,63,94,0.4)]'
-                                                                }`}
+                                                                        ? 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-emerald-600 text-white cursor-default'
+                                                                        : `${NEU_BTN_PRIMARY} px-3.5 py-2 text-xs font-bold`
+                                                                }
                                                             >
                                                                 {savingSupplierId === String(b.id) ? (
                                                                     <>
@@ -2938,14 +3061,14 @@ export function FindSupplierModal({
                         </div>
 
                         {/* View All Footer */}
-                        <div className="px-6 py-3.5 border-t border-white/80 dark:border-white/[0.05] bg-[#ebf0f7] dark:bg-[#141624] flex items-center justify-between gap-3 shrink-0">
-                            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+                        <div className="px-6 py-3.5 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                                 Showing <strong>{viewAllBusinesses.length}</strong> suppliers for Purchase Request #{request.request_number || request.id}
                             </span>
                             <button
                                 type="button"
                                 onClick={() => setIsViewAllOpen(false)}
-                                className="px-5 py-2 rounded-xl bg-[#ebf0f7] dark:bg-[#161826] text-slate-700 dark:text-slate-300 font-bold text-xs shadow-[-3px_-3px_8px_rgba(255,255,255,0.85),_3px_3px_8px_rgba(163,177,198,0.4)] dark:shadow-[-2px_-2px_6px_rgba(255,255,255,0.02),_3px_3px_8px_rgba(0,0,0,0.65)] hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all cursor-pointer border border-white/60 dark:border-white/[0.04]"
+                                className={`${NEU_BTN} px-5 py-2 text-xs font-semibold`}
                             >
                                 Close View
                             </button>

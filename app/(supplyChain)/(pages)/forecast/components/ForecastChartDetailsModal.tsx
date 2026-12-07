@@ -2,9 +2,17 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Portal from "../../../components/client/Portal";
-import { AppButton } from "../../../components/ui/AppButton";
 import { StatusBadge, type BadgeTone } from "../../../components/ui/StatusBadge";
 import Link from "next/link";
+import {
+    NEU_MODAL_SHELL,
+    NEU_SUBCARD,
+    NEU_WELL,
+    NEU_INPUT,
+    NEU_BTN,
+    NEU_BTN_PRIMARY,
+    NEU_ICON_WELL,
+} from "../lib/forecastNeuStyles";
 
 export type ForecastChartDomain = "dashboard" | "consumption" | "movement" | "table";
 
@@ -46,6 +54,7 @@ export default function ForecastChartDetailsModal({
     const [typeFilter, setTypeFilter] = useState<string>("all");
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
+    const [showMethodology, setShowMethodology] = useState(false);
 
     // Sync active domain when modal is opened or initialDomain changes
     useEffect(() => {
@@ -54,6 +63,7 @@ export default function ForecastChartDetailsModal({
             setCurrentPage(1);
             setSearchQuery("");
             setTypeFilter("all");
+            setShowMethodology(false);
         }
     }, [isOpen, initialDomain]);
 
@@ -233,6 +243,17 @@ export default function ForecastChartDetailsModal({
         return filteredPoints.slice(start, start + pageSize);
     }, [filteredPoints, currentPage, pageSize]);
 
+    const visiblePageNumbers = useMemo(() => {
+        const maxButtons = 5;
+        if (totalPages <= maxButtons) {
+            return Array.from({ length: totalPages }, (_, i) => i + 1);
+        }
+        let start = Math.max(1, currentPage - 2);
+        const end = Math.min(totalPages, start + maxButtons - 1);
+        start = Math.max(1, end - maxButtons + 1);
+        return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+    }, [totalPages, currentPage]);
+
     // Domain descriptions of how the chart solves demand volatility
     const domainDetails = useMemo(() => {
         switch (activeDomain) {
@@ -348,184 +369,201 @@ export default function ForecastChartDetailsModal({
 
     return (
         <Portal>
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 dark:bg-black/80 backdrop-blur-md animate-fadeIn">
+            <div
+                className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 dark:bg-black/75 backdrop-blur-md animate-fadeIn"
+                onClick={(e) => {
+                    if (e.target === e.currentTarget) onClose();
+                }}
+            >
                 <div
-                    className="relative w-full max-w-5xl max-h-[92vh] flex flex-col rounded-3xl bg-[#ebf0f7] dark:bg-[#161722] border-2 border-white/90 dark:border-white/10 shadow-none overflow-hidden"
+                    className={`${NEU_MODAL_SHELL} relative w-full max-w-5xl max-h-[90vh] flex flex-col`}
                     onClick={(e) => e.stopPropagation()}
+                    data-lenis-prevent
                 >
                     {/* Top Header */}
-                    <div className="p-4 sm:p-5 border-b border-slate-200/60 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-3 bg-[#ebf0f7]/80 dark:bg-[#14151e]/80 shrink-0">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-2xl bg-pink-500 text-white flex items-center justify-center shrink-0">
-                                <i className={`fas ${domainDetails.icon} text-base`} />
+                    <div className="p-4 sm:p-5 border-b border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className={`w-10 h-10 ${NEU_ICON_WELL} text-pink-500 text-base`}>
+                                <i className={`fas ${domainDetails.icon}`} />
                             </div>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight">
-                                        {domainDetails.title}
-                                    </h3>
-                                    <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800">
-                                        {domainDetails.tag}
-                                    </span>
-                                </div>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                    Detailed chart data, daily numbers, and live stock movement
+                            <div className="min-w-0">
+                                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-tight truncate">
+                                    {domainDetails.title}
+                                </h3>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                    Inspect underlying values, bounds, and status
                                 </p>
                             </div>
                         </div>
 
-                        {/* Top Controls: Realtime badge & Close */}
-                        <div className="flex items-center gap-2">
-                            {/* Close Modal Button */}
-                            <button
-                                type="button"
-                                onClick={onClose}
-                                className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#1b1c28] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_4px_rgba(166,175,195,0.3),-2px_-2px_4px_rgba(255,255,255,0.9)] dark:shadow-[2px_2px_4px_rgba(0,0,0,0.5)] flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer"
-                                title="Close modal"
-                            >
-                                <i className="fas fa-times text-xs" />
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className={`${NEU_BTN} w-9 h-9`}
+                            title="Close modal"
+                            aria-label="Close modal"
+                        >
+                            <i className="fas fa-times text-xs" />
+                        </button>
                     </div>
 
-                    {/* Domain Switch Tabs */}
-                    <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center gap-1.5 overflow-x-auto scrollbar-none bg-[#ebf0f7]/60 dark:bg-[#141520]/60 shrink-0">
-                        {[
-                            { key: "dashboard", label: "Demand Time-Series", icon: "fa-chart-line" },
-                            { key: "consumption", label: "Consumption Trends", icon: "fa-dolly" },
-                            { key: "movement", label: "Movement Velocity", icon: "fa-arrows-up-down" },
-                            { key: "table", label: "Stockout & Deficit Risks", icon: "fa-table-list" },
-                        ].map((tab) => (
-                            <button
-                                key={tab.key}
-                                type="button"
-                                onClick={() => {
-                                    setActiveDomain(tab.key as ForecastChartDomain);
-                                    setCurrentPage(1);
-                                }}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                                    activeDomain === tab.key
-                                        ? "bg-pink-500 text-white"
-                                        : "bg-[#ebf0f7] dark:bg-[#191a26] text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/[0.04] hover:text-slate-900 dark:hover:text-white"
-                                }`}
-                            >
-                                <i className={`fas ${tab.icon} text-[10px]`} />
-                                <span>{tab.label}</span>
-                            </button>
-                        ))}
+                    {/* Domain Switcher */}
+                    <div className="px-4 sm:px-5 py-3 border-b border-slate-200/60 dark:border-white/[0.06] shrink-0 overflow-x-auto no-scrollbar">
+                        <div className={`${NEU_WELL} p-1 rounded-2xl inline-flex items-center gap-1`}>
+                            {[
+                                { key: "dashboard", label: "Overview Chart", icon: "fa-chart-line" },
+                                { key: "consumption", label: "Usage History", icon: "fa-dolly" },
+                                { key: "movement", label: "Stock Movement", icon: "fa-arrows-up-down" },
+                                { key: "table", label: "Item Predictions", icon: "fa-table-list" },
+                            ].map((tab) => (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveDomain(tab.key as ForecastChartDomain);
+                                        setCurrentPage(1);
+                                        setTypeFilter("all");
+                                    }}
+                                    className={`px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                                        activeDomain === tab.key
+                                            ? "bg-pink-500 text-white font-bold shadow-[2px_2px_6px_rgba(236,72,153,0.28)]"
+                                            : "text-slate-600 dark:text-slate-300 font-semibold hover:text-slate-900 dark:hover:text-white hover:bg-[#f0f3f8]/80 dark:hover:bg-[#1b1c28]/80"
+                                    }`}
+                                >
+                                    <i className={`fas ${tab.icon} text-[10px]`} />
+                                    <span>{tab.label}</span>
+                                </button>
+                            ))}
+                        </div>
                     </div>
 
                     {/* Scrollable Content Body */}
-                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-                        {/* Section 1: How This Chart Solves Demand Volatility & Prevents Stockouts */}
-                        <div className="p-4 sm:p-5 rounded-2xl bg-white/70 dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.2),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)] space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-800 pb-3">
-                                <div>
-                                    <h4 className="text-xs font-black uppercase tracking-wider text-pink-600 dark:text-pink-400 flex items-center gap-2">
-                                        <i className="fas fa-microchip" />
-                                        Logistics Engine Architecture & Solution Framework
-                                    </h4>
-                                    <p className="text-xs text-slate-600 dark:text-slate-300 font-medium mt-0.5">
-                                        How this model resolves inventory deficits and guarantees uninterrupted supply line continuity:
-                                    </p>
+                    <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+                        {/* 4-Stat KPI Strip */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            {domainDetails.stats.map((stat, sIdx) => (
+                                <div key={sIdx} className={`${NEU_SUBCARD} px-4 py-3`}>
+                                    <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 block">
+                                        {stat.label}
+                                    </span>
+                                    <strong className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white font-mono mt-1 block truncate">
+                                        {stat.value}
+                                    </strong>
                                 </div>
-                                <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 font-bold border border-pink-200 dark:border-pink-900">
-                                    Zero Stockout Objective (SLA &ge; 95%)
-                                </span>
-                            </div>
-
-                            {/* 3 Pillars of Solution Grid */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                {domainDetails.howItSolves.map((item, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="p-3.5 rounded-xl bg-[#ebf0f7]/80 dark:bg-[#181926] border border-white/80 dark:border-white/[0.04] shadow-[2px_2px_5px_rgba(166,175,195,0.2)] flex flex-col justify-between"
-                                    >
-                                        <div>
-                                            <div className="flex items-center gap-2 mb-1.5">
-                                                <span className="w-5 h-5 rounded-full bg-pink-500/10 dark:bg-pink-500/20 text-pink-600 dark:text-pink-400 text-[10px] font-black flex items-center justify-center shrink-0">
-                                                    0{idx + 1}
-                                                </span>
-                                                <h5 className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
-                                                    {item.headline}
-                                                </h5>
-                                            </div>
-                                            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                                                {item.body}
-                                            </p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-
-                            {/* Key Operational Parameters Strip */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-800">
-                                {domainDetails.stats.map((stat, sIdx) => (
-                                    <div key={sIdx} className="p-2 rounded-lg bg-[#ebf0f7]/50 dark:bg-[#161722] text-center">
-                                        <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                                            {stat.label}
-                                        </span>
-                                        <strong className="text-xs font-extrabold text-slate-800 dark:text-slate-200 font-mono">
-                                            {stat.value}
-                                        </strong>
-                                    </div>
-                                ))}
-                            </div>
+                            ))}
                         </div>
 
-                        {/* Section 2: Paginated Data Breakdown */}
+                        {/* Collapsible Model Notes */}
+                        <div className={`${NEU_WELL} rounded-2xl overflow-hidden`}>
+                            <button
+                                type="button"
+                                onClick={() => setShowMethodology((prev) => !prev)}
+                                className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#f0f3f8]/40 dark:hover:bg-[#161722]/40 transition-colors cursor-pointer"
+                                aria-expanded={showMethodology}
+                            >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    <i className="fas fa-microchip text-pink-500 text-xs shrink-0" />
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                                        Model Notes &amp; Methodology
+                                    </span>
+                                    <span className="hidden sm:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#f0f3f8] dark:bg-[#161722] text-pink-600 dark:text-pink-400 shrink-0">
+                                        {domainDetails.tag}
+                                    </span>
+                                </div>
+                                <i
+                                    className={`fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 shrink-0 ${
+                                        showMethodology ? "rotate-180 text-pink-500" : ""
+                                    }`}
+                                />
+                            </button>
+
+                            {showMethodology && (
+                                <div className="px-4 pb-4 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2">
+                                        {domainDetails.howItSolves.map((item, idx) => (
+                                            <div key={idx} className={`${NEU_SUBCARD} p-3.5 space-y-1.5`}>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="w-5 h-5 rounded-full bg-pink-500/15 text-pink-600 dark:text-pink-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                                        {idx + 1}
+                                                    </span>
+                                                    <h5 className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                                                        {item.headline}
+                                                    </h5>
+                                                </div>
+                                                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                                    {item.body}
+                                                </p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Data Breakdown Section */}
                         <div className="space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5">
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
                                         <i className="fas fa-table-list text-pink-500" />
-                                        Plotted Data Points & Projection Breakdown
+                                        <span>Data Breakdown</span>
                                     </h4>
-                                    <span className="text-[11px] text-slate-500">
-                                        Inspect every underlying time-series node, confidence bounds, and recommended intervention
+                                    <span className={`${NEU_WELL} px-2.5 py-0.5 rounded-full text-[11px] font-bold font-mono text-slate-600 dark:text-slate-300`}>
+                                        {filteredPoints.length} rows
                                     </span>
                                 </div>
 
                                 {/* Search & Type Filter Controls */}
                                 <div className="flex flex-wrap items-center gap-2">
                                     <div className="relative">
-                                        <i className="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs" />
+                                        <i className="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none" />
                                         <input
                                             type="text"
-                                            placeholder="Search points..."
+                                            placeholder="Search rows..."
                                             value={searchQuery}
                                             onChange={(e) => {
                                                 setSearchQuery(e.target.value);
                                                 setCurrentPage(1);
                                             }}
-                                            className="pl-8 pr-3 py-1.5 text-xs rounded-xl bg-white/80 dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)] text-slate-800 dark:text-white w-40 sm:w-48 focus:outline-none focus:ring-1 focus:ring-pink-500"
+                                            className={`pl-8 pr-7 py-1.5 text-xs font-medium w-44 sm:w-48 ${NEU_INPUT}`}
                                         />
+                                        {searchQuery && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSearchQuery("");
+                                                    setCurrentPage(1);
+                                                }}
+                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs cursor-pointer"
+                                                title="Clear search"
+                                            >
+                                                <i className="fas fa-xmark" />
+                                            </button>
+                                        )}
                                     </div>
 
-                                    {/* Type Filter */}
                                     <select
                                         value={typeFilter}
                                         onChange={(e) => {
                                             setTypeFilter(e.target.value);
                                             setCurrentPage(1);
                                         }}
-                                        className="px-2.5 py-1.5 text-xs rounded-xl bg-white/80 dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)] text-slate-700 dark:text-slate-200 focus:outline-none"
+                                        className={`px-3 py-1.5 text-xs font-semibold cursor-pointer ${NEU_INPUT}`}
                                     >
                                         <option value="all">All Types</option>
-                                        <option value="historical">Historical Only</option>
-                                        <option value="forecast">Forecast Only</option>
-                                        <option value="consumption">Consumption Only</option>
-                                        <option value="movement">Movement Only</option>
+                                        <option value="historical">Historical</option>
+                                        <option value="forecast">Forecast</option>
+                                        <option value="consumption">Consumption</option>
+                                        <option value="movement">Movement</option>
                                     </select>
 
-                                    {/* Page Size Selector */}
                                     <select
                                         value={pageSize}
                                         onChange={(e) => {
                                             setPageSize(Number(e.target.value));
                                             setCurrentPage(1);
                                         }}
-                                        className="px-2 py-1.5 text-xs rounded-xl bg-white/80 dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)] text-slate-700 dark:text-slate-200 focus:outline-none"
+                                        className={`px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${NEU_INPUT}`}
                                     >
                                         <option value={5}>5 / page</option>
                                         <option value={10}>10 / page</option>
@@ -536,49 +574,52 @@ export default function ForecastChartDetailsModal({
                             </div>
 
                             {/* Data Points Table */}
-                            <div className="rounded-2xl border border-white/80 dark:border-white/[0.05] shadow-[inset_1px_1px_2px_rgba(166,175,195,0.25)] bg-[#ebf0f7]/70 dark:bg-[#12131b] overflow-x-auto">
+                            <div className={`${NEU_WELL} rounded-2xl overflow-x-auto`}>
                                 <table className="table-pro w-full text-left border-collapse text-xs">
                                     <thead>
-                                        <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-[#e4ebf5] dark:bg-[#171824] text-slate-600 dark:text-slate-300 font-bold text-[11px] uppercase tracking-wider">
-                                            <th className="py-2.5 px-3.5">Node / Date</th>
-                                            <th className="py-2.5 px-3.5">Data Type</th>
-                                            <th className="py-2.5 px-3.5 text-right">Primary Demand</th>
-                                            <th className="py-2.5 px-3.5 text-center">Confidence Bounds</th>
-                                            <th className="py-2.5 px-3.5 text-center">Status</th>
-                                            <th className="py-2.5 px-3.5">Intervention Recommendation</th>
+                                        <tr className="border-b border-slate-200/70 dark:border-white/[0.06] bg-[#e6ecf5] dark:bg-[#10121a] text-slate-600 dark:text-slate-400 font-bold text-[10px] uppercase tracking-wider">
+                                            <th className="py-3 px-4">Date / Item</th>
+                                            <th className="py-3 px-4">Type</th>
+                                            <th className="py-3 px-4 text-right">Demand</th>
+                                            <th className="py-3 px-4 text-center">Bounds</th>
+                                            <th className="py-3 px-4 text-center">Status</th>
+                                            <th className="py-3 px-4">Recommendation</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/60 font-medium">
+                                    <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.05] font-medium">
                                         {paginatedPoints.length === 0 ? (
                                             <tr>
-                                                <td colSpan={6} className="py-8 text-center text-slate-400 italic block w-full md:table-cell">
-                                                    <i className="fas fa-database text-xl mb-1.5 block opacity-40" />
-                                                    No matching chart data points found for this filter.
+                                                <td colSpan={6} className="py-10 text-center text-slate-400 block w-full md:table-cell">
+                                                    No matching data points found for this filter.
                                                 </td>
                                             </tr>
                                         ) : (
                                             paginatedPoints.map((pt) => (
-                                                <tr key={pt.id} className="hover:bg-pink-50/40 dark:hover:bg-pink-950/20 transition-colors">
-                                                    <td className="py-2.5 px-3.5 font-bold text-slate-900 dark:text-white whitespace-nowrap" data-label="Node / Date">
+                                                <tr
+                                                    key={pt.id}
+                                                    className="hover:bg-[#f0f3f8]/70 dark:hover:bg-[#191b27]/70 transition-colors"
+                                                >
+                                                    <td className="py-3 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap" data-label="Date / Item">
                                                         {pt.dateOrLabel}
                                                     </td>
-                                                    <td className="py-2.5 px-3.5" data-label="Data Type">
+                                                    <td className="py-3 px-4" data-label="Type">
                                                         <span
                                                             className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                                                 pt.type === "Forecast"
-                                                                    ? "bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300"
+                                                                    ? "bg-pink-500/15 text-pink-600 dark:text-pink-400"
                                                                     : pt.type === "Historical"
-                                                                    ? "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
-                                                                    : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                                                    ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
+                                                                    : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                                                             }`}
                                                         >
                                                             {pt.type}
                                                         </span>
                                                     </td>
-                                                    <td className="py-2.5 px-3.5 text-right font-black font-mono text-slate-900 dark:text-white" data-label="Primary Demand">
-                                                        {pt.primaryValue.toLocaleString()} <span className="text-[10px] text-slate-400 font-normal">{pt.unit}</span>
+                                                    <td className="py-3 px-4 text-right font-bold font-mono text-slate-900 dark:text-white" data-label="Demand">
+                                                        {pt.primaryValue.toLocaleString()}{" "}
+                                                        <span className="text-[10px] text-slate-400 font-normal">{pt.unit}</span>
                                                     </td>
-                                                    <td className="py-2.5 px-3.5 text-center font-mono text-[11px]" data-label="Confidence Bounds">
+                                                    <td className="py-3 px-4 text-center font-mono text-[11px]" data-label="Bounds">
                                                         {pt.lowerBound !== undefined && pt.upperBound !== undefined ? (
                                                             <span className="text-slate-600 dark:text-slate-300">
                                                                 [{pt.lowerBound ?? 0} – {pt.upperBound ?? 0}]
@@ -587,13 +628,13 @@ export default function ForecastChartDetailsModal({
                                                             <span className="text-slate-400">—</span>
                                                         )}
                                                     </td>
-                                                    <td className="py-2.5 px-3.5 text-center" data-label="Status">
+                                                    <td className="py-3 px-4 text-center" data-label="Status">
                                                         <StatusBadge tone={pt.tone} dot>
                                                             {pt.status}
                                                         </StatusBadge>
                                                     </td>
-                                                    <td className="py-2.5 px-3.5 text-slate-700 dark:text-slate-300 text-[11px]" data-label="Intervention Recommendation">
-                                                        {pt.recommendedAction || "None"}
+                                                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300 text-[11px]" data-label="Recommendation">
+                                                        {pt.recommendedAction || "—"}
                                                     </td>
                                                 </tr>
                                             ))
@@ -603,14 +644,19 @@ export default function ForecastChartDetailsModal({
                             </div>
 
                             {/* Pagination Controls Bar */}
-                            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                                <span className="text-xs text-slate-500 font-medium">
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                                     Showing{" "}
-                                    <b>
+                                    <b className="text-slate-800 dark:text-slate-200">
                                         {filteredPoints.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}
+                                    </b>
+                                    –
+                                    <b className="text-slate-800 dark:text-slate-200">
+                                        {Math.min(currentPage * pageSize, filteredPoints.length)}
                                     </b>{" "}
-                                    to <b>{Math.min(currentPage * pageSize, filteredPoints.length)}</b> of{" "}
-                                    <b>{filteredPoints.length}</b> total data points
+                                    of <b className="text-slate-800 dark:text-slate-200">{filteredPoints.length}</b> · Page{" "}
+                                    <b className="text-slate-800 dark:text-slate-200">{currentPage}</b> of{" "}
+                                    <b className="text-slate-800 dark:text-slate-200">{totalPages}</b>
                                 </span>
 
                                 <div className="flex items-center gap-1.5">
@@ -618,43 +664,37 @@ export default function ForecastChartDetailsModal({
                                         type="button"
                                         onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                                         disabled={currentPage <= 1}
-                                        className="px-2.5 py-1 rounded-xl text-xs font-bold bg-[#ebf0f7] dark:bg-[#1b1c28] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_4px_rgba(166,175,195,0.25)] text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-200 transition-all cursor-pointer"
+                                        className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                                     >
-                                        <i className="fas fa-chevron-left text-[9px] mr-1" />
-                                        Prev
+                                        <i className="fas fa-chevron-left text-[9px]" />
+                                        <span>Prev</span>
                                     </button>
 
-                                    <div className="flex items-center gap-1 px-1">
-                                        {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
-                                            const pageNum = i + 1;
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    type="button"
-                                                    onClick={() => setCurrentPage(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                                        currentPage === pageNum
-                                                            ? "bg-pink-500 text-white shadow-xs"
-                                                            : "bg-[#ebf0f7] dark:bg-[#1b1c28] text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                                                    }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        })}
-                                        {totalPages > 5 && (
-                                            <span className="text-xs text-slate-400 px-1">... {totalPages}</span>
-                                        )}
+                                    <div className={`inline-flex items-center gap-1 ${NEU_WELL} p-1 rounded-xl`}>
+                                        {visiblePageNumbers.map((pageNum) => (
+                                            <button
+                                                key={pageNum}
+                                                type="button"
+                                                onClick={() => setCurrentPage(pageNum)}
+                                                className={`w-7 h-7 rounded-lg text-xs transition-all cursor-pointer ${
+                                                    currentPage === pageNum
+                                                        ? "bg-pink-500 text-white font-bold shadow-[2px_2px_6px_rgba(236,72,153,0.28)]"
+                                                        : "text-slate-600 dark:text-slate-300 font-semibold hover:text-slate-900 dark:hover:text-white"
+                                                }`}
+                                            >
+                                                {pageNum}
+                                            </button>
+                                        ))}
                                     </div>
 
                                     <button
                                         type="button"
                                         onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                                         disabled={currentPage >= totalPages}
-                                        className="px-2.5 py-1 rounded-xl text-xs font-bold bg-[#ebf0f7] dark:bg-[#1b1c28] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_4px_rgba(166,175,195,0.25)] text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-200 transition-all cursor-pointer"
+                                        className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                                     >
-                                        Next
-                                        <i className="fas fa-chevron-right text-[9px] ml-1" />
+                                        <span>Next</span>
+                                        <i className="fas fa-chevron-right text-[9px]" />
                                     </button>
                                 </div>
                             </div>
@@ -662,27 +702,21 @@ export default function ForecastChartDetailsModal({
                     </div>
 
                     {/* Modal Footer */}
-                    <div className="p-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-end shrink-0 bg-[#ebf0f7]/40 dark:bg-[#14151c]/40">
-                        <div className="flex items-center gap-2">
-                            <AppButton
-                                type="button"
-                                variant="neutral"
-                                size="sm"
-                                onClick={onClose}
-                            >
-                                Close
-                            </AppButton>
-                            <Link href="/procurement">
-                                <AppButton
-                                    type="button"
-                                    variant="primary"
-                                    size="sm"
-                                >
-                                    <i className="fas fa-cart-shopping text-xs mr-1.5" />
-                                    Go to Procurement
-                                </AppButton>
-                            </Link>
-                        </div>
+                    <div className="px-5 py-4 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-end gap-2.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className={`${NEU_BTN} px-4 py-2 text-xs font-bold`}
+                        >
+                            Close
+                        </button>
+                        <Link
+                            href="/procurement"
+                            className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs font-bold`}
+                        >
+                            <i className="fas fa-cart-shopping text-[11px]" />
+                            <span>Go to Procurement</span>
+                        </Link>
                     </div>
                 </div>
             </div>

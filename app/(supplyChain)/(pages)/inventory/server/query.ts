@@ -584,6 +584,7 @@ export async function fetchSuppliers() {
             .from('suppliers')
             .select('*')
             .eq('is_active', true)
+            .or('is_archived.is.null,is_archived.eq.false')
             .order('name');
         if (error)
             throw error;
@@ -2015,10 +2016,14 @@ export async function removePotentialSupplierLinkage(params: {
             return { success: true, unlinkedOnly: true, message: 'Supplier unlinked from item.' };
         }
 
-        // If it was solely created as a transient OSM potential supplier for this single item, delete it
+        // If it was solely created as a transient OSM potential supplier for this single item, archive it instead of deleting
         const { error: delErr } = await client
             .from('suppliers')
-            .delete()
+            .update({
+                is_archived: true,
+                is_active: false,
+                updated_at: new Date().toISOString(),
+            })
             .eq('id', supplierId);
 
         if (delErr) {

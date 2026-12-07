@@ -382,49 +382,60 @@ export function AdminPurchaseOrderReviewModal({
         };
     }, [po, editQuantities]);
 
-    // Handle Admin Approval
+    // Handle Admin Approval & Issuance (Stage 2: requires prior Financial Approval)
     const handleApprove = async () => {
         if (!po) return;
+        if ((po.financial_approval || "").toLowerCase() !== "approved") {
+            toast.warning("Financial approval is required before Admin approval & issuance.");
+            return;
+        }
         setIsSubmitting(true);
         try {
-            const adminId = user.getId() || null;
-            const now = new Date().toISOString();
+            const adminName = user.getName() || "Admin";
+            const approver = user.getEmail() || user.getName() || user.getId() || "Admin";
+            const response = await fetch("/api/purchase-orders/approve-admin", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    po_id: po.id,
+                    po_number: po.po_number,
+                    admin_approval: "Approved",
+                    approved_by: approver,
+                }),
+            });
 
+            const resData = await response.json();
+            if (!resData.success) {
+                throw new Error(resData.error || "Failed to approve purchase order");
+            }
+
+            const now = new Date().toISOString();
             const updatePayload: Record<string, any> = {
                 admin_approval: "Approved",
                 admin_approved_at: now,
-                admin_approved_by: adminId,
-                status: "Pending", // Keep status as Pending upon Admin approval
+                admin_approved_by: approver,
+                status: "Issued",
                 updated_at: now,
             };
 
-            const { data, error } = await supabase
-                .from("purchase_orders")
-                .update(updatePayload)
-                .eq("id", po.id)
-                .select()
-                .single();
-
-            if (error) throw error;
-
-            // Notify Executives, Admins & Purchase Officers
+            // Notify Executives, Purchase Officers & Admins
             try {
                 await createNotification({
-                    title: `PO ${po.po_number} Approved by Admin`,
-                    message: `PO #${po.po_number} for ${po.supplier_name} (₱${Number(po.total_amount).toLocaleString()}) has been officially approved by Admin ${user.getName() || "Admin"} and is awaiting Financial Approval & Issuance.`,
+                    title: `PO ${po.po_number} Officially Issued`,
+                    message: `PO #${po.po_number} for ${po.supplier_name} (₱${Number(po.total_amount).toLocaleString()}) has received Administrative Approval from ${adminName}, is officially issued, and dispatched to the supplier.`,
                     type: "purchase_order_approved",
-                    role: ["Executive", "Superadmin", "Admin", "Purchase Officer", "Procurement Officer"],
+                    role: ["Purchase Officer", "Procurement Officer", "Executive", "Superadmin", "Admin"],
                     poRequestId: String(po.id),
                     link: `/purchase-orders?poNumber=${po.po_number}&po_id=${po.id}&action=manage`,
-                    creatorName: user.getName() || "System Admin",
+                    creatorName: adminName,
                     creatorEmail: user.getEmail() || "admin@airship.express",
                 });
             } catch (notifErr) {
                 console.warn("Could not dispatch approval notification:", notifErr);
             }
 
-            toast.success(`Purchase Order #${po.po_number} approved successfully!`);
-            onPOUpdated?.(data || { ...po, ...updatePayload });
+            toast.success(`Purchase Order #${po.po_number} approved and officially issued!`);
+            onPOUpdated?.({ ...po, ...updatePayload });
             onClose();
         } catch (err: any) {
             console.error("Error approving purchase order:", err);
@@ -624,6 +635,15 @@ export function AdminPurchaseOrderReviewModal({
                                             #{po.po_number}
                                         </span>
                                     )}
+                                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider border ${
+                                        po?.financial_approval === "Approved"
+                                            ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/50"
+                                            : po?.financial_approval === "Rejected"
+                                            ? "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800/50"
+                                            : "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800/50"
+                                    }`}>
+                                        Finance: {po?.financial_approval || "Pending"}
+                                    </span>
                                     <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider border ${
                                         po?.admin_approval === "Approved"
                                             ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/50"
@@ -1054,7 +1074,13 @@ export function AdminPurchaseOrderReviewModal({
                         </button>
 
                         {po && po.admin_approval !== "Approved" && !isEditingQty && !isRejecting && (
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex items-center gap-2.5 flex-wrap justify-end">
+                                {(po.financial_approval || "").toLowerCase() !== "approved" && (
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                        <Clock className="w-3.5 h-3.5" />
+                                        Awaiting Financial Approval first
+                                    </span>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => setIsRejecting(true)}
@@ -1068,15 +1094,15 @@ export function AdminPurchaseOrderReviewModal({
                                 <button
                                     type="button"
                                     onClick={handleApprove}
-                                    disabled={isSubmitting}
-                                    className="px-5 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-[0_2px_8px_rgba(16,185,129,0.35)] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition-all"
+                                    disabled={isSubmitting || (po.financial_approval || "").toLowerCase() !== "approved"}
+                                    className="px-5 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-[0_2px_8px_rgba(16,185,129,0.35)] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all"
                                 >
                                     {isSubmitting ? (
                                         <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                                     ) : (
                                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-200" />
                                     )}
-                                    <span>Approve Purchase Order</span>
+                                    <span>Approve &amp; Issue PO</span>
                                 </button>
                             </div>
                         )}

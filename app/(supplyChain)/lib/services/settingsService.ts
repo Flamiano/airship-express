@@ -130,14 +130,14 @@ export const DEFAULT_PAGE_PERMISSIONS: PagePermission[] = [
         label: 'User Activities',
         description: 'Audit logs, active sessions, and blocked device management',
         section: 'Others',
-        allowedRoles: ['Superadmin', 'Executive'],
+        allowedRoles: ['Superadmin', 'Executive', 'Admin'],
     },
     {
         route: '/settings',
         label: 'Settings',
         description: 'Inactivity timeouts, role access policies, and system preferences',
         section: 'Others',
-        allowedRoles: ['Superadmin', 'Executive'],
+        allowedRoles: ['Superadmin', 'Executive', 'Admin'],
     },
 ];
 
@@ -160,7 +160,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     updatedBy: 'System Default',
 };
 
-const SETTINGS_STORAGE_KEY = 'sc_system_settings_v3';
+const SETTINGS_STORAGE_KEY = 'sc_system_settings_v4';
 const SETTINGS_EVENT_NAME = 'sc_settings_updated';
 
 class SettingsService {

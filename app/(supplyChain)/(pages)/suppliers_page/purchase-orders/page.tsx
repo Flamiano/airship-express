@@ -1924,13 +1924,12 @@ export default function SupplierPurchaseOrdersPage() {
                                             const matchedSupplierName = selectedPo.supplier_name || supplierAccount?.suppliers?.name || supplierAccount?.company_name || 'Authorized Supplier';
                                             const supplierEmail = (selectedPo as any).supplier_email || supplierAccount?.email || currentUserEmail || 'Verified Partner';
                                             const supplierLocation = (selectedPo as any).supplier_location || (selectedPo as any).supplier_address || supplierAccount?.suppliers?.address || 'On File / Registered Supplier Facility';
-                                            const isFinancialApproved = (selectedPo.financial_approval === 'Approved' || selectedPo.admin_approval === 'Approved') &&
-                                                                        selectedPo.financial_approval !== 'Pending' &&
-                                                                        selectedPo.admin_approval !== 'Pending';
-                                            const approvalDateStr = selectedPo.financial_approved_at
-                                                ? new Date(selectedPo.financial_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                                                : selectedPo.admin_approved_at
-                                                    ? new Date(selectedPo.admin_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                            const isFinancialApproved = selectedPo.financial_approval === 'Approved' &&
+                                                                        selectedPo.admin_approval === 'Approved';
+                                            const approvalDateStr = selectedPo.admin_approved_at
+                                                ? new Date(selectedPo.admin_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                                : selectedPo.financial_approved_at
+                                                    ? new Date(selectedPo.financial_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                                                     : selectedPo.created_at
                                                         ? new Date(selectedPo.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                                                         : '—';

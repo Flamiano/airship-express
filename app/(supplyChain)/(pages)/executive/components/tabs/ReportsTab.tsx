@@ -22,6 +22,15 @@ import { ExecutiveDataPayload } from '../../hooks/useExecutiveData';
 import { ExecutiveVerificationModal } from '../modals/ExecutiveVerificationModal';
 import { ReportDetailView } from '../reports/ReportDetailView';
 import { user } from '../../../../lib/services/Class/user';
+import {
+    NEU_SURFACE,
+    NEU_SUBCARD,
+    NEU_WELL,
+    NEU_INPUT,
+    NEU_BTN,
+    NEU_BTN_PRIMARY,
+    NEU_ICON_WELL,
+} from '../../lib/executiveNeuStyles';
 
 const DEFAULT_REPORT_CATEGORIES = [
     {
@@ -361,32 +370,32 @@ export default function ReportsTab({ data }: ReportsTabProps) {
     return (
         <div className="space-y-5">
             {/* 1. Header Banner & Monthly Selector */}
-            <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03)] space-y-4">
+            <div className={`${NEU_SURFACE} p-4 sm:p-5 space-y-4`}>
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     {/* Title & Description */}
                     <div className="flex items-start gap-3.5">
-                        <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-pink-500 to-rose-400 text-white flex items-center justify-center shadow-[0_2px_10px_rgba(236,72,153,0.35)] shrink-0">
+                        <div className={`${NEU_ICON_WELL} w-11 h-11 text-pink-500 shrink-0`}>
                             <Lock className="w-5 h-5" />
                         </div>
                         <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center flex-wrap gap-2">
                                 <h1 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
                                     Confidential Monthly Supply Chain Report Center
                                 </h1>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 dark:bg-pink-950/60 text-[#EC4899] dark:text-pink-300 border border-pink-200 dark:border-pink-900/40">
+                                <span className={`${NEU_WELL} inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-pink-600 dark:text-pink-300`}>
                                     <ShieldCheck className="w-3 h-3 text-emerald-500" />
                                     Executive Classified
                                 </span>
                             </div>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                Centralized monthly reporting center. Detailed figures, stock movements, and financial statements are released only after Executive password verification.
+                                Detailed figures, stock movements, and financial statements unlock after Executive password verification.
                             </p>
                         </div>
                     </div>
 
                     {/* Month & Year Selectors */}
                     <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-center">
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white dark:bg-[#14151c] border border-slate-200/80 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3),inset_-1px_-1px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5)]">
+                        <div className={`${NEU_WELL} flex items-center gap-1.5 px-3 py-1.5 rounded-2xl`}>
                             <Calendar className="w-3.5 h-3.5 text-pink-500" />
                             <select
                                 value={selectedMonth}
@@ -395,7 +404,7 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                                 aria-label="Select reporting month"
                             >
                                 {monthOptions.map((m) => (
-                                    <option key={m.num} value={m.num} className="dark:bg-slate-900">
+                                    <option key={m.num} value={m.num} className="dark:bg-[#161722]">
                                         {m.name}
                                     </option>
                                 ))}
@@ -404,11 +413,11 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                             <select
                                 value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                                className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer border-l border-slate-200 dark:border-slate-700 pl-1.5"
+                                className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer border-l border-slate-200/80 dark:border-slate-700/80 pl-1.5"
                                 aria-label="Select reporting year"
                             >
                                 {[2024, 2025, 2026, 2027].map((yr) => (
-                                    <option key={yr} value={yr} className="dark:bg-slate-900">
+                                    <option key={yr} value={yr} className="dark:bg-[#161722]">
                                         {yr}
                                     </option>
                                 ))}
@@ -419,7 +428,7 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                             type="button"
                             onClick={() => fetchOverview()}
                             disabled={isOverviewLoading}
-                            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 bg-white dark:bg-[#14151c] border border-slate-200/80 dark:border-slate-800 hover:text-pink-600 shadow-sm transition-all disabled:opacity-50"
+                            className={`${NEU_BTN} p-2.5 text-slate-600 dark:text-slate-300 disabled:opacity-50`}
                             title="Refresh month data"
                         >
                             <RefreshCw className={`w-3.5 h-3.5 ${isOverviewLoading ? 'animate-spin text-pink-500' : ''}`} />
@@ -437,11 +446,11 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-[#ebf0f7] dark:bg-[#14151c] text-pink-700 dark:text-pink-300 border border-slate-200/60 dark:border-slate-800">
+                        <span className={`${NEU_WELL} inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold text-pink-600 dark:text-pink-300`}>
                             {overviewData?.totalCategories || 8} Categories Available
                         </span>
                         {verificationToken && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                                 <ShieldCheck className="w-3 h-3" />
                                 Verified Session Active
                             </span>
@@ -453,17 +462,17 @@ export default function ReportsTab({ data }: ReportsTabProps) {
             {/* 2. Search & Filter Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="relative flex-1 max-w-sm">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
                     <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search report categories..."
-                        className="w-full pl-9 pr-3 py-2 text-xs rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-pink-500 shadow-sm"
+                        className={`${NEU_INPUT} w-full pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400`}
                     />
                 </div>
 
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                <div className={`${NEU_WELL} inline-flex items-center gap-1 p-1 rounded-2xl overflow-x-auto max-w-full`}>
                     {['ALL', 'Operational', 'Logistics', 'Quality Assurance', 'Procurement', 'Financial Audit', 'Confidential Internal Audit'].map(
                         (badge) => (
                             <button
@@ -472,8 +481,8 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                                 onClick={() => setCategoryFilter(badge)}
                                 className={`px-3 py-1.5 rounded-xl text-[10px] font-bold tracking-wider uppercase transition-all whitespace-nowrap cursor-pointer ${
                                     categoryFilter === badge
-                                        ? 'bg-[#EC4899] text-white shadow-sm'
-                                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white'
+                                        ? 'bg-pink-500 text-white shadow-sm'
+                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
                                 {badge === 'ALL' ? 'All Categories' : badge}
@@ -484,7 +493,7 @@ export default function ReportsTab({ data }: ReportsTabProps) {
             </div>
 
             {overviewError && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between">
+                <div className={`${NEU_WELL} p-3.5 rounded-2xl text-xs text-amber-700 dark:text-amber-300 flex items-center justify-between`}>
                     <p><span className="font-bold">Offline Notice:</span> Showing standard category scope. {overviewError}</p>
                 </div>
             )}
@@ -496,12 +505,12 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                         <div
                             key={card.id}
                             onClick={() => handleOpenReportClick(card)}
-                            className="p-5 rounded-2xl bg-[#f0f3f8] dark:bg-[#1c1d28] border border-white/80 dark:border-[#2c2d3c] shadow-[5px_5px_14px_rgba(166,175,195,0.35),-5px_-5px_14px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[6px_6px_18px_rgba(0,0,0,0.6),-4px_-4px_14px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.06)] hover:shadow-[1px_1px_4px_rgba(166,175,195,0.5),-1px_-1px_4px_rgba(255,255,255,0.95)] hover:border-pink-300 dark:hover:border-pink-500/50 transition-all flex flex-col justify-between group space-y-4 cursor-pointer"
+                            className={`${NEU_SUBCARD} p-5 flex flex-col justify-between group space-y-4 cursor-pointer hover:border-pink-300/60 dark:hover:border-pink-800/50 transition-all`}
                         >
                             <div className="space-y-3">
                                 {/* Card Header */}
                                 <div className="flex items-start gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
+                                    <div className={`${NEU_ICON_WELL} w-10 h-10 shrink-0`}>
                                         {getCategoryIcon(card.id)}
                                     </div>
                                     <div className="flex-1 min-w-0">
@@ -520,12 +529,12 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                                 </p>
 
                                 {/* Protected Data Banner */}
-                                <div className="p-2.5 rounded-xl bg-white dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)] dark:shadow-[inset_1px_1px_2px_rgba(0,0,0,0.4)] flex items-center justify-between">
+                                <div className={`${NEU_WELL} p-2.5 rounded-xl flex items-center justify-between`}>
                                     <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
                                         <Lock className="w-3.5 h-3.5 text-pink-500" />
                                         <span>Figures Classified</span>
                                     </div>
-                                    <span className="text-[9px] font-bold uppercase tracking-wider text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-950/60 px-2 py-0.5 rounded-full border border-pink-200 dark:border-pink-900/50">
+                                    <span className="text-[9px] font-bold uppercase tracking-wider text-pink-600 dark:text-pink-400 bg-pink-500/10 px-2 py-0.5 rounded-full">
                                         Protected
                                     </span>
                                 </div>
@@ -535,16 +544,21 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                                     <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                                         Covered Metrics:
                                     </div>
-                                    <div className="flex flex-wrap gap-1">
-                                        {card.indicators?.map((ind: string, idx: number) => (
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {card.indicators?.slice(0, 4).map((ind: string, idx: number) => (
                                             <span
                                                 key={idx}
-                                                className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/50 dark:border-slate-700/50"
+                                                className={`${NEU_WELL} inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-lg text-slate-600 dark:text-slate-300`}
                                             >
                                                 <span className="w-1 h-1 rounded-full bg-pink-500 shrink-0" />
                                                 <span className="truncate max-w-[130px]">{ind}</span>
                                             </span>
                                         ))}
+                                        {(card.indicators?.length || 0) > 4 && (
+                                            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-1 py-0.5">
+                                                +{card.indicators.length - 4} more
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -557,9 +571,12 @@ export default function ReportsTab({ data }: ReportsTabProps) {
 
                                 <button
                                     type="button"
-                                    onClick={() => handleOpenReportClick(card)}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleOpenReportClick(card);
+                                    }}
                                     disabled={isDetailLoading}
-                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#EC4899] hover:bg-[#db2777] active:scale-95 shadow-[0_2px_6px_rgba(236,72,153,0.35)] transition-all cursor-pointer group/btn shrink-0"
+                                    className={`${NEU_BTN_PRIMARY} inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs group/btn shrink-0 disabled:opacity-50`}
                                 >
                                     <span>Open Report</span>
                                     <ArrowRight className="w-3 h-3 group-hover/btn:translate-x-0.5 transition-transform" />
@@ -569,15 +586,15 @@ export default function ReportsTab({ data }: ReportsTabProps) {
                     ))}
                 </div>
             ) : (
-                <div className="py-16 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 space-y-2">
+                <div className={`${NEU_SURFACE} py-16 text-center space-y-2`}>
                     <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No report categories match &ldquo;{debouncedSearchQuery}&rdquo;</p>
                     <p className="text-xs text-slate-400">Try searching for keywords like inventory, procurement, defectives, or suppliers.</p>
                     <button
                         type="button"
                         onClick={() => { setSearchQuery(''); setCategoryFilter('ALL'); }}
-                        className="mt-2 px-3 py-1 text-xs font-semibold text-pink-600 dark:text-pink-400 underline cursor-pointer"
+                        className={`${NEU_BTN} mt-2 px-4 py-1.5 text-xs text-pink-600 dark:text-pink-400`}
                     >
-                        Clear search & filters
+                        Clear search &amp; filters
                     </button>
                 </div>
             )}

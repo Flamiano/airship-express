@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function SettingsPage() {
     return (
         <Suspense fallback={<PageSkeleton />}>
-            <SessionGuard requiredRole={['Superadmin', 'Executive']}>
+            <SessionGuard requiredRole={['Superadmin', 'Executive','Admin']}>
                 <SettingsContentWrapper />
             </SessionGuard>
         </Suspense>

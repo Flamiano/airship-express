@@ -43,8 +43,8 @@ const DEFAULT_PAGE_PERMISSIONS: Record<string, string[]> = {
     '/forecast': ['Superadmin', 'Executive', 'Admin'],
     '/gallery': ['Superadmin'],
     '/trash': ['Superadmin', 'Admin', 'Purchase Officer'],
-    '/user-activity': ['Superadmin', 'Executive'],
-    '/settings': ['Superadmin', 'Executive'],
+    '/user-activity': ['Superadmin', 'Executive', 'Admin'],
+    '/settings': ['Superadmin', 'Executive', 'Admin'],
 };
 
 const DEFAULT_CONCURRENCY_SLOTS = {
@@ -113,12 +113,24 @@ export async function GET() {
             });
         }
 
+        const pagePermissions = { ...(data.page_permissions || DEFAULT_PAGE_PERMISSIONS) };
+
+        // Upgrade untouched system-initialized rows so Admin gets default access to User Activities & Settings
+        if (data.updated_by === 'System Initializer') {
+            for (const route of ['/user-activity', '/settings']) {
+                const roles = Array.isArray(pagePermissions[route]) ? pagePermissions[route] : [];
+                if (!roles.includes('Admin')) {
+                    pagePermissions[route] = [...roles, 'Admin'];
+                }
+            }
+        }
+
         return NextResponse.json({
             ok: true,
             data: {
                 inactivity: data.inactivity || DEFAULT_INACTIVITY,
                 concurrencySlots: data.concurrency_slots || DEFAULT_CONCURRENCY_SLOTS,
-                pagePermissions: data.page_permissions || DEFAULT_PAGE_PERMISSIONS,
+                pagePermissions,
                 roleRedirects: data.role_redirects || DEFAULT_ROLE_REDIRECTS,
                 updatedAt: data.updated_at,
                 updatedBy: data.updated_by,

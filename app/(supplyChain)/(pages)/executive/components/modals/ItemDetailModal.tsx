@@ -3,8 +3,13 @@
 import { useEffect, useState } from "react";
 import Portal from "../../../../components/client/Portal";
 import { toast } from "sonner";
-import AppButton from "../../../../components/ui/AppButton";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
+import {
+    NEU_MODAL_SHELL,
+    NEU_WELL,
+    NEU_BTN,
+    NEU_ICON_WELL,
+} from "../../lib/executiveNeuStyles";
 
 export interface ItemDetailRecord {
     title: string;
@@ -57,13 +62,13 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
                 data-lenis-prevent
             >
                 <div
-                    className="relative w-full max-w-xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.08] rounded-3xl shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03)] overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
+                    className={`${NEU_MODAL_SHELL} relative w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200`}
                     onClick={(e) => e.stopPropagation()}
                 >
                     {/* header */}
-                    <div className="flex items-center justify-between px-6 py-5 border-b border-slate-200/60 dark:border-white/[0.06] bg-[#ebf0f7]/70 dark:bg-[#14151e]/70 shrink-0">
+                    <div className="flex items-center justify-between px-6 py-5 border-b border-slate-200/60 dark:border-white/[0.06] shrink-0">
                         <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-600 flex items-center justify-center text-white text-base shadow-[0_3px_8px_rgba(236,72,153,0.35)] shrink-0">
+                            <div className={`${NEU_ICON_WELL} w-10 h-10 text-pink-500 text-base shrink-0`}>
                                 <i className="fas fa-cube" />
                             </div>
                             <div className="min-w-0">
@@ -85,25 +90,24 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
                             </div>
                         </div>
 
-                        <AppButton
-                            variant="neutral"
-                            size="xs"
+                        <button
+                            type="button"
                             onClick={onClose}
-                            className="!p-2 shrink-0 rounded-xl"
+                            className={`${NEU_BTN} w-9 h-9 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0`}
                             aria-label="Close modal"
                         >
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                             </svg>
-                        </AppButton>
+                        </button>
                     </div>
 
                     {/* body */}
-                    <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 bg-[#f0f3f8] dark:bg-[#161722] overscroll-contain">
+                    <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 overscroll-contain">
                         <div className="space-y-4">
                             <div className="grid grid-cols-2 gap-3 text-xs">
                                 {item.status && (
-                                    <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)]">
+                                    <div className={`${NEU_WELL} p-3.5 rounded-2xl`}>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</p>
                                         <div className="mt-1">
                                             <StatusBadge tone="pink" size="xs">
@@ -113,31 +117,31 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
                                     </div>
                                 )}
                                 {item.category && (
-                                    <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)]">
+                                    <div className={`${NEU_WELL} p-3.5 rounded-2xl`}>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Category</p>
                                         <p className="font-bold text-slate-900 dark:text-slate-100 mt-1">{item.category}</p>
                                     </div>
                                 )}
                                 {item.supplier && (
-                                    <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)]">
+                                    <div className={`${NEU_WELL} p-3.5 rounded-2xl`}>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Supplier / Vendor</p>
                                         <p className="font-bold text-slate-900 dark:text-slate-100 mt-1">{item.supplier}</p>
                                     </div>
                                 )}
                                 {item.locationOrArea && (
-                                    <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)]">
+                                    <div className={`${NEU_WELL} p-3.5 rounded-2xl`}>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Storage Bin / Area</p>
                                         <p className="font-bold text-slate-900 dark:text-slate-100 mt-1">{item.locationOrArea}</p>
                                     </div>
                                 )}
                                 {item.timestamp && (
-                                    <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)]">
+                                    <div className={`${NEU_WELL} p-3.5 rounded-2xl`}>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date Created</p>
                                         <p className="font-mono font-medium text-slate-700 dark:text-slate-300 mt-1">{item.timestamp}</p>
                                     </div>
                                 )}
                                 {item.amount !== undefined && (
-                                    <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)]">
+                                    <div className={`${NEU_WELL} p-3.5 rounded-2xl`}>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Recorded Amount</p>
                                         <p className="font-mono font-bold text-pink-600 dark:text-pink-400 mt-1">
                                             {typeof item.amount === 'number' ? `₱ ${item.amount.toLocaleString()}` : item.amount}
@@ -147,7 +151,7 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
                             </div>
 
                             {item.description && (
-                                <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)] text-xs">
+                                <div className={`${NEU_WELL} p-4 rounded-2xl text-xs`}>
                                     <p className="font-bold text-pink-600 dark:text-pink-400 mb-1 flex items-center gap-1.5">
                                         <i className="fas fa-sticky-note text-[11px]" />
                                         <span>Audit Description</span>
@@ -161,14 +165,14 @@ export default function ItemDetailModal({ item, onClose }: ItemDetailModalProps)
                     </div>
 
                     {/* footer */}
-                    <div className="flex items-center justify-end px-6 py-4 bg-[#ebf0f7]/50 dark:bg-[#14151e]/50 border-t border-slate-200/60 dark:border-white/[0.06] gap-2 shrink-0">
-                        <AppButton
-                            variant="neutral"
-                            size="sm"
+                    <div className="flex items-center justify-end px-6 py-4 border-t border-slate-200/60 dark:border-white/[0.06] gap-2 shrink-0">
+                        <button
+                            type="button"
                             onClick={onClose}
+                            className={`${NEU_BTN} px-4 py-2 text-xs text-slate-700 dark:text-slate-200`}
                         >
                             Close
-                        </AppButton>
+                        </button>
                     </div>
                 </div>
             </div>

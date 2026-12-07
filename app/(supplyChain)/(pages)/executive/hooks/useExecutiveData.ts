@@ -741,7 +741,7 @@ export function useExecutiveData() {
                 const status = po.status || '';
                 const finApproval = po.financial_approval || '';
                 if (['Draft', 'Pending', 'Cancelled', 'Rejected'].includes(status)) return false;
-                return validIssuedStatuses.includes(status) || finApproval === 'Approved';
+                return validIssuedStatuses.includes(status) || (finApproval === 'Approved' && po.admin_approval === 'Approved');
             });
 
             let totalApprovedValue = 0;
@@ -790,13 +790,13 @@ export function useExecutiveData() {
 
                 let hasInconsistency = false;
                 let inconsistencyReason = '';
-                if (po.financial_approval === 'Approved' && ['Cancelled', 'Draft'].includes(po.status)) {
+                if (po.financial_approval === 'Approved' && po.admin_approval === 'Approved' && ['Cancelled', 'Draft'].includes(po.status)) {
                     hasInconsistency = true;
-                    inconsistencyReason = `Financial approval granted but status is ${po.status}`;
+                    inconsistencyReason = `Financial and admin approvals granted but status is ${po.status}`;
                     inconsistentApprovalCount++;
-                } else if (['Delivered', 'Issued'].includes(po.status) && po.financial_approval !== 'Approved' && po.admin_approval !== 'Approved') {
+                } else if (['Delivered', 'Issued'].includes(po.status) && (po.financial_approval !== 'Approved' || po.admin_approval !== 'Approved')) {
                     hasInconsistency = true;
-                    inconsistencyReason = `Status is ${po.status} but financial approval is ${po.financial_approval || 'Pending'}`;
+                    inconsistencyReason = `Status is ${po.status} but financial approval is ${po.financial_approval || 'Pending'} and admin approval is ${po.admin_approval || 'Pending'}`;
                     inconsistentApprovalCount++;
                 }
 

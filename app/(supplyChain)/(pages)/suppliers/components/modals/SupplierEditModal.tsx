@@ -401,7 +401,7 @@ export function SupplierEditModal({
                 onClick={onClose}
             >
                 <div
-                    className={`relative w-full bg-[#f0f4fa] dark:bg-[#151724] border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 transition-all ${
+                    className={`relative w-full bg-[#ebf0f7] dark:bg-[#141624] border border-slate-200/80 dark:border-white/10 shadow-none overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 transition-all ${
                         isFullscreen
                             ? "fixed inset-0 w-full h-full rounded-none max-h-screen my-0 border-0 z-[150]"
                             : "max-w-5xl xl:max-w-6xl 2xl:max-w-7xl rounded-3xl my-auto max-h-[92vh]"
@@ -409,17 +409,17 @@ export function SupplierEditModal({
                     onClick={(e) => e.stopPropagation()}
                 >
                     {/* Header */}
-                    <div className="p-4 sm:px-6 sm:py-5 border-b border-slate-300/80 dark:border-white/10 flex items-center justify-between bg-[#ebf0f7] dark:bg-[#131522] shrink-0">
-                        <div className="flex items-center gap-3.5">
+                    <div className="p-4 sm:px-6 sm:py-5 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between bg-[#ebf0f7] dark:bg-[#141624] shrink-0">
+                        <div className="flex items-center gap-3.5 min-w-0">
                             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-600 text-white flex items-center justify-center shrink-0 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.45)]">
                                 <i className="fas fa-edit text-lg drop-shadow" />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h3 className="font-black text-lg text-slate-900 dark:text-white tracking-tight">
+                                    <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white tracking-tight truncate">
                                         Edit Supplier: {editingSupplier.name || "Vendor Profile"}
                                     </h3>
-                                    <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-none bg-[#e8ecf4] dark:bg-[#10121b] text-pink-600 dark:text-pink-400 font-bold border border-slate-300/80 dark:border-white/10 shadow-[inset_1px_1px_2px_rgba(163,177,198,0.3)]">
+                                    <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-xl bg-[#e4eaf3] dark:bg-[#10121b] text-pink-600 dark:text-pink-400 font-bold border border-white/70 dark:border-white/10 shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.35)]">
                                         SUP-{String(editingSupplier.id).padStart(3, "0")}
                                     </span>
                                 </div>
@@ -450,14 +450,14 @@ export function SupplierEditModal({
                     </div>
 
                     {/* Navigation Tabs Bar */}
-                    <div className="px-6 py-3 bg-[#e4eaf4] dark:bg-[#10121c] border-b border-slate-300/70 dark:border-white/[0.06] flex items-center justify-between flex-wrap gap-2 shrink-0 overflow-x-auto max-w-full">
+                    <div className="px-4 sm:px-6 py-3 bg-[#e4eaf3] dark:bg-[#10121c] border-b border-slate-200/80 dark:border-white/[0.06] flex items-center justify-between flex-wrap gap-2 shrink-0 overflow-x-auto max-w-full">
                         <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] border border-white/80 dark:border-white/10 shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.35),_inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] flex-wrap">
                             <button
                                 type="button"
                                 onClick={() => setActiveTab("general")}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                                     activeTab === "general"
-                                        ? "bg-pink-600 text-white shadow-xs"
+                                        ? "bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_3px_10px_rgba(236,72,153,0.35)]"
                                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                             >
@@ -468,7 +468,7 @@ export function SupplierEditModal({
                                 onClick={() => setActiveTab("commercial")}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                                     activeTab === "commercial"
-                                        ? "bg-pink-600 text-white shadow-xs"
+                                        ? "bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_3px_10px_rgba(236,72,153,0.35)]"
                                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                             >
@@ -479,7 +479,7 @@ export function SupplierEditModal({
                                 onClick={() => setActiveTab("banking")}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                                     activeTab === "banking"
-                                        ? "bg-pink-600 text-white shadow-xs"
+                                        ? "bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_3px_10px_rgba(236,72,153,0.35)]"
                                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                             >
@@ -491,7 +491,7 @@ export function SupplierEditModal({
                                 onClick={() => setActiveTab("catalog")}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                                     activeTab === "catalog"
-                                        ? "bg-pink-600 text-white shadow-xs"
+                                        ? "bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_3px_10px_rgba(236,72,153,0.35)]"
                                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                             >
@@ -510,7 +510,7 @@ export function SupplierEditModal({
                                 onClick={() => setActiveTab("contract_sow")}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                                     activeTab === "contract_sow"
-                                        ? "bg-pink-600 text-white shadow-xs"
+                                        ? "bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_3px_10px_rgba(236,72,153,0.35)]"
                                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                             >
@@ -527,7 +527,7 @@ export function SupplierEditModal({
                                 onClick={() => setActiveTab("status")}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                                     activeTab === "status"
-                                        ? "bg-pink-600 text-white shadow-xs"
+                                        ? "bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_3px_10px_rgba(236,72,153,0.35)]"
                                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                             >
@@ -536,8 +536,9 @@ export function SupplierEditModal({
                         </div>
                     </div>
 
-                    {/* Scrollable Form Content */}
-                    <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+                    {/* Form with Scrollable Content & Pinned Footer */}
+                    <form onSubmit={handleFormSubmit} className="flex-1 flex flex-col min-h-0">
+                        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs">
                         {/* TAB 1: General Profile */}
                         {activeTab === "general" && (
                             <div className="space-y-4 animate-in fade-in duration-200">
@@ -1097,14 +1098,16 @@ export function SupplierEditModal({
                             </div>
                         )}
 
-                        {/* Footer Buttons */}
-                        <div className="flex items-center justify-between pt-4 border-t border-slate-300/80 dark:border-white/10 shrink-0">
-                            <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                        </div>
+
+                        {/* Pinned Footer Buttons */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-t border-slate-200/80 dark:border-white/10 bg-[#ebf0f7] dark:bg-[#141624] shrink-0">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                                 <Sparkles className="w-3.5 h-3.5 text-pink-500" />
                                 All modifications will be updated across supplier records.
                             </span>
 
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 ml-auto">
                                 <AppButton type="button" variant="neutral" size="sm" onClick={onClose}>
                                     Cancel
                                 </AppButton>

@@ -512,12 +512,13 @@ export function NotificationBell() {
         }
     }, [isNotificationForUser, userId]);
 
-    // count POs pending admin review
+    // count POs financially approved and awaiting admin review & issuance
     const fetchPendingPoReviewCount = useCallback(async () => {
         try {
             const { count, error } = await supabase
                 .from('purchase_orders')
                 .select('*', { count: 'exact', head: true })
+                .eq('financial_approval', 'Approved')
                 .or('admin_approval.eq.Pending,admin_approval.is.null')
                 .neq('status', 'Cancelled');
 

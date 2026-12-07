@@ -191,8 +191,8 @@ export const DEFAULT_PAGE_PERMISSIONS: Record<string, string[]> = {
     '/forecast': ['Superadmin', 'Executive', 'Admin'],
     '/gallery': ['Superadmin'],
     '/trash': ['Superadmin', 'Admin', 'Purchase Officer'],
-    '/user-activity': ['Superadmin', 'Executive'],
-    '/settings': ['Superadmin', 'Executive'],
+    '/user-activity': ['Superadmin', 'Executive', 'Admin'],
+    '/settings': ['Superadmin', 'Executive', 'Admin'],
 };
 
 /**

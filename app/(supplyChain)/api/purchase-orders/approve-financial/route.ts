@@ -1,7 +1,6 @@
 // app/(supplyChain)/api/purchase-orders/approve-financial/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { sendSupplyChainEmail } from "../../../lib/email/mailer";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || "";
 const serviceRoleKey = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_SERVICE_ROLE_KEY || 
@@ -15,10 +14,47 @@ const supabase = createClient(supabaseUrl, serviceRoleKey, {
     },
 });
 
+async function isAuthorizedRequest(req: NextRequest): Promise<boolean> {
+    const apiKey = req.headers.get("x-api-key")?.trim();
+    const expectedKey = process.env.SUPPLYCHAIN_FINANCE_API_KEY?.trim();
+
+    if (expectedKey && apiKey && apiKey === expectedKey) {
+        return true;
+    }
+
+    const sessionToken =
+        req.cookies.get("session_token")?.value ||
+        req.cookies.get("sc_session_token")?.value ||
+        req.cookies.get("session_backup")?.value;
+
+    if (sessionToken) {
+        const { data: sessionRec } = await supabase
+            .from("sessions")
+            .select("id, is_active, expires_at")
+            .eq("session_token", sessionToken)
+            .eq("is_active", true)
+            .maybeSingle();
+
+        if (sessionRec && (!sessionRec.expires_at || new Date(sessionRec.expires_at) > new Date())) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 export async function POST(req: NextRequest) {
     try {
+        const authorized = await isAuthorizedRequest(req);
+        if (!authorized) {
+            return NextResponse.json(
+                { success: false, error: "Unauthorized: valid x-api-key or active Supply Chain session required." },
+                { status: 401 }
+            );
+        }
+
         const body = await req.json();
-        const { po_id, po_number, financial_approval = "Approved", approved_by } = body;
+        const { po_id, po_number, financial_approval = "Approved", approved_by, reason } = body;
 
         if (!po_id && !po_number) {
             return NextResponse.json(
@@ -43,17 +79,17 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        // 2. Update financial approval status
+        // 2. Update financial approval status (Stage 1: keeps status Pending until Stage 2 Admin Approval & Issuance)
         const now = new Date().toISOString();
         const updatePayload: Record<string, any> = {
             financial_approval,
             financial_approved_at: financial_approval === "Approved" ? now : null,
-            status: financial_approval === "Approved" ? "Issued" : "Pending",
+            status: financial_approval === "Rejected" ? "Rejected" : "Pending",
             updated_at: now,
         };
 
-        if (approved_by) {
-            updatePayload.financial_approved_by = approved_by;
+        if (approved_by && String(approved_by).trim()) {
+            updatePayload.financial_approved_by = String(approved_by).trim();
         }
 
         const { error: updateErr } = await supabase
@@ -68,120 +104,36 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        // 3. If financial approval is "Approved", automatically email the supplier
-        let emailResult: any = null;
-        if (financial_approval === "Approved") {
-            // Find supplier's contact email
-            let supplierEmail: string | null = null;
-            let supplierContact: string | null = null;
-
-            if (po.supplier_id) {
-                const { data: supp } = await supabase
-                    .from("suppliers")
-                    .select("email, contact_person, name")
-                    .eq("id", po.supplier_id)
-                    .maybeSingle();
-
-                if (supp?.email) {
-                    supplierEmail = supp.email;
-                    supplierContact = supp.contact_person || supp.name;
-                }
+        // 3. Notify Admin / Supply Chain roles in real time (non-critical: never fail approval on notification error)
+        try {
+            const approverLabel = approved_by || "Financial System";
+            if (financial_approval === "Approved") {
+                await supabase.from("notifications").insert({
+                    creator_name: approverLabel,
+                    creator_email: "finance@airship.express",
+                    title: `PO ${po.po_number} Financially Approved`,
+                    message: `Purchase Order ${po.po_number} for ${po.supplier_name || "Supplier"} (₱${Number(po.total_amount || 0).toLocaleString()}) has received financial approval from ${approverLabel} and is awaiting Administrative Approval & official issuance.`,
+                    type: "info",
+                    link: `/purchase-orders?poNumber=${po.po_number}&po_id=${po.id}&action=manage`,
+                    role: ["Admin", "Superadmin", "Executive", "Purchase Officer", "Procurement Officer"],
+                    is_read: false,
+                    po_request_id: String(po.id),
+                });
+            } else if (financial_approval === "Rejected") {
+                await supabase.from("notifications").insert({
+                    creator_name: approverLabel,
+                    creator_email: "finance@airship.express",
+                    title: `PO ${po.po_number} Rejected by Finance`,
+                    message: `Purchase Order ${po.po_number} for ${po.supplier_name || "Supplier"} was rejected during financial review by ${approverLabel}.${reason ? ` Reason: ${reason}` : ""}`,
+                    type: "warning",
+                    link: `/purchase-orders?poNumber=${po.po_number}&po_id=${po.id}&action=manage`,
+                    role: ["Purchase Officer", "Procurement Officer", "Admin", "Superadmin"],
+                    is_read: false,
+                    po_request_id: String(po.id),
+                });
             }
-
-            // Fallback: search by supplier_name if email not found yet
-            if (!supplierEmail && po.supplier_name) {
-                const { data: supp } = await supabase
-                    .from("suppliers")
-                    .select("email, contact_person, name")
-                    .ilike("name", po.supplier_name.trim())
-                    .maybeSingle();
-
-                if (supp?.email) {
-                    supplierEmail = supp.email;
-                    supplierContact = supp.contact_person || supp.name;
-                }
-            }
-
-            if (supplierEmail) {
-                const itemsList = Array.isArray(po.items) ? po.items : [];
-                const itemsHtml = itemsList
-                    .map(
-                        (it: any) => `
-                        <tr style="border-bottom: 1px solid #e2e8f0;">
-                            <td style="padding: 10px 12px; font-size: 13px; color: #1e293b; font-weight: 600;">${it.name || it.item_name || "Supplied Goods"}</td>
-                            <td style="padding: 10px 12px; font-size: 13px; color: #475569; text-align: center;">${it.quantity || it.quantity_ordered || 1}</td>
-                            <td style="padding: 10px 12px; font-size: 13px; color: #475569; text-align: right;">₱${Number(it.unit_price || 0).toLocaleString()}</td>
-                            <td style="padding: 10px 12px; font-size: 13px; color: #db2777; font-weight: bold; text-align: right;">₱${Number(it.total || 0).toLocaleString()}</td>
-                        </tr>
-                    `
-                    )
-                    .join("");
-
-                const emailHtml = `
-                    <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0;">
-                        <div style="background: linear-gradient(135deg, #db2777, #9333ea); padding: 28px; text-align: center; color: #ffffff;">
-                            <h1 style="margin: 0 0 6px 0; font-size: 22px; font-weight: 900;">Official Purchase Order Awarded</h1>
-                            <p style="margin: 0; font-size: 13px; opacity: 0.9;">Airship Express Supply Chain Management</p>
-                        </div>
-                        <div style="padding: 24px; color: #334155;">
-                            <p style="font-size: 14px; margin-top: 0;">Dear <strong>${supplierContact || po.supplier_name}</strong>,</p>
-                            <p style="font-size: 13px; line-height: 1.6;">
-                                We are pleased to inform you that your proposal for <strong>${po.po_number}</strong> has received <strong>Finance & Administrative Approval</strong>. The official Purchase Order has been issued and approved for fulfillment.
-                            </p>
-                            
-                            <div style="background-color: #f8fafc; border-radius: 12px; padding: 16px; margin: 20px 0; border: 1px solid #e2e8f0;">
-                                <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px;">
-                                    <span style="color: #64748b;">PO Number:</span>
-                                    <strong style="color: #0f172a; font-family: monospace;">${po.po_number}</strong>
-                                </div>
-                                <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px;">
-                                    <span style="color: #64748b;">Total Value:</span>
-                                    <strong style="color: #db2777; font-size: 14px;">₱${Number(po.total_amount).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</strong>
-                                </div>
-                                <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                                    <span style="color: #64748b;">Expected Delivery:</span>
-                                    <strong style="color: #0f172a;">${po.delivery_date || "As Agreed"}</strong>
-                                </div>
-                            </div>
-
-                            <h3 style="font-size: 14px; color: #0f172a; margin: 20px 0 10px 0;">Order Line Items:</h3>
-                            <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
-                                <thead>
-                                    <tr style="background-color: #f1f5f9; text-align: left; font-size: 11px; text-transform: uppercase; color: #64748b;">
-                                        <th style="padding: 8px 12px;">Item</th>
-                                        <th style="padding: 8px 12px; text-align: center;">Qty</th>
-                                        <th style="padding: 8px 12px; text-align: right;">Unit Price</th>
-                                        <th style="padding: 8px 12px; text-align: right;">Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${itemsHtml}
-                                </tbody>
-                            </table>
-
-                            ${po.notes ? `<div style="font-size: 12px; color: #64748b; background: #fff1f2; border-left: 3px solid #db2777; padding: 10px 12px; margin-bottom: 20px; border-radius: 4px;"><strong>Order Notes:</strong> ${po.notes}</div>` : ""}
-
-                            <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin-bottom: 0;">
-                                Please review this purchase order and reply with your dispatch schedule and tracking details. Thank you for your partnership!
-                            </p>
-                        </div>
-                        <div style="background-color: #f1f5f9; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0;">
-                            Airship Express Logistics & Supply Chain Procurement Operations
-                        </div>
-                    </div>
-                `;
-
-                try {
-                    emailResult = await sendSupplyChainEmail({
-                        to: { email: supplierEmail, name: supplierContact || po.supplier_name },
-                        subject: `[Approved PO] Purchase Order ${po.po_number} - Airship Express`,
-                        html: emailHtml,
-                    });
-                } catch (emailErr: any) {
-                    console.warn("Could not dispatch financial approval email to supplier:", emailErr);
-                    emailResult = { success: false, error: emailErr.message };
-                }
-            }
+        } catch (notifErr) {
+            console.warn("Could not dispatch financial approval notification:", notifErr);
         }
 
         return NextResponse.json({
@@ -189,8 +141,7 @@ export async function POST(req: NextRequest) {
             po_id: po.id,
             po_number: po.po_number,
             financial_approval,
-            email_sent: emailResult?.success ?? false,
-            email_details: emailResult,
+            status: updatePayload.status,
         });
     } catch (err: any) {
         return NextResponse.json(

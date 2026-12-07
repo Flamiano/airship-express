@@ -10,6 +10,7 @@ interface SuppliersHeaderProps {
     activeSuppliers: number;
     selectedCount: number;
     totalUnreadMessages?: number;
+    canDelete?: boolean;
     onBulkDelete: () => void;
     onNewSupplier?: () => void;
 }
@@ -19,6 +20,7 @@ export function SuppliersHeader({
     activeSuppliers,
     selectedCount,
     totalUnreadMessages = 0,
+    canDelete = false,
     onBulkDelete,
 }: SuppliersHeaderProps) {
     return (
@@ -39,7 +41,7 @@ export function SuppliersHeader({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0 mt-2 sm:mt-0">
-                {selectedCount > 0 && (
+                {canDelete && selectedCount > 0 && (
                     <AppButton type="button" variant="danger" size="md" onClick={onBulkDelete}>
                         <i className="fas fa-trash-alt text-xs" />
                         <span>Delete Selected ({selectedCount})</span>

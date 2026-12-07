@@ -690,7 +690,8 @@ function ProcurementContent() {
                         })
                         .eq("request_id", String(quote.request_id))
                         .ilike("status", "draft")
-                        .is("admin_approved_at", null);
+                        .is("admin_approved_at", null)
+                        .is("financial_approved_at", null);
                 }
             } catch (poErr) {
                 console.warn("Could not sync suppliers_qoutation_bid on draft PO:", poErr);

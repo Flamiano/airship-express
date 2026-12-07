@@ -396,25 +396,6 @@ export function ArchivedPurchaseOrderViewModal({
                                         <ShieldCheck className="w-3.5 h-3.5 text-pink-500" /> Approvals & Verification Status
                                     </h3>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 text-xs">
-                                        {/* Admin Approval */}
-                                        <div className="p-3.5 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.6)] space-y-1">
-                                            <span className="text-[11px] text-slate-400">Admin Approval</span>
-                                            <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                                                    currentPo.admin_approval === 'Approved'
-                                                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                                        : currentPo.admin_approval === 'Rejected'
-                                                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                                                }`}>
-                                                    {currentPo.admin_approval || 'Pending'}
-                                                </span>
-                                            </div>
-                                            {currentPo.admin_approved_at && (
-                                                <p className="text-[10px] text-slate-400 mt-1">At: {formatDate(currentPo.admin_approved_at)}</p>
-                                            )}
-                                        </div>
-
                                         {/* Financial Approval */}
                                         <div className="p-3.5 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.6)] space-y-1">
                                             <span className="text-[11px] text-slate-400">Financial Approval</span>
@@ -431,6 +412,25 @@ export function ArchivedPurchaseOrderViewModal({
                                             </div>
                                             {currentPo.financial_approved_at && (
                                                 <p className="text-[10px] text-slate-400 mt-1">At: {formatDate(currentPo.financial_approved_at)}</p>
+                                            )}
+                                        </div>
+
+                                        {/* Admin Approval */}
+                                        <div className="p-3.5 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.6)] space-y-1">
+                                            <span className="text-[11px] text-slate-400">Admin Approval</span>
+                                            <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                                    currentPo.admin_approval === 'Approved'
+                                                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                                        : currentPo.admin_approval === 'Rejected'
+                                                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                                }`}>
+                                                    {currentPo.admin_approval || 'Pending'}
+                                                </span>
+                                            </div>
+                                            {currentPo.admin_approved_at && (
+                                                <p className="text-[10px] text-slate-400 mt-1">At: {formatDate(currentPo.admin_approved_at)}</p>
                                             )}
                                         </div>
 

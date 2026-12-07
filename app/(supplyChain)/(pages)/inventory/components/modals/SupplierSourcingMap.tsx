@@ -27,7 +27,9 @@ import {
     ShoppingCart,
     PlusCircle,
     MessageSquare,
-    CheckCircle2
+    CheckCircle2,
+    Archive,
+    ArchiveRestore
 } from 'lucide-react';
 
 export interface SourcedSupplierItem {
@@ -39,6 +41,7 @@ export interface SourcedSupplierItem {
     email?: string;
     location?: string;
     is_active?: boolean;
+    is_archived?: boolean;
     products?: string;
     coords: {
         lat: number;
@@ -55,10 +58,12 @@ interface SupplierSourcingMapProps {
     onAddPotentialSupplier?: (supplier: SourcedSupplierItem) => void;
     onOrderOfficialSupplier?: (supplier: SourcedSupplierItem) => void;
     onInquireSupplier?: (supplier: SourcedSupplierItem) => void;
+    onRestoreArchivedSupplier?: (supplier: SourcedSupplierItem) => void;
     getSupplierActionState?: (supplier: SourcedSupplierItem) => {
         isOfficial: boolean;
         offersItem: boolean;
         isSaved: boolean;
+        isArchived?: boolean;
     };
     hqCoord?: GeoCoordinate;
     radiusKm?: number;
@@ -84,7 +89,7 @@ function getHQIcon(): L.DivIcon {
             html: `
                 <div class="relative flex items-center justify-center cursor-pointer group">
                     <span class="absolute -inset-2 rounded-full bg-pink-500/30 pointer-events-none animate-pulse"></span>
-                    <div class="relative w-9 h-9 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-950 text-white flex items-center justify-center shadow-[-2px_-2px_6px_rgba(255,255,255,0.2),_3px_3px_8px_rgba(0,0,0,0.7)] border-2 border-white/80 dark:border-slate-700 ring-2 ring-pink-500 transform group-hover:scale-105 transition-transform">
+                    <div class="relative w-9 h-9 rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-[-2px_-2px_6px_rgba(255,255,255,0.2),_3px_3px_8px_rgba(0,0,0,0.7)] border-2 border-white/80 dark:border-slate-700 ring-2 ring-pink-500 transform group-hover:scale-105 transition-transform">
                         <i class="fas fa-building text-xs text-pink-400 drop-shadow"></i>
                     </div>
                     <div class="absolute -bottom-1 w-2.5 h-2.5 bg-slate-950 rotate-45 border-r-2 border-b-2 border-white/80 dark:border-slate-700"></div>
@@ -107,7 +112,7 @@ function getSupplierIcon(isSelected: boolean, distanceKm: number): L.DivIcon {
                 html: `
                     <div class="relative flex items-center justify-center cursor-pointer group">
                         <span class="absolute -inset-2 rounded-full bg-pink-500/40 pointer-events-none animate-pulse"></span>
-                        <div class="relative w-8 h-8 rounded-xl bg-gradient-to-br from-pink-500 to-rose-600 ring-4 ring-pink-400/80 scale-125 z-50 text-white flex items-center justify-center border-2 border-white dark:border-slate-800 shadow-md transform transition-all">
+                        <div class="relative w-8 h-8 rounded-xl bg-pink-500 ring-4 ring-pink-400/80 scale-125 z-50 text-white flex items-center justify-center border-2 border-white dark:border-slate-800 shadow-md transform transition-all">
                             <i class="fas fa-store text-[11px] text-white"></i>
                         </div>
                         <div class="absolute -bottom-1 w-2 h-2 bg-rose-600 rotate-45 border-r border-b border-white dark:border-slate-800"></div>
@@ -127,7 +132,7 @@ function getSupplierIcon(isSelected: boolean, distanceKm: number): L.DivIcon {
                 className: 'airship-supplier-marker is-nearby',
                 html: `
                     <div class="relative flex items-center justify-center cursor-pointer group">
-                        <div class="relative w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 ring-2 ring-emerald-300/80 text-white flex items-center justify-center border-2 border-white dark:border-slate-800 shadow-sm transform group-hover:scale-110 transition-transform">
+                        <div class="relative w-7 h-7 rounded-xl bg-emerald-600 ring-2 ring-emerald-300/80 text-white flex items-center justify-center border-2 border-white dark:border-slate-800 shadow-sm transform group-hover:scale-110 transition-transform">
                             <i class="fas fa-store text-[10px] text-white"></i>
                         </div>
                         <div class="absolute -bottom-1 w-2 h-2 bg-teal-700 rotate-45 border-r border-b border-white dark:border-slate-800"></div>
@@ -146,7 +151,7 @@ function getSupplierIcon(isSelected: boolean, distanceKm: number): L.DivIcon {
             className: 'airship-supplier-marker',
             html: `
                 <div class="relative flex items-center justify-center cursor-pointer group">
-                    <div class="relative w-7 h-7 rounded-xl bg-gradient-to-br from-slate-700 to-slate-900 ring-2 ring-slate-400/60 text-white flex items-center justify-center border-2 border-white dark:border-slate-800 shadow-sm transform group-hover:scale-110 transition-transform">
+                    <div class="relative w-7 h-7 rounded-xl bg-slate-700 ring-2 ring-slate-400/60 text-white flex items-center justify-center border-2 border-white dark:border-slate-800 shadow-sm transform group-hover:scale-110 transition-transform">
                         <i class="fas fa-store text-[10px] text-white"></i>
                     </div>
                     <div class="absolute -bottom-1 w-2 h-2 bg-slate-900 rotate-45 border-r border-b border-white dark:border-slate-800"></div>
@@ -245,10 +250,12 @@ interface SupplierMarkerProps {
     onAddPotentialSupplier?: (supplier: SourcedSupplierItem) => void;
     onOrderOfficialSupplier?: (supplier: SourcedSupplierItem) => void;
     onInquireSupplier?: (supplier: SourcedSupplierItem) => void;
+    onRestoreArchivedSupplier?: (supplier: SourcedSupplierItem) => void;
     actionState?: {
         isOfficial: boolean;
         offersItem: boolean;
         isSaved: boolean;
+        isArchived?: boolean;
     };
 }
 
@@ -259,6 +266,7 @@ const MemoizedSupplierMarker = React.memo(function MemoizedSupplierMarker({
     onAddPotentialSupplier,
     onOrderOfficialSupplier,
     onInquireSupplier,
+    onRestoreArchivedSupplier,
     actionState,
 }: SupplierMarkerProps) {
     const icon = getSupplierIcon(isSelected, supplier.distanceKm);
@@ -288,10 +296,18 @@ const MemoizedSupplierMarker = React.memo(function MemoizedSupplierMarker({
                                 <h4 className="font-extrabold text-slate-900 dark:text-slate-100 text-xs">
                                     {supplier.name}
                                 </h4>
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-pink-600 dark:text-pink-400">
-                                    <Tag className="w-3 h-3" />
-                                    {supplier.category || 'Commercial Store'}
-                                </span>
+                                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-pink-600 dark:text-pink-400">
+                                        <Tag className="w-3 h-3" />
+                                        {supplier.category || 'Commercial Store'}
+                                    </span>
+                                    {actionState?.isArchived && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60">
+                                            <Archive className="w-2.5 h-2.5" />
+                                            <span>Archived Supplier</span>
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                             <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-50 dark:bg-pink-950/60 text-pink-600 dark:text-pink-400 border border-pink-200 dark:border-pink-800">
                                 {supplier.distanceKm} km away
@@ -334,7 +350,21 @@ const MemoizedSupplierMarker = React.memo(function MemoizedSupplierMarker({
                             >
                                 View Details
                             </button>
-                            {actionState?.isOfficial ? (
+                            {actionState?.isArchived ? (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        onRestoreArchivedSupplier
+                                            ? onRestoreArchivedSupplier(supplier)
+                                            : onSelect(supplier.id)
+                                    }
+                                    className="flex-1 py-1.5 px-2.5 rounded-xl text-[11px] font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1"
+                                    title="Restore archived supplier"
+                                >
+                                    <ArchiveRestore className="w-3 h-3" />
+                                    <span>Restore Supplier</span>
+                                </button>
+                            ) : actionState?.isOfficial ? (
                                 <div className="flex items-center gap-1.5 flex-1">
                                     <button
                                         type="button"
@@ -348,7 +378,7 @@ const MemoizedSupplierMarker = React.memo(function MemoizedSupplierMarker({
                                     <button
                                         type="button"
                                         onClick={() => onOrderOfficialSupplier ? onOrderOfficialSupplier(supplier) : onSelect(supplier.id)}
-                                        className="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-black bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1"
+                                        className="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1"
                                         title="Create Purchase Order directly with this Official Supplier"
                                     >
                                         <ShoppingCart className="w-3 h-3" />
@@ -396,6 +426,7 @@ function ViewportOptimizedMarkers({
     onAddPotentialSupplier,
     onOrderOfficialSupplier,
     onInquireSupplier,
+    onRestoreArchivedSupplier,
     getSupplierActionState,
     onVisibleCountChange,
 }: {
@@ -405,10 +436,12 @@ function ViewportOptimizedMarkers({
     onAddPotentialSupplier?: (supplier: SourcedSupplierItem) => void;
     onOrderOfficialSupplier?: (supplier: SourcedSupplierItem) => void;
     onInquireSupplier?: (supplier: SourcedSupplierItem) => void;
+    onRestoreArchivedSupplier?: (supplier: SourcedSupplierItem) => void;
     getSupplierActionState?: (supplier: SourcedSupplierItem) => {
         isOfficial: boolean;
         offersItem: boolean;
         isSaved: boolean;
+        isArchived?: boolean;
     };
     onVisibleCountChange: (count: number) => void;
 }) {
@@ -473,6 +506,7 @@ function ViewportOptimizedMarkers({
                         onAddPotentialSupplier={onAddPotentialSupplier}
                         onOrderOfficialSupplier={onOrderOfficialSupplier}
                         onInquireSupplier={onInquireSupplier}
+                        onRestoreArchivedSupplier={onRestoreArchivedSupplier}
                         actionState={getSupplierActionState ? getSupplierActionState(supplier) : undefined}
                     />
                 );
@@ -488,6 +522,7 @@ export default function SupplierSourcingMap({
     onAddPotentialSupplier,
     onOrderOfficialSupplier,
     onInquireSupplier,
+    onRestoreArchivedSupplier,
     getSupplierActionState,
     hqCoord = AIRSHIP_HQ,
     radiusKm = 10,
@@ -722,6 +757,7 @@ export default function SupplierSourcingMap({
                         onAddPotentialSupplier={onAddPotentialSupplier}
                         onOrderOfficialSupplier={onOrderOfficialSupplier}
                         onInquireSupplier={onInquireSupplier}
+                        onRestoreArchivedSupplier={onRestoreArchivedSupplier}
                         getSupplierActionState={getSupplierActionState}
                         onVisibleCountChange={handleVisibleCountUpdate}
                     />

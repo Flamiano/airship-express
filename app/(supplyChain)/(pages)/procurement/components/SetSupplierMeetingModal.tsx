@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import Portal from "../../../components/client/Portal";
+import { useConfirm } from "../../../components/ui/ConfirmModal";
 import { user } from "../../../lib/services/Class/user";
 import { supabase } from "../../../lib/services/client/supabase";
 import { scheduleSupplierMeetingAction, removeSupplierMeetingAction } from "../server/meeting-actions";
@@ -96,6 +97,7 @@ export function SetSupplierMeetingModal({
     const [supplierSearchQuery, setSupplierSearchQuery] = useState("");
     const [supplierStatusFilter, setSupplierStatusFilter] = useState<"all" | "active" | "inactive">("all");
     const [selectedSupplierFromList, setSelectedSupplierFromList] = useState<any | null>(null);
+    const { confirm } = useConfirm();
 
     // Fetch suppliers directory when searchable selection is enabled
     useEffect(() => {
@@ -273,7 +275,14 @@ export function SetSupplierMeetingModal({
     // Remove / Cancel meeting
     const handleRemoveMeeting = async () => {
         if (!meeting?.id) return;
-        if (!window.confirm(`Are you sure you want to cancel and remove this scheduled meeting with ${supplierName}?`)) {
+        const confirmed = await confirm({
+            title: "Cancel Scheduled Meeting",
+            message: `Are you sure you want to cancel and remove this scheduled meeting with ${supplierName}?`,
+            confirmText: "Remove Meeting",
+            cancelText: "Keep Meeting",
+            confirmVariant: "danger",
+        });
+        if (!confirmed) {
             return;
         }
 

@@ -178,12 +178,18 @@ export const MyRequestsTable = memo(function MyRequestsTable({
                                                     </span>
                                                 </td>
 
-                                                <td className="px-4 py-3.5 align-top">
-                                                    <div className="font-bold text-slate-900 dark:text-white">
+                                                <td className="px-4 py-3.5 align-top max-w-[140px] sm:max-w-[180px]">
+                                                    <div
+                                                        title={req.requested_by || 'Unknown'}
+                                                        className="font-bold text-slate-900 dark:text-white truncate"
+                                                    >
                                                         {req.requested_by || 'Unknown'}
                                                     </div>
                                                     {req.requester_position && (
-                                                        <div className="text-[10px] text-slate-500">
+                                                        <div
+                                                            title={req.requester_position}
+                                                            className="text-[10px] text-slate-500 truncate"
+                                                        >
                                                             {req.requester_position}
                                                         </div>
                                                     )}
@@ -196,16 +202,22 @@ export const MyRequestsTable = memo(function MyRequestsTable({
                                                     </span>
                                                 </td>
 
-                                                <td className="px-4 py-3.5 align-top">
-                                                    <div className="flex flex-wrap gap-1.5 max-w-xs">
-                                                        {reqItems.map((itm: any, idx: number) => (
+                                                <td className="px-4 py-3.5 align-top max-w-[170px] sm:max-w-[240px]">
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {reqItems.slice(0, 2).map((itm: any, idx: number) => (
                                                             <span
                                                                 key={idx}
-                                                                className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-white/5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 border border-slate-200/70 dark:border-white/10"
+                                                                title={`${itm.name} — ${itm.quantity} ${itm.unit || 'pcs'}`}
+                                                                className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-white/5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 border border-slate-200/70 dark:border-white/10 max-w-[155px] sm:max-w-[220px] truncate inline-block"
                                                             >
                                                                 {itm.name} — <strong>{itm.quantity} {itm.unit || 'pcs'}</strong>
                                                             </span>
                                                         ))}
+                                                        {reqItems.length > 2 && (
+                                                            <span className="px-2 py-0.5 rounded-lg bg-pink-100/80 dark:bg-pink-950/50 text-[10px] font-bold text-pink-700 dark:text-pink-300">
+                                                                +{reqItems.length - 2} more
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </td>
 
@@ -230,12 +242,18 @@ export const MyRequestsTable = memo(function MyRequestsTable({
                                                     </span>
                                                 </td>
 
-                                                <td className="px-4 py-3.5 align-top max-w-[220px]">
-                                                    <div className="text-[11px] text-slate-500">
+                                                <td className="px-4 py-3.5 align-top max-w-[140px] sm:max-w-[200px]">
+                                                    <div
+                                                        title={req.created_at ? new Date(req.created_at).toLocaleString() : ''}
+                                                        className="text-[11px] text-slate-500 truncate"
+                                                    >
                                                         {req.created_at ? new Date(req.created_at).toLocaleString() : ''}
                                                     </div>
                                                     {req.purpose && (
-                                                        <p className="text-[11px] text-slate-700 dark:text-slate-300 mt-0.5 line-clamp-2">
+                                                        <p
+                                                            title={req.purpose}
+                                                            className="text-[11px] text-slate-700 dark:text-slate-300 mt-0.5 truncate"
+                                                        >
                                                             {req.purpose}
                                                         </p>
                                                     )}

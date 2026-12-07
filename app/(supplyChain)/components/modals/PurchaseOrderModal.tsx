@@ -41,6 +41,47 @@ export const DEFAULT_PRICE_VALIDITY = "30 Days Validity";
 export const DEFAULT_DELIVERY_TERMS = "Door-to-Door Delivery (Airship Manila DDP)";
 export const DEFAULT_TERMS_AND_CONDITIONS = "1. All goods supplied are guaranteed brand new and authentic.\n2. Official BIR Invoice and Receipt must be provided upon delivery.\n3. Defective items will be replaced free of charge within 48 hours.";
 
+function extractConciseClause(raw?: string | null, maxLen = 140): string {
+    const clean = (raw || "").trim();
+    if (!clean) return "";
+    if (clean.length <= maxLen) return clean;
+    const firstLine = clean.split(/\r?\n/)[0].trim();
+    if (firstLine && firstLine.length <= maxLen) return firstLine;
+    const firstSentence = clean.split(/(?<=[.!?])\s+/)[0]?.trim() || clean;
+    return firstSentence.length > maxLen ? `${firstSentence.slice(0, maxLen - 1).trim()}…` : firstSentence;
+}
+
+function extractPaymentTermFromContract(raw?: string | null): string {
+    const clean = (raw || "").trim();
+    if (!clean) return "";
+    const termMatch = clean.match(
+        /(Cash on Delivery\s*\(COD\)|Cash on Delivery|COD|Net\s*\d+\s*Days?(?:\s*\([^)]+\))?|Payment Upon Delivery|100%\s*Advance(?:\s*Payment)?|50%\s*DP[^.,;\n]*|Monthly|Quarterly)/i
+    );
+    if (termMatch?.[1]) return termMatch[1].trim();
+    return clean.length <= 100 ? clean : "";
+}
+
+function buildTermsFromContract(contractTerms: Record<string, any> | null): string {
+    if (!contractTerms) return "";
+    const orderedKeys = [
+        { key: "sow_deliverables", label: "Scope & Deliverables" },
+        { key: "payment_terms", label: "Payment Terms" },
+        { key: "inspection_acceptance_criteria", label: "Inspection & Acceptance" },
+        { key: "warranty", label: "Warranty" },
+        { key: "penalties", label: "Penalties & SLAs" },
+    ];
+    const lines: string[] = [];
+    let idx = 1;
+    for (const item of orderedKeys) {
+        const val = typeof contractTerms[item.key] === "string" ? contractTerms[item.key].trim() : "";
+        if (val) {
+            lines.push(`${idx}. [${item.label}] ${val}`);
+            idx++;
+        }
+    }
+    return lines.join("\n");
+}
+
 export function PurchaseOrderModal({
     isOpen,
     onClose,
@@ -68,12 +109,15 @@ export function PurchaseOrderModal({
     // Terms & Conditions modal state
     const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
     const [matchedQuoteId, setMatchedQuoteId] = useState<number | null>(null);
+    const [activeContract, setActiveContract] = useState<{ id?: string; contract_number?: string } | null>(null);
 
     useEffect(() => {
         if (isOpen) {
             setGeneratedPoNumber((prev) => prev || `PO-${Date.now().toString().slice(-6)}`);
         } else {
             setGeneratedPoNumber('');
+            setActiveContract(null);
+            setMatchedQuoteId(null);
         }
     }, [isOpen, request?.id]);
 
@@ -145,6 +189,8 @@ export function PurchaseOrderModal({
     const autoFillSupplierDetails = useCallback(async (supplierId: string, currentReq?: any) => {
         if (!supplierId) return;
         setIsLoadingSupplierData(true);
+        setActiveContract(null);
+        setMatchedQuoteId(null);
         try {
             // 1. Fetch supplier record from suppliers table
             const { data: supplierData } = await supabase
@@ -172,6 +218,36 @@ export function PurchaseOrderModal({
                 console.warn('Could not query supplier quotation:', qErr);
             }
 
+            // 3. Fetch active Contract & SOW if available (gracefully skipped right after bidding when no contract exists yet)
+            let contractData: any = null;
+            try {
+                const { data: cData } = await supabase
+                    .from('supplier_contracts')
+                    .select('*')
+                    .eq('supplier_id', supplierId)
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                contractData = cData;
+                setActiveContract(cData ? { id: cData.id, contract_number: cData.contract_number } : null);
+            } catch (cErr) {
+                console.warn('Could not query supplier contract:', cErr);
+                setActiveContract(null);
+            }
+
+            let contractTerms: Record<string, any> | null = null;
+            if (contractData?.contract_terms) {
+                if (typeof contractData.contract_terms === 'string') {
+                    try {
+                        contractTerms = JSON.parse(contractData.contract_terms);
+                    } catch {
+                        contractTerms = null;
+                    }
+                } else if (typeof contractData.contract_terms === 'object') {
+                    contractTerms = contractData.contract_terms;
+                }
+            }
+
             // Sync supplier email and name
             if (supplierData) {
                 setSelectedSupplierName(supplierData.name || '');
@@ -191,11 +267,12 @@ export function PurchaseOrderModal({
                 }
             }
 
-            // Extract structured terms and governing clauses directly from quotation notes and database
+            // Extract structured terms and governing clauses directly from contract SOW, quotation notes, and database
             const parsedQuote = quoteData?.notes ? parseQuotationNotes(quoteData.notes, quoteData) : null;
             const parsedSupplier = supplierData?.notes ? parseQuotationNotes(supplierData.notes) : null;
+            const contractBuiltTerms = buildTermsFromContract(contractTerms);
 
-            let dbTermsForSupplier = parsedQuote?.clauses || parsedSupplier?.clauses || "";
+            let dbTermsForSupplier = contractBuiltTerms || parsedQuote?.clauses || parsedSupplier?.clauses || "";
 
             // Query purchase_orders table for previously agreed terms with this supplier
             if (!dbTermsForSupplier && supplierId) {
@@ -236,12 +313,32 @@ export function PurchaseOrderModal({
                 }
             }
 
-            // Populate category, payment terms, warranty, price validity, delivery terms from supplier or quote
+            // Populate category, payment terms, warranty, price validity, delivery terms & destination using:
+            // Active Contract & SOW -> Quotation -> Supplier Profile -> Defaults
             const autoCategory = supplierData?.category || quoteData?.category || "";
-            const autoPaymentTerms = parsedQuote?.paymentTerms || supplierData?.payment_terms || quoteData?.payment_terms || DEFAULT_PAYMENT_TERMS;
-            const autoWarrantyTerms = parsedQuote?.warrantyTerms || supplierData?.warranty || quoteData?.warranty_terms || DEFAULT_WARRANTY_TERMS;
+            const autoPaymentTerms =
+                extractPaymentTermFromContract(contractTerms?.payment_terms) ||
+                parsedQuote?.paymentTerms ||
+                supplierData?.payment_terms ||
+                quoteData?.payment_terms ||
+                DEFAULT_PAYMENT_TERMS;
+            const autoWarrantyTerms =
+                extractConciseClause(contractTerms?.warranty) ||
+                parsedQuote?.warrantyTerms ||
+                supplierData?.warranty ||
+                quoteData?.warranty_terms ||
+                DEFAULT_WARRANTY_TERMS;
             const autoPriceValidity = parsedQuote?.priceValidity || quoteData?.price_validity || DEFAULT_PRICE_VALIDITY;
-            const autoDeliveryTerms = parsedQuote?.deliveryTerms || supplierData?.delivery_terms || quoteData?.delivery_terms || DEFAULT_DELIVERY_TERMS;
+            const autoDeliveryTerms =
+                extractConciseClause(contractTerms?.schedule_baselines) ||
+                parsedQuote?.deliveryTerms ||
+                supplierData?.delivery_terms ||
+                quoteData?.delivery_terms ||
+                DEFAULT_DELIVERY_TERMS;
+            const autoDeliveryLocation =
+                extractConciseClause(contractTerms?.place_of_delivery, 220) ||
+                supplierData?.delivery_location ||
+                DEFAULT_DELIVERY_LOCATION;
             const autoTermsAndConditions = dbTermsForSupplier || dbDefaultTerms || "";
             const autoNotes = parsedQuote?.cleanNotes || quoteData?.notes || supplierData?.notes || "";
 
@@ -365,7 +462,7 @@ export function PurchaseOrderModal({
             setFormData(prev => ({
                 ...prev,
                 category: autoCategory || prev.category,
-                delivery_location: DEFAULT_DELIVERY_LOCATION,
+                delivery_location: autoDeliveryLocation,
                 delivery_date: autoDeliveryDate || prev.delivery_date,
                 payment_terms: autoPaymentTerms,
                 warranty_terms: autoWarrantyTerms,
@@ -754,20 +851,20 @@ export function PurchaseOrderModal({
             const createdPO = await onOrderCreated?.(orderData);
             const targetPOId = (createdPO as any)?.id ? String((createdPO as any).id) : null;
 
-            // Notify Admin & Superadmin for approval
+            // Notify Executive, Admin & Superadmin for Stage 1 financial approval
             try {
                 await createNotification({
                     title: `New Purchase Order Created: ${poNumber}`,
-                    message: `PO #${poNumber} for ${targetSupplierName} (₱${totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) has been created by ${user.getName() || 'Procurement Officer'} and requires Admin Approval.`,
+                    message: `PO #${poNumber} for ${targetSupplierName} (₱${totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) has been created by ${user.getName() || 'Procurement Officer'} and requires Financial Approval before Admin review & issuance.`,
                     type: 'purchase_order',
                     link: `/purchase-orders?poNumber=${poNumber}${targetPOId ? `&po_id=${targetPOId}` : ''}&action=manage`,
-                    role: ['Admin', 'Superadmin'],
+                    role: ['Executive', 'Superadmin', 'Admin'],
                     poRequestId: targetPOId || poNumber,
                     creatorName: user.getName() || 'Procurement Officer',
                     creatorEmail: user.getEmail() || 'procurement@airship.express',
                 });
             } catch (notifErr) {
-                console.warn('Could not dispatch admin notification for PO:', notifErr);
+                console.warn('Could not dispatch financial approval notification for PO:', notifErr);
             }
 
             setPoCreated(true);
@@ -1165,9 +1262,21 @@ export function PurchaseOrderModal({
                                         <Layers className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" />
                                         Category &amp; Commercial Terms
                                     </h4>
-                                    <span className="text-[10px] text-slate-400 font-medium">
-                                        Auto-fills from supplier profile
-                                    </span>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        {activeContract?.contract_number ? (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                                                Contract: {activeContract.contract_number}
+                                            </span>
+                                        ) : matchedQuoteId ? (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20">
+                                                Quotation #{matchedQuoteId}
+                                            </span>
+                                        ) : (
+                                            <span className="text-[10px] text-slate-400 font-medium">
+                                                Auto-fills from contract / quotation / supplier
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -1252,23 +1361,8 @@ export function PurchaseOrderModal({
                                             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                                                 <FileText className="w-3.5 h-3.5 text-pink-500" />
                                                 <span>Governing Terms and Conditions</span>
-                                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                                                    Database Linked
-                                                </span>
-                                                <span className="text-[10px] text-slate-400 font-normal">
-                                                    ({formData.terms_and_conditions.split('\n').filter(Boolean).length} clauses · {formData.terms_and_conditions.length} chars)
-                                                </span>
                                             </label>
                                             <div className="flex items-center gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setFormData(prev => ({ ...prev, terms_and_conditions: dbDefaultTerms }))}
-                                                    className="text-[11px] text-slate-500 hover:text-pink-600 dark:text-slate-400 dark:hover:text-pink-400 flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-slate-200/50 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                                                    title="Reset to terms from database"
-                                                >
-                                                    <RefreshCw className="w-3 h-3" />
-                                                    <span>Reset from DB</span>
-                                                </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsTermsModalOpen(true)}

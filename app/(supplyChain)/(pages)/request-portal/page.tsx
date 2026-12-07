@@ -1,10 +1,22 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
+import Image from 'next/image';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import { ShoppingCart, Package, LogOut, Building2, FileText } from 'lucide-react';
+import { Package, LogOut, Building2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { SkeletonBlock } from '../../components/ui/SkeletonLoader';
+import { useConfirm } from '../../components/ui/ConfirmModal';
+import {
+    Navbar,
+    NavBody,
+    MobileNav,
+    MobileNavHeader,
+    MobileNavMenu,
+    MobileNavToggle,
+} from '../../components/ui/resizable-navbar';
+import ThemeToggle from '../../../components/ThemeToggle';
+import { cn } from '../../lib/utils';
 import { useDebounce } from '../../hooks/useDebounce';
 import {
     TOKEN_KEY,
@@ -26,6 +38,7 @@ function RequestPortalContent() {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
+    const { confirm } = useConfirm();
 
     const [user, setUser] = useState<RequesterProfile | null>(null);
     const [isAuthLoading, setIsAuthLoading] = useState(true);
@@ -36,6 +49,14 @@ function RequestPortalContent() {
         urlTab === 'requests' ? 'requests' : 'browse'
     );
     const [viewingRequest, setViewingRequest] = useState<any | null>(null);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+    const getInitials = (name?: string | null): string => {
+        if (!name || !name.trim()) return 'U';
+        const parts = name.trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+        return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+    };
 
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
     const [categories, setCategories] = useState<string[]>([]);
@@ -130,11 +151,20 @@ function RequestPortalContent() {
             });
     }, [router, loadPortalData]);
 
-    const handleSignOut = useCallback(() => {
+    const handleSignOut = useCallback(async () => {
+        const confirmed = await confirm({
+            title: 'Sign Out',
+            message: 'Are you sure you want to sign out of the Request Portal?',
+            confirmText: 'Sign Out',
+            cancelText: 'Cancel',
+            confirmVariant: 'danger',
+        });
+        if (!confirmed) return;
+
         localStorage.removeItem(TOKEN_KEY);
         toast.success('Signed out');
         router.push('/request-login');
-    }, [router]);
+    }, [confirm, router]);
 
     const filteredItems = useMemo(() => {
         return inventoryItems.filter((item) => {
@@ -277,6 +307,16 @@ function RequestPortalContent() {
                 return;
             }
 
+            const totalQty = cart.reduce((sum, item) => sum + item.quantity, 0);
+            const confirmed = await confirm({
+                title: 'Submit Department Request',
+                message: `Submit ${cart.length} item${cart.length === 1 ? '' : 's'} (${totalQty} total qty) with ${priority} priority?`,
+                confirmText: 'Submit Request',
+                cancelText: 'Review',
+                confirmVariant: 'pink',
+            });
+            if (!confirmed) return;
+
             setIsSubmitting(true);
             const toastId = toast.loading('Submitting department request...');
             try {
@@ -318,26 +358,28 @@ function RequestPortalContent() {
                 setIsSubmitting(false);
             }
         },
-        [cart, priority, urgencyReason, neededByDate, todayStr, purpose, router, loadPortalData, handleTabChange]
+        [cart, priority, urgencyReason, neededByDate, todayStr, purpose, confirm, router, loadPortalData, handleTabChange]
     );
 
     if (isAuthLoading) {
         return (
-            <div className="min-h-screen bg-[#ebf0f7] dark:bg-[#0f111a] p-4 sm:p-6 lg:p-8">
-                <div className="max-w-[1440px] mx-auto space-y-6">
-                    <div className={`${NEU_CARD} p-5 flex items-center justify-between gap-4`}>
-                        <div className="flex items-center gap-3.5">
-                            <SkeletonBlock variant="rounded" width={48} height={48} className="rounded-2xl" />
-                            <div className="space-y-2">
-                                <SkeletonBlock variant="text" width={220} height={18} />
-                                <SkeletonBlock variant="text" width={160} height={12} />
-                            </div>
+            <div className="min-h-screen bg-[#ebf0f7] dark:bg-[#0f111a] px-4 pb-4 pt-20 sm:px-6 sm:pb-6 sm:pt-24 lg:px-8 lg:pb-8 lg:pt-24">
+                <div className="fixed inset-x-0 top-0 z-40 px-2 sm:px-6">
+                    <div className={`${NEU_CARD} max-w-[1440px] mx-auto px-4 xl:px-6 py-2.5 flex items-center justify-between gap-4 rounded-[1.25rem]`}>
+                        <div className="flex items-center gap-2.5">
+                            <SkeletonBlock variant="rounded" width={36} height={36} className="rounded-xl" />
+                            <SkeletonBlock variant="text" width={110} height={16} />
+                        </div>
+                        <div className="hidden lg:flex items-center gap-2">
+                            <SkeletonBlock variant="rounded" width={150} height={34} className="rounded-full" />
+                            <SkeletonBlock variant="rounded" width={160} height={34} className="rounded-full" />
                         </div>
                         <div className="flex items-center gap-2">
-                            <SkeletonBlock variant="rounded" width={180} height={38} className="rounded-2xl" />
-                            <SkeletonBlock variant="rounded" width={90} height={38} className="rounded-2xl" />
+                            <SkeletonBlock variant="rounded" width={90} height={34} className="rounded-full" />
                         </div>
                     </div>
+                </div>
+                <div className="max-w-[1440px] mx-auto space-y-6">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
                             <div className={`${NEU_CARD} p-4 space-y-3`}>
@@ -376,72 +418,203 @@ function RequestPortalContent() {
     }
 
     return (
-        <div className="min-h-screen bgCard bg-[#ebf0f7] dark:bg-[#0f111a] text-slate-800 dark:text-slate-100 p-4 sm:p-6 lg:p-8">
-            <div className="max-w-[1440px] mx-auto space-y-6">
-                <header className={`${NEU_CARD} p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4`}>
-                    <div className="flex items-center gap-3.5">
-                        <div className="w-12 h-12 rounded-2xl bg-pink-600 text-white flex items-center justify-center shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)] shrink-0">
-                            <ShoppingCart className="w-6 h-6" />
-                        </div>
-                        <div>
-                            <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                                Department Item Request Portal
-                            </h1>
-                            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap mt-0.5">
-                                <span className="font-bold text-slate-700 dark:text-slate-200">{user?.display_name}</span>
-                                <span>•</span>
-                                <span className="inline-flex items-center gap-1 text-pink-600 dark:text-pink-400 font-bold">
-                                    <Building2 className="w-3 h-3" />
-                                    {user?.department || 'General'}
+        <div className="min-h-screen bg-[#ebf0f7] dark:bg-[#0f111a] text-slate-800 dark:text-slate-100 px-4 pb-4 pt-24 sm:px-6 sm:pb-6 sm:pt-24 lg:px-8 lg:pb-8 lg:pt-24">
+            <Navbar className="top-0">
+                <NavBody visible={false}>
+                    <button
+                        type="button"
+                        onClick={() => handleTabChange('browse')}
+                        className="flex items-center gap-2.5 group shrink-0 focus:outline-none cursor-pointer"
+                    >
+                        <Image
+                            src="/images/logo-remove-bg.png"
+                            alt="Airship Express"
+                            width={40}
+                            height={40}
+                            priority
+                            className="transition-all duration-300 object-contain dark:brightness-0 dark:invert"
+                        />
+                        <span className="font-semibold text-slate-700 dark:text-slate-200 text-sm tracking-tight whitespace-nowrap">
+                            Airship <span className="text-pink-500 dark:text-pink-400">Express</span>
+                        </span>
+                    </button>
+
+                    <div className="hidden lg:flex items-center justify-center gap-1.5 p-1 rounded-full bg-[#ebf0f7]/90 dark:bg-[#14151c]/90 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.4),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)] border border-slate-200/50 dark:border-slate-800/60 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => handleTabChange('browse')}
+                            className={cn(
+                                'flex items-center gap-1.5 px-4 py-1.5 text-xs xl:text-sm font-semibold transition-all duration-200 rounded-full border whitespace-nowrap cursor-pointer active:scale-95',
+                                activeTab === 'browse'
+                                    ? 'text-white bg-gradient-to-b from-pink-500 to-pink-600 border-pink-400/80 dark:border-pink-500/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)] font-bold'
+                                    : 'text-slate-700 dark:text-slate-200 bg-[#f0f3f8] dark:bg-[#1d1e28] border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06)]'
+                            )}
+                        >
+                            <Package className={cn('w-3.5 h-3.5', activeTab === 'browse' ? 'text-white' : 'text-slate-400 dark:text-slate-400')} />
+                            <span>Browse &amp; Request</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleTabChange('requests')}
+                            className={cn(
+                                'flex items-center gap-1.5 px-4 py-1.5 text-xs xl:text-sm font-semibold transition-all duration-200 rounded-full border whitespace-nowrap cursor-pointer active:scale-95',
+                                activeTab === 'requests'
+                                    ? 'text-white bg-gradient-to-b from-pink-500 to-pink-600 border-pink-400/80 dark:border-pink-500/80 shadow-[0_4px_14px_rgba(236,72,153,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)] font-bold'
+                                    : 'text-slate-700 dark:text-slate-200 bg-[#f0f3f8] dark:bg-[#1d1e28] border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06)]'
+                            )}
+                        >
+                            <FileText className={cn('w-3.5 h-3.5', activeTab === 'requests' ? 'text-white' : 'text-slate-400 dark:text-slate-400')} />
+                            <span>My Dept Requests ({myRequests.length})</span>
+                        </button>
+                    </div>
+
+                    <div className="hidden lg:flex items-center gap-2 xl:gap-2.5 shrink-0">
+                        <div className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-[#f0f3f8] dark:bg-[#1d1e28] border border-white/80 dark:border-[#2a2b38] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04)]">
+                            <span className="flex items-center justify-center h-7 w-7 rounded-full bg-gradient-to-tr from-pink-500 to-rose-400 text-white text-[11px] font-bold select-none shrink-0">
+                                {getInitials(user?.display_name)}
+                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 max-w-[120px] truncate">
+                                    {user?.display_name}
                                 </span>
-                                {user?.position && (
-                                    <>
-                                        <span>•</span>
-                                        <span>{user.position}</span>
-                                    </>
+                                {user?.department && user.department.trim().toLowerCase() !== 'general' && (
+                                    <span className="text-[11px] font-semibold text-pink-600 dark:text-pink-400 whitespace-nowrap">
+                                        • {user.department}
+                                    </span>
                                 )}
                             </div>
                         </div>
-                    </div>
 
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                        <div className={`${NEU_INSET} p-1.5 rounded-2xl flex items-center gap-1`}>
-                            <button
-                                type="button"
-                                onClick={() => handleTabChange('browse')}
-                                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                                    activeTab === 'browse'
-                                        ? 'bg-pink-600 text-white shadow-sm'
-                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                                }`}
-                            >
-                                <Package className="w-3.5 h-3.5" />
-                                <span>Browse &amp; Request</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => handleTabChange('requests')}
-                                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                                    activeTab === 'requests'
-                                        ? 'bg-pink-600 text-white shadow-sm'
-                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                                }`}
-                            >
-                                <FileText className="w-3.5 h-3.5" />
-                                <span>My Dept Requests ({myRequests.length})</span>
-                            </button>
-                        </div>
+                        <ThemeToggle />
 
                         <button
                             type="button"
                             onClick={handleSignOut}
-                            className={`${NEU_BTN} px-3.5 py-2.5 rounded-2xl text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer`}
+                            title="Sign Out"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-white bg-pink-500 hover:bg-pink-600 active:bg-pink-700 border border-pink-400/80 dark:border-pink-500/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all duration-200 cursor-pointer active:scale-95"
                         >
-                            <LogOut className="w-3.5 h-3.5" />
+                            <LogOut className="h-3.5 w-3.5 shrink-0" />
                             <span>Sign Out</span>
                         </button>
                     </div>
-                </header>
+                </NavBody>
+
+                <MobileNav visible={false}>
+                    <MobileNavHeader>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                handleTabChange('browse');
+                                setIsMobileMenuOpen(false);
+                            }}
+                            className="flex items-center gap-2.5 group cursor-pointer"
+                        >
+                            <Image
+                                src="/images/logo-remove-bg.png"
+                                alt="Airship Express"
+                                width={36}
+                                height={36}
+                                priority
+                                className="h-auto w-auto transition-all duration-300 object-contain dark:brightness-0 dark:invert"
+                            />
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 text-sm tracking-tight whitespace-nowrap">
+                                Airship <span className="text-pink-500 dark:text-pink-400">Express</span>
+                            </span>
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                            <ThemeToggle />
+                            <MobileNavToggle
+                                isOpen={isMobileMenuOpen}
+                                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                            />
+                        </div>
+                    </MobileNavHeader>
+
+                    <MobileNavMenu isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)}>
+                        <div className="flex flex-col h-full bg-[#f0f3f8] dark:bg-[#191a24]">
+                            <div className="flex-shrink-0 px-4 py-3 border-b border-slate-200/60 dark:border-slate-800">
+                                <div className="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-white/80 dark:border-[#2c2d3c] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)]">
+                                    <div className="flex items-center justify-center h-10 w-10 rounded-full bg-gradient-to-tr from-pink-500 to-rose-400 text-white text-sm font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.3)] select-none shrink-0">
+                                        {getInitials(user?.display_name)}
+                                    </div>
+                                    <div className="flex flex-col min-w-0">
+                                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                            {user?.display_name}
+                                        </span>
+                                        {(user?.department || user?.position) && (
+                                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                                {user?.department && user.department.trim().toLowerCase() !== 'general' && (
+                                                    <span className="inline-flex items-center gap-1 text-pink-600 dark:text-pink-400 font-semibold">
+                                                        <Building2 className="w-3 h-3" />
+                                                        {user.department}
+                                                    </span>
+                                                )}
+                                                {user?.department && user.department.trim().toLowerCase() !== 'general' && user?.position && (
+                                                    <span>•</span>
+                                                )}
+                                                {user?.position && <span>{user.position}</span>}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        handleTabChange('browse');
+                                        setIsMobileMenuOpen(false);
+                                    }}
+                                    className={cn(
+                                        'flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer',
+                                        activeTab === 'browse'
+                                            ? 'text-white bg-gradient-to-r from-pink-500 to-pink-600 border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.45)] font-semibold'
+                                            : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white bg-[#f0f3f8]/70 dark:bg-[#1d1e28]/70 border border-white/60 dark:border-[#2a2b38]/60 shadow-[2px_2px_5px_rgba(166,175,195,0.25),-2px_-2px_5px_rgba(255,255,255,0.8)] dark:shadow-[2px_2px_5px_rgba(0,0,0,0.5),-1px_-1px_3px_rgba(255,255,255,0.03)]'
+                                    )}
+                                >
+                                    <Package className={cn('w-4 h-4', activeTab === 'browse' ? 'text-white' : 'text-slate-500 dark:text-slate-400')} />
+                                    <span>Browse &amp; Request</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        handleTabChange('requests');
+                                        setIsMobileMenuOpen(false);
+                                    }}
+                                    className={cn(
+                                        'flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer',
+                                        activeTab === 'requests'
+                                            ? 'text-white bg-gradient-to-r from-pink-500 to-pink-600 border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.45)] font-semibold'
+                                            : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white bg-[#f0f3f8]/70 dark:bg-[#1d1e28]/70 border border-white/60 dark:border-[#2a2b38]/60 shadow-[2px_2px_5px_rgba(166,175,195,0.25),-2px_-2px_5px_rgba(255,255,255,0.8)] dark:shadow-[2px_2px_5px_rgba(0,0,0,0.5),-1px_-1px_3px_rgba(255,255,255,0.03)]'
+                                    )}
+                                >
+                                    <FileText className={cn('w-4 h-4', activeTab === 'requests' ? 'text-white' : 'text-slate-500 dark:text-slate-400')} />
+                                    <span>My Dept Requests ({myRequests.length})</span>
+                                </button>
+                            </div>
+
+                            <div className="flex-shrink-0 p-4 border-t border-slate-200/60 dark:border-slate-800 bg-[#f0f3f8]/95 dark:bg-[#191a24]/95 backdrop-blur-sm">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsMobileMenuOpen(false);
+                                        handleSignOut();
+                                    }}
+                                    className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-xs sm:text-sm font-bold text-white bg-pink-500 hover:bg-pink-600 active:bg-pink-700 border border-pink-400/80 dark:border-pink-500/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all duration-200 cursor-pointer active:scale-95"
+                                >
+                                    <LogOut className="h-4 w-4 shrink-0" />
+                                    <span>Sign Out</span>
+                                </button>
+                            </div>
+                        </div>
+                    </MobileNavMenu>
+                </MobileNav>
+            </Navbar>
+
+            <div className="max-w-[1440px] mx-auto space-y-6">
 
                 {activeTab === 'browse' ? (
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-24 lg:pb-0">

@@ -483,22 +483,52 @@ export function PurchaseOrderDetailModal({
 
                                     {/* 4 Steps Timeline */}
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                        {/* Step 1: Admin Approval */}
+                                        {/* Step 1: Financial Approval */}
                                         <div className={`p-3 rounded-2xl border text-center transition-all ${
-                                            isAdminApproved
+                                            isFinancialApproved
                                                 ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-sm"
                                                 : "bg-[#ebf0f7] dark:bg-[#161826] border-amber-300/60 dark:border-amber-700/40 text-amber-800 dark:text-amber-300 shadow-[inset_1px_1px_2px_rgba(0,0,0,0.05)]"
                                         }`}>
                                             <div className="flex items-center justify-center mb-1.5">
                                                 <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs ${
-                                                    isAdminApproved
+                                                    isFinancialApproved
                                                         ? "bg-emerald-600 text-white"
                                                         : "bg-amber-500 text-white animate-pulse"
                                                 }`}>
-                                                    {isAdminApproved ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <Clock className="w-3.5 h-3.5" />}
+                                                    {isFinancialApproved ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <Clock className="w-3.5 h-3.5" />}
                                                 </div>
                                             </div>
-                                            <span className="text-[11px] font-black block">1. Admin Approval</span>
+                                            <span className="text-[11px] font-black block">1. Financial Approval</span>
+                                            <span className="text-[9px] font-bold uppercase tracking-wide opacity-80 block mt-0.5">
+                                                {isFinancialApproved ? "Approved ✓" : "Pending Finance"}
+                                            </span>
+                                            {purchaseOrder.financial_approved_at && (
+                                                <span className="text-[9px] text-slate-400 font-mono block mt-1">
+                                                    {new Date(purchaseOrder.financial_approved_at).toLocaleDateString()}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {/* Step 2: Admin Approval */}
+                                        <div className={`p-3 rounded-2xl border text-center transition-all ${
+                                            isAdminApproved
+                                                ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-sm"
+                                                : isFinancialApproved
+                                                    ? "bg-[#ebf0f7] dark:bg-[#161826] border-amber-300/60 dark:border-amber-700/40 text-amber-800 dark:text-amber-300 shadow-[inset_1px_1px_2px_rgba(0,0,0,0.05)]"
+                                                    : "bg-[#ebf0f7] dark:bg-[#161826] border-slate-300/60 dark:border-white/5 text-slate-600 dark:text-slate-400"
+                                        }`}>
+                                            <div className="flex items-center justify-center mb-1.5">
+                                                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs ${
+                                                    isAdminApproved
+                                                        ? "bg-emerald-600 text-white"
+                                                        : isFinancialApproved
+                                                            ? "bg-amber-500 text-white animate-pulse"
+                                                            : "bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                                                }`}>
+                                                    {isAdminApproved ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : "2"}
+                                                </div>
+                                            </div>
+                                            <span className="text-[11px] font-black block">2. Admin Approval</span>
                                             <span className="text-[9px] font-bold uppercase tracking-wide opacity-80 block mt-0.5">
                                                 {isAdminApproved ? "Approved ✓" : "Awaiting Review"}
                                             </span>
@@ -507,27 +537,6 @@ export function PurchaseOrderDetailModal({
                                                     {new Date(purchaseOrder.admin_approved_at).toLocaleDateString()}
                                                 </span>
                                             )}
-                                        </div>
-
-                                        {/* Step 2: Financial Approval */}
-                                        <div className={`p-3 rounded-2xl border text-center transition-all ${
-                                            isFinancialApproved
-                                                ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-sm"
-                                                : "bg-[#ebf0f7] dark:bg-[#161826] border-slate-300/60 dark:border-white/5 text-slate-600 dark:text-slate-400"
-                                        }`}>
-                                            <div className="flex items-center justify-center mb-1.5">
-                                                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs ${
-                                                    isFinancialApproved
-                                                        ? "bg-emerald-600 text-white"
-                                                        : "bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
-                                                }`}>
-                                                    {isFinancialApproved ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : "2"}
-                                                </div>
-                                            </div>
-                                            <span className="text-[11px] font-black block">2. Financial Approval</span>
-                                            <span className="text-[9px] font-bold uppercase tracking-wide opacity-80 block mt-0.5">
-                                                {isFinancialApproved ? "Approved ✓" : "Pending Finance"}
-                                            </span>
                                         </div>
 
                                         {/* Step 3: Issued */}

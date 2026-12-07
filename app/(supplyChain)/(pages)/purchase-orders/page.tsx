@@ -1174,7 +1174,7 @@ export default function PurchaseOrders() {
         }
 
         if (newStatus === 'Delivered' && normalizeStatusRank(currentStatus) === 'Pending') {
-            toast.warning(`PO #${targetOrder?.po_number || id} must receive administrative & financial approval (Issued) before marking as Delivered.`);
+            toast.warning(`PO #${targetOrder?.po_number || id} must receive financial & administrative approval (Issued) before marking as Delivered.`);
             return;
         }
 
@@ -1242,105 +1242,21 @@ export default function PurchaseOrders() {
         }
     };
 
-    const handleAdminApprovePO = async (order: PurchaseOrder) => {
-        if (!isAdmin) {
-            toast.error("Permission denied: Only Administrators can provide administrative approval.");
-            return;
-        }
-        const confirmed = await confirm({
-            title: "Approve Purchase Order (Admin)",
-            message: `Are you sure you want to approve PO #${order.po_number}? Once administratively approved, it will be forwarded for financial approval and issuance.`,
-            confirmText: "Approve as Admin",
-            cancelText: "Cancel",
-            confirmVariant: "info",
-        });
-        if (!confirmed) return;
-
-        setPendingRowId(order.id);
-        try {
-            const now = new Date().toISOString();
-            const approver = user.getEmail() || user.getName() || 'Admin';
-            const { error } = await supabase
-                .from('purchase_orders')
-                .update({
-                    admin_approval: 'Approved',
-                    admin_approved_at: now,
-                    admin_approved_by: approver,
-                    status: 'Pending',
-                    updated_at: now,
-                })
-                .eq('id', order.id);
-
-            if (error) throw error;
-
-            try {
-                await createNotification({
-                    title: `PO ${order.po_number} Approved by Admin`,
-                    message: `Purchase Order ${order.po_number} has received administrative approval and is awaiting financial approval & issuance.`,
-                    type: 'info',
-                    role: ['Executive', 'Superadmin', 'Admin'],
-                    link: `/purchase-orders?status=Pending`,
-                    creatorName: user.getName() || 'Admin',
-                    creatorEmail: user.getEmail() || 'admin@airship.express',
-                });
-            } catch (notifErr) {
-                console.warn('Failed to send admin approval notification:', notifErr);
-            }
-
-            setPurchaseOrders(prev => prev.map(po => po.id === order.id ? {
-                ...po,
-                admin_approval: 'Approved',
-                admin_approved_at: now,
-                admin_approved_by: approver,
-            } : po));
-            setAllOrders(prev => prev.map(po => po.id === order.id ? {
-                ...po,
-                admin_approval: 'Approved',
-                admin_approved_at: now,
-                admin_approved_by: approver,
-            } : po));
-            if (actionModalOrder && actionModalOrder.id === order.id) {
-                setActionModalOrder(prev => prev ? {
-                    ...prev,
-                    admin_approval: 'Approved',
-                    admin_approved_at: now,
-                    admin_approved_by: approver,
-                } : null);
-            }
-            toast.success(`PO #${order.po_number} administratively approved! Forwarded for financial approval.`);
-        } catch (err: any) {
-            console.error('Error in administrative approval:', err);
-            toast.error(err?.message || 'Failed to approve purchase order');
-        } finally {
-            setPendingRowId(null);
-        }
-    };
-
-    const handleFinancialApproveAndIssue = async (order: PurchaseOrder) => {
+    const handleFinancialApprovePO = async (order: PurchaseOrder) => {
         if (!isExecutive && !isAdmin) {
-            toast.error("Permission denied: Only Financial Executives or Admins can approve and issue purchase orders.");
+            toast.error("Permission denied: Only Financial Executives or Administrators can provide financial approval.");
             return;
         }
-        if (order.admin_approval !== 'Approved') {
-            toast.warning(`PO #${order.po_number} requires Administrative Approval before financial approval and issuance.`);
-            return;
-        }
-
         const confirmed = await confirm({
-            title: "Approve Financial & Issue PO",
-            message: `Are you sure you want to approve and issue PO #${order.po_number}? This will set the order status to "Issued" and automatically email the official purchase order to ${order.supplier_name}.`,
-            confirmText: "Approve & Issue PO",
+            title: "Approve Purchase Order (Financial)",
+            message: `Are you sure you want to grant financial approval for PO #${order.po_number}? Once financially approved, it will be forwarded for Administrative Approval & official issuance.`,
+            confirmText: "Approve Financial",
             cancelText: "Cancel",
             confirmVariant: "info",
         });
         if (!confirmed) return;
 
         setPendingRowId(order.id);
-        setIsSendingActionComm(true);
-        const toastId = toast.loading(`Approving PO #${order.po_number} & issuing to supplier...`, {
-            position: 'top-center',
-        });
-
         try {
             const approver = user.getEmail() || user.getName() || 'Finance';
             const response = await fetch('/api/purchase-orders/approve-financial', {
@@ -1356,37 +1272,24 @@ export default function PurchaseOrders() {
 
             const resData = await response.json();
             if (!resData.success) {
-                throw new Error(resData.error || 'Failed to approve and issue purchase order');
+                throw new Error(resData.error || 'Failed to grant financial approval');
             }
 
             const now = new Date().toISOString();
-            try {
-                await createNotification({
-                    title: `PO ${order.po_number} Officially Issued`,
-                    message: `Purchase Order ${order.po_number} has received financial approval, is officially issued, and dispatched to ${order.supplier_name}.`,
-                    type: 'success',
-                    role: ['Purchase Officer', 'Procurement Officer', 'Admin', 'Superadmin'],
-                    link: `/purchase-orders?status=Issued`,
-                    creatorName: user.getName() || 'Finance',
-                    creatorEmail: user.getEmail() || 'finance@airship.express',
-                });
-            } catch (notifErr) {
-                console.warn('Failed to send issue notification:', notifErr);
-            }
 
             setPurchaseOrders(prev => prev.map(po => po.id === order.id ? {
                 ...po,
                 financial_approval: 'Approved',
                 financial_approved_at: now,
                 financial_approved_by: approver,
-                status: 'Issued',
+                status: 'Pending',
             } : po));
             setAllOrders(prev => prev.map(po => po.id === order.id ? {
                 ...po,
                 financial_approval: 'Approved',
                 financial_approved_at: now,
                 financial_approved_by: approver,
-                status: 'Issued',
+                status: 'Pending',
             } : po));
             if (actionModalOrder && actionModalOrder.id === order.id) {
                 setActionModalOrder(prev => prev ? {
@@ -1394,6 +1297,96 @@ export default function PurchaseOrders() {
                     financial_approval: 'Approved',
                     financial_approved_at: now,
                     financial_approved_by: approver,
+                    status: 'Pending',
+                } : null);
+            }
+            toast.success(`PO #${order.po_number} financially approved! Forwarded for Admin Approval & issuance.`);
+        } catch (err: any) {
+            console.error('Error in financial approval:', err);
+            toast.error(err?.message || 'Failed to approve purchase order financially');
+        } finally {
+            setPendingRowId(null);
+        }
+    };
+
+    const handleAdminApproveAndIssuePO = async (order: PurchaseOrder) => {
+        if (!isAdmin) {
+            toast.error("Permission denied: Only Administrators can provide final administrative approval and issue purchase orders.");
+            return;
+        }
+        if (order.financial_approval !== 'Approved') {
+            toast.warning(`PO #${order.po_number} requires Financial Approval before administrative approval and issuance.`);
+            return;
+        }
+
+        const confirmed = await confirm({
+            title: "Approve Admin & Issue PO",
+            message: `Are you sure you want to grant final administrative approval and issue PO #${order.po_number}? This will set the order status to "Issued" and automatically email the official purchase order to ${order.supplier_name}.`,
+            confirmText: "Approve & Issue PO",
+            cancelText: "Cancel",
+            confirmVariant: "info",
+        });
+        if (!confirmed) return;
+
+        setPendingRowId(order.id);
+        setIsSendingActionComm(true);
+        const toastId = toast.loading(`Approving PO #${order.po_number} & issuing to supplier...`, {
+            position: 'top-center',
+        });
+
+        try {
+            const approver = user.getEmail() || user.getName() || 'Admin';
+            const response = await fetch('/api/purchase-orders/approve-admin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    po_id: order.id,
+                    po_number: order.po_number,
+                    admin_approval: 'Approved',
+                    approved_by: approver,
+                }),
+            });
+
+            const resData = await response.json();
+            if (!resData.success) {
+                throw new Error(resData.error || 'Failed to approve and issue purchase order');
+            }
+
+            const now = new Date().toISOString();
+            try {
+                await createNotification({
+                    title: `PO ${order.po_number} Officially Issued`,
+                    message: `Purchase Order ${order.po_number} has received administrative approval, is officially issued, and dispatched to ${order.supplier_name}.`,
+                    type: 'success',
+                    role: ['Purchase Officer', 'Procurement Officer', 'Executive', 'Admin', 'Superadmin'],
+                    link: `/purchase-orders?status=Issued`,
+                    creatorName: user.getName() || 'Admin',
+                    creatorEmail: user.getEmail() || 'admin@airship.express',
+                });
+            } catch (notifErr) {
+                console.warn('Failed to send issue notification:', notifErr);
+            }
+
+            setPurchaseOrders(prev => prev.map(po => po.id === order.id ? {
+                ...po,
+                admin_approval: 'Approved',
+                admin_approved_at: now,
+                admin_approved_by: approver,
+                status: 'Issued',
+            } : po));
+            setAllOrders(prev => prev.map(po => po.id === order.id ? {
+                ...po,
+                admin_approval: 'Approved',
+                admin_approved_at: now,
+                admin_approved_by: approver,
+                status: 'Issued',
+            } : po));
+            if (actionModalOrder && actionModalOrder.id === order.id) {
+                setActionModalOrder(prev => prev ? {
+                    ...prev,
+                    admin_approval: 'Approved',
+                    admin_approved_at: now,
+                    admin_approved_by: approver,
                     status: 'Issued',
                 } : null);
             }
@@ -1934,7 +1927,7 @@ export default function PurchaseOrders() {
             {loading ? (<CardsSkeleton count={4} className="grid-cols-2 lg:grid-cols-4" />) : (<div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <Cards frontIcon="fa-solid fa-file-invoice" header="Total POs" data={String(totalOrders)} arrow="fa-solid fa-arrow-up" description={selectedMonth !== 'all' ? selectedMonthLabel : "All orders"} backBg="bg-ink dark:bg-ink/90" backHeader="Overview" headerTextColor="text-muted dark:text-white/80" backDescription={`Total Purchase Orders: ${totalOrders}\nPending: ${pendingConfirmation}\nCompleted: ${completed}`} tooltip="View all POs" tooltipLink="/purchase-orders" frontTextColor="text-pink-500 dark:text-pink-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
 
-                <Cards frontIcon="fa-solid fa-clock" header="Pending" data={String(pendingConfirmation)} arrow="fa-solid fa-hourglass-half" description="Awaiting approval" backBg="bg-ink dark:bg-ink/90" backHeader="Pending Orders" headerTextColor="text-muted dark:text-white/80" backDescription={`Pending: ${pendingConfirmation}\n${pendingConfirmation > 0 ? 'Awaiting administrative or financial approval' : 'No pending orders'}`} tooltip="View pending orders" tooltipLink="/purchase-orders?status=Pending" badge={pendingConfirmation > 0 ? `${pendingConfirmation} waiting` : undefined} frontTextColor="text-amber-500 dark:text-amber-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
+                <Cards frontIcon="fa-solid fa-clock" header="Pending" data={String(pendingConfirmation)} arrow="fa-solid fa-hourglass-half" description="Awaiting approval" backBg="bg-ink dark:bg-ink/90" backHeader="Pending Orders" headerTextColor="text-muted dark:text-white/80" backDescription={`Pending: ${pendingConfirmation}\n${pendingConfirmation > 0 ? 'Awaiting financial or administrative approval' : 'No pending orders'}`} tooltip="View pending orders" tooltipLink="/purchase-orders?status=Pending" badge={pendingConfirmation > 0 ? `${pendingConfirmation} waiting` : undefined} frontTextColor="text-amber-500 dark:text-amber-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
 
                 <Cards frontIcon="fa-solid fa-circle-check" header="Completed" data={String(completed)} arrow="fa-solid fa-check-double" description="Delivered" backBg="bg-ink dark:bg-ink/90" backHeader="Completed" headerTextColor="text-muted dark:text-white/80" backDescription={`Completed: ${completed}\n${completed > 0 ? 'Orders successfully delivered' : 'No completed orders'}`} tooltip="View completed orders" tooltipLink="/purchase-orders?status=Delivered" frontTextColor="text-emerald-500 dark:text-emerald-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
 
@@ -2648,13 +2641,11 @@ export default function PurchaseOrders() {
                                                 s => s.id === actionModalOrder.supplier_id || s.name?.toLowerCase() === actionModalOrder.supplier_name?.toLowerCase()
                                             );
                                             const supplierLocation = actionModalOrder.supplier_location || matchedSupplier?.location || actionModalOrder.supplier_address || 'On File / Registered Supplier Facility';
-                                            const isFinancialApproved = (actionModalOrder.financial_approval === 'Approved' || actionModalOrder.admin_approval === 'Approved') &&
-                                                                        actionModalOrder.financial_approval !== 'Pending' &&
-                                                                        actionModalOrder.admin_approval !== 'Pending';
-                                            const approvalDateStr = actionModalOrder.financial_approved_at
-                                                ? new Date(actionModalOrder.financial_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                                                : actionModalOrder.admin_approved_at
-                                                    ? new Date(actionModalOrder.admin_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                            const isFullyApproved = actionModalOrder.financial_approval === 'Approved' && actionModalOrder.admin_approval === 'Approved';
+                                            const approvalDateStr = actionModalOrder.admin_approved_at
+                                                ? new Date(actionModalOrder.admin_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                                : actionModalOrder.financial_approved_at
+                                                    ? new Date(actionModalOrder.financial_approved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                                                     : actionModalOrder.created_at
                                                         ? new Date(actionModalOrder.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                                                         : '—';
@@ -2705,7 +2696,7 @@ export default function PurchaseOrders() {
                                                         </div>
                                                         <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                                                             <span>Issue Date:</span>
-                                                            {isFinancialApproved ? (
+                                                            {isFullyApproved ? (
                                                                 <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                                                                     <i className="fas fa-calendar-check text-[10px] text-emerald-500" />
                                                                     {approvalDateStr}
@@ -2990,53 +2981,53 @@ export default function PurchaseOrders() {
                                                     <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-medium">Completed</span>
                                                 </div>
 
-                                                {/* Step 2: Admin Approval */}
+                                                {/* Step 2: Financial Approval */}
                                                 <div className="flex flex-col items-center">
                                                     <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs border ${
-                                                        actionModalOrder.admin_approval === 'Approved'
+                                                        actionModalOrder.financial_approval === 'Approved'
                                                             ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                                                             : 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30 animate-pulse'
                                                     }`}>
-                                                        {actionModalOrder.admin_approval === 'Approved' ? (
-                                                            <i className="fas fa-check text-[10px]" />
-                                                        ) : (
-                                                            <i className="fas fa-shield-halved text-[10px]" />
-                                                        )}
-                                                    </div>
-                                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 mt-1">2. Admin</span>
-                                                    <span className={`text-[9px] font-medium ${
-                                                        actionModalOrder.admin_approval === 'Approved'
-                                                            ? 'text-emerald-600 dark:text-emerald-400'
-                                                            : 'text-amber-600 dark:text-amber-400'
-                                                    }`}>
-                                                        {actionModalOrder.admin_approval === 'Approved' ? 'Approved' : 'Pending'}
-                                                    </span>
-                                                </div>
-
-                                                {/* Step 3: Financial & Issue */}
-                                                <div className="flex flex-col items-center">
-                                                    <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs border ${
-                                                        actionModalOrder.financial_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered'
-                                                            ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                                                            : actionModalOrder.admin_approval === 'Approved'
-                                                                ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 animate-pulse'
-                                                                : 'bg-slate-200 dark:bg-slate-800 text-slate-400 border-slate-300 dark:border-slate-700'
-                                                    }`}>
-                                                        {actionModalOrder.financial_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered' ? (
+                                                        {actionModalOrder.financial_approval === 'Approved' ? (
                                                             <i className="fas fa-check text-[10px]" />
                                                         ) : (
                                                             <i className="fas fa-stamp text-[10px]" />
                                                         )}
                                                     </div>
-                                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 mt-1">3. Finance & Email</span>
+                                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 mt-1">2. Finance</span>
                                                     <span className={`text-[9px] font-medium ${
-                                                        actionModalOrder.financial_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered'
+                                                        actionModalOrder.financial_approval === 'Approved'
                                                             ? 'text-emerald-600 dark:text-emerald-400'
-                                                            : actionModalOrder.admin_approval === 'Approved'
+                                                            : 'text-amber-600 dark:text-amber-400'
+                                                    }`}>
+                                                        {actionModalOrder.financial_approval === 'Approved' ? 'Approved' : 'Pending'}
+                                                    </span>
+                                                </div>
+
+                                                {/* Step 3: Admin & Issue */}
+                                                <div className="flex flex-col items-center">
+                                                    <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs border ${
+                                                        actionModalOrder.admin_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered'
+                                                            ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                                                            : actionModalOrder.financial_approval === 'Approved'
+                                                                ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 animate-pulse'
+                                                                : 'bg-slate-200 dark:bg-slate-800 text-slate-400 border-slate-300 dark:border-slate-700'
+                                                    }`}>
+                                                        {actionModalOrder.admin_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered' ? (
+                                                            <i className="fas fa-check text-[10px]" />
+                                                        ) : (
+                                                            <i className="fas fa-shield-halved text-[10px]" />
+                                                        )}
+                                                    </div>
+                                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 mt-1">3. Admin & Email</span>
+                                                    <span className={`text-[9px] font-medium ${
+                                                        actionModalOrder.admin_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered'
+                                                            ? 'text-emerald-600 dark:text-emerald-400'
+                                                            : actionModalOrder.financial_approval === 'Approved'
                                                                 ? 'text-indigo-600 dark:text-indigo-400'
                                                                 : 'text-slate-400'
                                                     }`}>
-                                                        {actionModalOrder.financial_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered'
+                                                        {actionModalOrder.admin_approval === 'Approved' || actionModalOrder.status === 'Issued' || actionModalOrder.status === 'Delivered'
                                                             ? 'Issued'
                                                             : 'Pending'}
                                                     </span>
@@ -3082,27 +3073,27 @@ export default function PurchaseOrders() {
                                                     </p>
                                                 </div>
                                             </div>
-                                        ) : actionModalOrder.admin_approval !== 'Approved' ? (
-                                            /* Stage 1: Awaiting Admin Approval */
+                                        ) : actionModalOrder.financial_approval !== 'Approved' ? (
+                                            /* Stage 1: Awaiting Financial Approval */
                                             <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 rounded-2xl p-4 space-y-3">
                                                 <div className="flex items-start gap-3">
                                                     <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
-                                                        <i className="fas fa-user-shield text-sm" />
+                                                        <i className="fas fa-stamp text-sm" />
                                                     </div>
                                                     <div>
                                                         <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                                                            Stage 1: Awaiting Administrative Approval
+                                                            Stage 1: Awaiting Financial Approval
                                                         </h4>
                                                         <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                                                            PO #{actionModalOrder.po_number} has been created and requires Administrative review before financial clearance and supplier dispatch.
+                                                            PO #{actionModalOrder.po_number} has been created and requires Financial clearance before Administrative review and supplier dispatch.
                                                         </p>
                                                     </div>
                                                 </div>
-                                                {isAdmin ? (
+                                                {(isExecutive || isAdmin) ? (
                                                     <button
                                                         type="button"
                                                         disabled={pendingRowId === actionModalOrder.id}
-                                                        onClick={() => handleAdminApprovePO(actionModalOrder)}
+                                                        onClick={() => handleFinancialApprovePO(actionModalOrder)}
                                                         className="w-full py-2.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-600 hover:to-rose-700 border border-pink-400/80 rounded-xl shadow-[0_2px_8px_rgba(236,72,153,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                                                     >
                                                         {pendingRowId === actionModalOrder.id ? (
@@ -3110,39 +3101,39 @@ export default function PurchaseOrders() {
                                                         ) : (
                                                             <i className="fas fa-check-double text-xs" />
                                                         )}
-                                                        <span>Approve Purchase Order (Admin)</span>
+                                                        <span>Approve Purchase Order (Financial)</span>
                                                     </button>
                                                 ) : (
                                                     <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-100/50 dark:bg-amber-900/30 px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800/40 flex items-center gap-2">
                                                         <i className="fas fa-lock text-xs text-amber-600" />
-                                                        <span>Waiting for Administrator (Admin / Superadmin) review.</span>
+                                                        <span>Waiting for Financial Executive / Administrator approval.</span>
                                                     </div>
                                                 )}
                                             </div>
-                                        ) : (actionModalOrder.financial_approval !== 'Approved' && actionModalOrder.status !== 'Issued' && actionModalOrder.status !== 'Delivered') ? (
-                                            /* Stage 2: Admin Approved — Awaiting Financial Approval & Issuance */
+                                        ) : (actionModalOrder.admin_approval !== 'Approved' && actionModalOrder.status !== 'Issued' && actionModalOrder.status !== 'Delivered') ? (
+                                            /* Stage 2: Financially Approved — Awaiting Admin Approval & Issuance */
                                             <div className="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/40 rounded-2xl p-4 space-y-3">
                                                 <div className="flex items-start gap-3">
                                                     <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-500/30">
-                                                        <i className="fas fa-stamp text-sm" />
+                                                        <i className="fas fa-user-shield text-sm" />
                                                     </div>
                                                     <div>
                                                         <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                                            <span>Stage 2: Admin Approved — Awaiting Financial Approval</span>
+                                                            <span>Stage 2: Financially Approved — Awaiting Admin Approval & Issuance</span>
                                                             <span className="text-[9px] font-bold text-emerald-600 bg-emerald-100 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
-                                                                Admin ✓
+                                                                Finance ✓
                                                             </span>
                                                         </h4>
                                                         <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                                                            Administratively approved{actionModalOrder.admin_approved_by ? ` by ${actionModalOrder.admin_approved_by}` : ''}. Approving financial review will set status to <strong>Issued</strong> and automatically email the official purchase order to <strong>{actionSupplierEmail || actionModalOrder.supplier_name}</strong>.
+                                                            Financially approved{actionModalOrder.financial_approved_by ? ` by ${actionModalOrder.financial_approved_by}` : ''}. Granting Administrative Approval will set status to <strong>Issued</strong> and automatically email the official purchase order to <strong>{actionSupplierEmail || actionModalOrder.supplier_name}</strong>.
                                                         </p>
                                                     </div>
                                                 </div>
-                                                {(isExecutive || isAdmin) ? (
+                                                {isAdmin ? (
                                                     <button
                                                         type="button"
                                                         disabled={pendingRowId === actionModalOrder.id || isSendingActionComm}
-                                                        onClick={() => handleFinancialApproveAndIssue(actionModalOrder)}
+                                                        onClick={() => handleAdminApproveAndIssuePO(actionModalOrder)}
                                                         className="w-full py-2.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-indigo-500 to-pink-600 hover:from-indigo-600 hover:to-pink-700 border border-indigo-400/80 rounded-xl shadow-[0_2px_8px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                                                     >
                                                         {isSendingActionComm ? (
@@ -3150,12 +3141,12 @@ export default function PurchaseOrders() {
                                                         ) : (
                                                             <i className="fas fa-paper-plane text-xs" />
                                                         )}
-                                                        <span>Approve Financial & Issue PO (Dispatches Email)</span>
+                                                        <span>Approve Admin & Issue PO (Dispatches Email)</span>
                                                     </button>
                                                 ) : (
                                                     <div className="text-[11px] font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-100/50 dark:bg-indigo-900/30 px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800/40 flex items-center gap-2">
                                                         <i className="fas fa-lock text-xs text-indigo-600" />
-                                                        <span>Waiting for Financial Executive / Administrator approval.</span>
+                                                        <span>Waiting for Administrator (Admin / Superadmin) final approval & issuance.</span>
                                                     </div>
                                                 )}
                                             </div>
@@ -3186,7 +3177,7 @@ export default function PurchaseOrders() {
                                                             <span>✓ Officially Issued & Dispatched to Supplier</span>
                                                         </h4>
                                                         <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                                                            Financial approval granted{actionModalOrder.financial_approved_by ? ` by ${actionModalOrder.financial_approved_by}` : ''}. The purchase order was officially issued and dispatched to <strong className="text-slate-800 dark:text-slate-200">{actionSupplierEmail || 'supplier email'}</strong>.
+                                                            Administrative approval granted{actionModalOrder.admin_approved_by ? ` by ${actionModalOrder.admin_approved_by}` : ''}. The purchase order was officially issued and dispatched to <strong className="text-slate-800 dark:text-slate-200">{actionSupplierEmail || 'supplier email'}</strong>.
                                                         </p>
                                                     </div>
                                                 </div>
@@ -3306,7 +3297,8 @@ export default function PurchaseOrders() {
                                                     const isCancelDisabledAfterDelivered = status === 'Cancelled' && isOrderDelivered;
                                                     const isDeliveredDisabled = status === 'Delivered' && (
                                                         (actionModalOrder.status || '').toLowerCase() === 'pending' ||
-                                                        actionModalOrder.financial_approval !== 'Approved'
+                                                        actionModalOrder.financial_approval !== 'Approved' ||
+                                                        actionModalOrder.admin_approval !== 'Approved'
                                                     );
                                                     const isDisabled = pendingRowId === actionModalOrder.id || isCurrent || isRestricted || isSendingActionComm || isOrderCancelled || isCancelDisabledAfterDelivered || isDeliveredDisabled;
 
@@ -3321,7 +3313,7 @@ export default function PurchaseOrders() {
                                                     const getStatusSubtitle = () => {
                                                         switch (status) {
                                                             case 'Delivered':
-                                                                if (isDeliveredDisabled) return 'Requires Admin & Financial Approval (Issued) first';
+                                                                if (isDeliveredDisabled) return 'Requires Financial & Admin Approval (Issued) first';
                                                                 return 'Mark items received at facility';
                                                             case 'Cancelled':
                                                                 if (isCancelDisabledAfterDelivered) return 'Cannot cancel delivered purchase order';

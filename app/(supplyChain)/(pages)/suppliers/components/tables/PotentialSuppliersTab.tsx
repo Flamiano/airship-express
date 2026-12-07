@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AppButton } from "../../../../components/ui/AppButton";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { CrudActionButton } from "../../../../components/ui/CrudActionButton";
+import { useConfirm } from "../../../../components/ui/ConfirmModal";
 import { 
     Building2, 
     Search, 
@@ -182,6 +183,7 @@ export function PotentialSuppliersTab({
     onViewPurchaseOrder,
     onReorder,
 }: PotentialSuppliersTabProps) {
+    const { confirm } = useConfirm();
     const [requestGroups, setRequestGroups] = useState<RequestSupplierGroup[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [searchTerm, setSearchTerm] = useState<string>("");
@@ -334,7 +336,7 @@ export function PotentialSuppliersTab({
             }
 
             const potentialList = (dbSuppliers || []).filter(
-                (s: any) => s.is_active === false || (s.notes && s.notes.toLowerCase().includes("potential"))
+                (s: any) => s.is_archived !== true && (s.is_active === false || (s.notes && s.notes.toLowerCase().includes("potential")))
             );
 
             // 2. Fetch purchase requests directly from DB using server action (bypasses RLS) + client fallback
@@ -1074,7 +1076,14 @@ export function PotentialSuppliersTab({
             return;
         }
 
-        if (!confirm(`Are you sure you want to remove "${supplierName}" from Potential Suppliers${group ? ` for "${group.itemName}"` : ''}?`)) {
+        const confirmed = await confirm({
+            title: "Remove Potential Supplier",
+            message: `Are you sure you want to remove "${supplierName}" from Potential Suppliers${group ? ` for "${group.itemName}"` : ""}?`,
+            confirmText: "Remove Supplier",
+            cancelText: "Cancel",
+            confirmVariant: "danger",
+        });
+        if (!confirmed) {
             return;
         }
 
@@ -1200,7 +1209,8 @@ export function PotentialSuppliersTab({
                         .eq("request_id", targetPrId)
                         .ilike("status", "draft")
                         .is("suppliers_qoutation_bid", null)
-                        .is("admin_approved_at", null);
+                        .is("admin_approved_at", null)
+                        .is("financial_approved_at", null);
                 }
             } catch (cleanupErr) {
                 console.warn("Notice: could not clean up temporary draft PO:", cleanupErr);
@@ -1257,10 +1267,10 @@ export function PotentialSuppliersTab({
                 force_updated_by: null,
                 force_updated_at: null,
                 force_reason: null,
-                admin_approval: "Pending", // Awaiting admin approval
+                admin_approval: "Pending",
                 admin_approved_at: null,
                 admin_approved_by: null,
-                financial_approval: "Pending",
+                financial_approval: "Pending", // Stage 1: Awaiting financial approval
                 financial_approved_at: null,
                 financial_approved_by: null,
             };
@@ -1304,21 +1314,21 @@ export function PotentialSuppliersTab({
                 finalPoNumber = insertedPO.po_number || poNumber;
             }
 
-            // Create notification for Admin to review and approve the purchase order
+            // Create notification for Financial Approval first before Admin review & issuance
             if (finalPoId) {
                 try {
                     await createNotification({
                         creatorName: "Procurement System",
                         creatorEmail: "procurement@airship.com",
-                        title: "Purchase Order Awaiting Admin Review",
-                        message: `Purchase Order ${finalPoNumber} for ${supplier.name} (${itemName}) has been awarded and is awaiting review and admin approval.`,
+                        title: "Purchase Order Awaiting Financial Approval",
+                        message: `Purchase Order ${finalPoNumber} for ${supplier.name} (${itemName}) has been awarded and is awaiting Financial Approval before Admin review & issuance.`,
                         type: "purchase_order",
-                        role: ["Admin", "Super Admin", "Executive"],
+                        role: ["Executive", "Superadmin", "Admin"],
                         poRequestId: finalPoId,
-                        link: `/procurement?stage=3&po_id=${finalPoId}`,
+                        link: `/purchase-orders?poNumber=${finalPoNumber}&po_id=${finalPoId}&action=manage`,
                     });
                 } catch (notifErr) {
-                    console.warn("Could not dispatch admin PO review notification:", notifErr);
+                    console.warn("Could not dispatch financial PO review notification:", notifErr);
                 }
             }
 
@@ -1494,14 +1504,18 @@ export function PotentialSuppliersTab({
                 if (other.dbSupplierId || (other.id && !isNaN(Number(other.id)))) {
                     const supIdToRemove = other.dbSupplierId || Number(other.id);
                     try {
-                        // Delete unselected temporary leads (inactive suppliers) so they don't linger in potential suppliers
+                        // Archive unselected temporary leads (inactive suppliers) instead of hard-deleting
                         await supabase
                             .from("suppliers")
-                            .delete()
+                            .update({
+                                is_archived: true,
+                                is_active: false,
+                                updated_at: new Date().toISOString(),
+                            })
                             .eq("id", supIdToRemove)
                             .eq("is_active", false);
                     } catch (delErr) {
-                        console.warn("Notice removing unselected potential supplier:", delErr);
+                        console.warn("Notice archiving unselected potential supplier:", delErr);
                     }
                 }
             }
@@ -2197,7 +2211,14 @@ export function PotentialSuppliersTab({
 
     // Remove scheduled supplier meeting
     const handleRemoveMeeting = async (meetingId: string, supplierName: string) => {
-        if (!confirm(`Are you sure you want to remove the scheduled meeting with ${supplierName}?`)) {
+        const confirmed = await confirm({
+            title: "Remove Scheduled Meeting",
+            message: `Are you sure you want to remove the scheduled meeting with ${supplierName}?`,
+            confirmText: "Remove Meeting",
+            cancelText: "Cancel",
+            confirmVariant: "danger",
+        });
+        if (!confirmed) {
             return;
         }
         setRemovingMeetingId(meetingId);

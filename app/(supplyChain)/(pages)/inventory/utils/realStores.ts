@@ -15,6 +15,7 @@ export interface OSMStoreDetails extends SourcedSupplierItem {
     tags?: Record<string, string>;
     source?: 'OpenStreetMap' | 'Database';
     matchLevel?: 'exact' | 'category' | 'possible';
+    is_archived?: boolean;
 }
 
 /**
@@ -521,6 +522,7 @@ export function mergeOSMWithDatabaseSuppliers(
             contact_person: s.contact_person || 'Account Manager',
             products: s.products || `${s.category || 'Supplies'} fulfillment`,
             is_active: s.is_active !== false && s.status !== 'inactive',
+            is_archived: s.is_archived === true,
             coords: {
                 lat: coords.latitude,
                 lng: coords.longitude,

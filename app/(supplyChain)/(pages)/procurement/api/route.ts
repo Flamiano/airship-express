@@ -194,6 +194,7 @@ export async function GET(request: NextRequest) {
                 .from('suppliers')
                 .select('*')
                 .eq('is_active', true)
+                .or('is_archived.is.null,is_archived.eq.false')
                 .order('name');
 
             if (!suppliersError) {

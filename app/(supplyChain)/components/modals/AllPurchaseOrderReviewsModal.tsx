@@ -71,11 +71,14 @@ export default function AllPurchaseOrderReviewsModal({
             const { data, error } = await supabase
                 .from("purchase_orders")
                 .select("*")
+                .eq("financial_approval", "Approved")
                 .order("created_at", { ascending: false });
 
             if (error) throw error;
 
-            const parsed = (data || []).map((po: any) => {
+            const parsed = (data || [])
+                .filter((po: any) => (po.financial_approval || "").toLowerCase() === "approved")
+                .map((po: any) => {
                 let itemsList: any[] = [];
                 if (typeof po.items === "string") {
                     try {
@@ -201,14 +204,14 @@ export default function AllPurchaseOrderReviewsModal({
             <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
                 {/* Modal Container */}
                 <div
-                    className={`flex flex-col bg-[#ebf0f7] dark:bg-[#141624] text-slate-800 dark:text-slate-200 border-2 border-slate-300 dark:border-white/10 overflow-hidden transition-all duration-300 ${
+                    className={`flex flex-col bg-[#ebf0f7] dark:bg-[#141624] text-slate-800 dark:text-slate-200 border border-white/80 dark:border-white/10 overflow-hidden transition-all duration-300 ${
                         isFullScreen
                             ? "fixed inset-0 w-screen h-screen rounded-none z-[9999]"
-                            : "w-full max-w-6xl max-h-[92vh] rounded-3xl shadow-[-16px_-16px_36px_rgba(255,255,255,0.9),_16px_16px_36px_rgba(163,177,198,0.4)] dark:shadow-[-8px_-8px_24px_rgba(255,255,255,0.02),_12px_12px_32px_rgba(0,0,0,0.8)]"
+                            : "w-full max-w-6xl max-h-[92vh] rounded-3xl shadow-[-8px_-8px_24px_rgba(255,255,255,0.65),_12px_12px_32px_rgba(15,23,42,0.35)] dark:shadow-[-8px_-8px_24px_rgba(255,255,255,0.02),_12px_12px_32px_rgba(0,0,0,0.8)]"
                     }`}
                 >
                     {/* Header Bar */}
-                    <div className="p-4 sm:p-5 bg-[#ebf0f7] dark:bg-[#141624] border-b-2 border-slate-300 dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
+                    <div className="p-4 sm:p-5 bg-[#ebf0f7] dark:bg-[#141624] border-b border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
                         {/* Title & Icon */}
                         <div className="flex items-center gap-3 min-w-0">
                             <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-pink-600 to-rose-600 text-white flex items-center justify-center shrink-0 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)]">
@@ -219,12 +222,12 @@ export default function AllPurchaseOrderReviewsModal({
                                     <h2 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white">
                                         Purchase Order Review Center
                                     </h2>
-                                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-pink-100 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/40 shadow-xs">
+                                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#e4eaf3] dark:bg-[#1b1d2e] text-pink-600 dark:text-pink-400 border border-white/70 dark:border-white/5 shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.35),_inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.5)]">
                                         Admin Approvals
                                     </span>
                                 </div>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
-                                    Review and verify candidate POs awaiting Administrative verification prior to Financial Approval.
+                                    Review and issue financially approved POs awaiting Administrative authorization.
                                 </p>
                             </div>
                         </div>
@@ -453,19 +456,19 @@ export default function AllPurchaseOrderReviewsModal({
                             </div>
                         ) : viewMode === "table" ? (
                             /* Neumorphic Table View */
-                            <div className="rounded-3xl bg-[#ebf0f7] dark:bg-[#161826] border border-white/80 dark:border-white/5 shadow-[-6px_-6px_16px_rgba(255,255,255,0.85),_6px_6px_16px_rgba(163,177,198,0.35)] dark:shadow-[-3px_-3px_10px_rgba(255,255,255,0.02),_3px_3px_12px_rgba(0,0,0,0.5)] overflow-hidden">
+                            <div className="rounded-3xl bg-[#ebf0f7] dark:bg-[#161826] border border-white/80 dark:border-white/[0.06] shadow-[-6px_-6px_16px_rgba(255,255,255,0.9),_6px_6px_16px_rgba(163,177,198,0.4)] dark:shadow-[-3px_-3px_10px_rgba(255,255,255,0.02),_3px_3px_12px_rgba(0,0,0,0.6)] overflow-hidden">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-left border-collapse text-xs">
                                         <thead>
-                                            <tr className="bg-[#e4ebf5] dark:bg-[#12131f] border-b border-slate-200/80 dark:border-white/5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                                <th className="py-3.5 px-4">PO Number</th>
-                                                <th className="py-3.5 px-4">Supplier</th>
-                                                <th className="py-3.5 px-4">Line Items</th>
-                                                <th className="py-3.5 px-4">Total Amount</th>
-                                                <th className="py-3.5 px-4">Order Date</th>
-                                                <th className="py-3.5 px-4">Admin Review</th>
-                                                <th className="py-3.5 px-4">Status</th>
-                                                <th className="py-3.5 px-4 text-right">Actions</th>
+                                            <tr className="bg-[#e4eaf3] dark:bg-[#12131f] border-b border-slate-200/80 dark:border-white/5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                                <th className="py-3.5 px-4 whitespace-nowrap">PO Number</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Supplier</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Line Items</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Total Amount</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Order Date</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Admin Review</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Status</th>
+                                                <th className="py-3.5 px-4 text-right whitespace-nowrap">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-200/60 dark:divide-white/5">
@@ -480,43 +483,46 @@ export default function AllPurchaseOrderReviewsModal({
                                                 return (
                                                     <tr
                                                         key={po.id}
-                                                        className="hover:bg-white/40 dark:hover:bg-white/[0.02] transition-colors"
+                                                        className="hover:bg-white/45 dark:hover:bg-white/[0.025] transition-colors"
                                                     >
                                                         {/* PO Number */}
-                                                        <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                                                            <div className="flex items-center gap-1.5">
+                                                        <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white max-w-[150px]">
+                                                            <div className="flex items-center gap-1.5 min-w-0" title={po.po_number || `PO-${po.id}`}>
                                                                 <FileText className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400 shrink-0" />
-                                                                <span className="text-pink-600 dark:text-pink-400 font-black">
+                                                                <span className="text-pink-600 dark:text-pink-400 font-black truncate">
                                                                     {po.po_number || `PO-${po.id}`}
                                                                 </span>
                                                             </div>
                                                         </td>
 
                                                         {/* Supplier */}
-                                                        <td className="py-3.5 px-4">
-                                                            <div className="font-bold text-slate-900 dark:text-white">
+                                                        <td className="py-3.5 px-4 max-w-[180px]">
+                                                            <div className="font-bold text-slate-900 dark:text-white truncate" title={po.supplier_name || "General Supplier"}>
                                                                 {po.supplier_name || "General Supplier"}
                                                             </div>
                                                             {po.category && (
-                                                                <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+                                                                <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium block truncate" title={po.category}>
                                                                     {po.category}
                                                                 </span>
                                                             )}
                                                         </td>
 
                                                         {/* Line Items */}
-                                                        <td className="py-3.5 px-4">
-                                                            <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                                                        <td className="py-3.5 px-4 max-w-[180px]">
+                                                            <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 min-w-0">
                                                                 <Package className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                                <span className="font-bold">
+                                                                <span className="font-bold truncate">
                                                                     {po.parsedItems?.length || 1} SKU{po.parsedItems?.length > 1 ? "s" : ""}
                                                                 </span>
-                                                                <span className="text-[10px] text-slate-400">
+                                                                <span className="text-[10px] text-slate-400 shrink-0">
                                                                     ({totalItemsCount} units)
                                                                 </span>
                                                             </div>
                                                             {po.parsedItems?.[0] && (
-                                                                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[160px] italic">
+                                                                <div
+                                                                    className="text-[10px] text-slate-500 dark:text-slate-400 truncate italic"
+                                                                    title={`${po.parsedItems[0].name || po.parsedItems[0].item_name}${po.parsedItems.length > 1 ? ` +${po.parsedItems.length - 1} more` : ""}`}
+                                                                >
                                                                     {po.parsedItems[0].name || po.parsedItems[0].item_name}
                                                                     {po.parsedItems.length > 1 && ` +${po.parsedItems.length - 1} more`}
                                                                 </div>
@@ -524,38 +530,38 @@ export default function AllPurchaseOrderReviewsModal({
                                                         </td>
 
                                                         {/* Total Amount */}
-                                                        <td className="py-3.5 px-4 font-black text-slate-900 dark:text-white">
+                                                        <td className="py-3.5 px-4 font-black text-slate-900 dark:text-white max-w-[130px] truncate whitespace-nowrap">
                                                             ₱{Number(po.total_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </td>
 
                                                         {/* Order Date */}
-                                                        <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 font-medium">
+                                                        <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 font-medium max-w-[120px] truncate whitespace-nowrap">
                                                             {po.created_at ? new Date(po.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—"}
                                                         </td>
 
                                                         {/* Admin Review Badge */}
-                                                        <td className="py-3.5 px-4">
+                                                        <td className="py-3.5 px-4 whitespace-nowrap">
                                                             {isAdminApproved ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-black">
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#e4eaf3] dark:bg-[#11131e] text-emerald-700 dark:text-emerald-400 border border-white/70 dark:border-white/5 shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.35),_inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.5)] text-[11px] font-black">
                                                                     <Check className="w-3 h-3" />
-                                                                    Approved
+                                                                    Approved &amp; Issued
                                                                 </span>
                                                             ) : isAdminRejected ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20 text-[11px] font-black">
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#e4eaf3] dark:bg-[#11131e] text-rose-700 dark:text-rose-400 border border-white/70 dark:border-white/5 shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.35),_inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.5)] text-[11px] font-black">
                                                                     <X className="w-3 h-3" />
                                                                     Rejected
                                                                 </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-[11px] font-black animate-pulse">
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#e4eaf3] dark:bg-[#11131e] text-amber-700 dark:text-amber-400 border border-white/70 dark:border-white/5 shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.35),_inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.5)] text-[11px] font-black animate-pulse">
                                                                     <Clock className="w-3 h-3" />
-                                                                    Pending Review
+                                                                    Ready for Admin
                                                                 </span>
                                                             )}
                                                         </td>
 
                                                         {/* Status */}
-                                                        <td className="py-3.5 px-4">
-                                                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                                        <td className="py-3.5 px-4 max-w-[110px]">
+                                                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block truncate" title={po.status || "Pending"}>
                                                                 {po.status || "Pending"}
                                                             </span>
                                                         </td>
@@ -606,11 +612,11 @@ export default function AllPurchaseOrderReviewsModal({
                                             <div className="space-y-3">
                                                 {/* Card Header */}
                                                 <div className="flex items-start justify-between gap-2">
-                                                    <div>
-                                                        <span className="font-mono text-xs font-black text-pink-600 dark:text-pink-400 bg-[#e2e8f0] dark:bg-[#11131e] px-2.5 py-1 rounded-xl shadow-[inset_1px_1px_3px_rgba(163,177,198,0.35),_inset_-1px_-1px_3px_rgba(255,255,255,0.85)] border border-white/60 dark:border-white/5 inline-block mb-1">
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="font-mono text-xs font-black text-pink-600 dark:text-pink-400 bg-[#e2e8f0] dark:bg-[#11131e] px-2.5 py-1 rounded-xl shadow-[inset_1px_1px_3px_rgba(163,177,198,0.35),_inset_-1px_-1px_3px_rgba(255,255,255,0.85)] border border-white/60 dark:border-white/5 inline-block mb-1 truncate max-w-full" title={po.po_number || `PO-${po.id}`}>
                                                             {po.po_number || `PO-${po.id}`}
                                                         </span>
-                                                        <h4 className="font-black text-sm text-slate-900 dark:text-white leading-tight">
+                                                        <h4 className="font-black text-sm text-slate-900 dark:text-white leading-tight truncate" title={po.supplier_name || "General Supplier"}>
                                                             {po.supplier_name || "General Supplier"}
                                                         </h4>
                                                     </div>
@@ -618,15 +624,19 @@ export default function AllPurchaseOrderReviewsModal({
                                                     {/* Approval Badge */}
                                                     {isAdminApproved ? (
                                                         <span className="px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-black shrink-0">
-                                                            Approved
+                                                            Approved &amp; Issued
                                                         </span>
-                                                    ) : isAdminRejected ? (
+                                                    ) : isAdminRejected || (po.financial_approval || "").toLowerCase() === "rejected" ? (
                                                         <span className="px-2.5 py-1 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20 text-[10px] font-black shrink-0">
                                                             Rejected
                                                         </span>
-                                                    ) : (
+                                                    ) : (po.financial_approval || "").toLowerCase() === "approved" ? (
                                                         <span className="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-[10px] font-black shrink-0 animate-pulse">
-                                                            Pending Review
+                                                            Ready for Admin
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-2.5 py-1 rounded-xl bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 text-[10px] font-bold shrink-0">
+                                                            Awaiting Finance
                                                         </span>
                                                     )}
                                                 </div>

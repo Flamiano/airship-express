@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function UserActivityPage() {
     return (
         <Suspense fallback={<PageSkeleton />}>
-            <SessionGuard requiredRole={['Superadmin', 'Executive']}>
+            <SessionGuard requiredRole={['Superadmin', 'Executive','Admin']}>
                 <UserActivityClient />
             </SessionGuard>
         </Suspense>

@@ -2,8 +2,16 @@
 
 import React, { useState, useCallback, useMemo } from "react";
 import { toast } from "sonner";
-import { AppButton } from "../../../components/ui/AppButton";
 import { StatusBadge, type BadgeTone } from "../../../components/ui/StatusBadge";
+import {
+    NEU_SURFACE,
+    NEU_SUBCARD,
+    NEU_WELL,
+    NEU_INPUT,
+    NEU_BTN,
+    NEU_BTN_PRIMARY,
+    NEU_ICON_WELL,
+} from "../lib/forecastNeuStyles";
 
 export interface TabSummaryTableRow {
     tabKey: string;
@@ -30,11 +38,11 @@ interface ForecastAiSummaryPanelProps {
 }
 
 const TAB_OPTIONS = [
-    { key: "all", label: "All Sections", icon: "fa-table-cells" },
-    { key: "dashboard", label: "Overview Chart", icon: "fa-chart-line" },
-    { key: "table", label: "Item Predictions", icon: "fa-table-list" },
-    { key: "consumption", label: "Usage Trends", icon: "fa-dolly" },
-    { key: "movement", label: "Stock Movement", icon: "fa-arrows-up-down" },
+    { key: "all", label: "All", icon: "fa-table-cells" },
+    { key: "dashboard", label: "Overview", icon: "fa-chart-line" },
+    { key: "table", label: "Predictions", icon: "fa-table-list" },
+    { key: "consumption", label: "Usage", icon: "fa-dolly" },
+    { key: "movement", label: "Movement", icon: "fa-arrows-up-down" },
 ];
 
 export default function ForecastAiSummaryPanel({
@@ -51,6 +59,7 @@ export default function ForecastAiSummaryPanel({
     const [selectedTabFilter, setSelectedTabFilter] = useState<string>("all");
     const [isMinimized, setIsMinimized] = useState<boolean>(false);
     const [searchQuery, setSearchQuery] = useState<string>("");
+    const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
 
     // Run AI analysis
     const runAnalysis = useCallback(async () => {
@@ -126,143 +135,140 @@ export default function ForecastAiSummaryPanel({
         }
     };
 
+    const healthCounts = useMemo(() => {
+        let attention = 0;
+        let healthy = 0;
+        tableRows.forEach((row) => {
+            if (row.statusTone === "rose" || row.statusTone === "amber") {
+                attention += 1;
+            } else {
+                healthy += 1;
+            }
+        });
+        return { attention, healthy };
+    }, [tableRows]);
+
+    const headlineSnippet = useMemo(() => {
+        const text = (sections[0]?.content || rawSummary || "").replace(/\s+/g, " ").trim();
+        return text;
+    }, [sections, rawSummary]);
+
     // 1. MINIMIZED STATE VIEW
     if (isMinimized) {
         return (
             <div
                 id="forecast-ai-summary-panel"
-                className="p-3.5 sm:p-4 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/90 dark:border-white/[0.08] shadow-[4px_4px_12px_rgba(166,175,195,0.25),-4px_-4px_12px_rgba(255,255,255,0.85)] dark:shadow-[6px_6px_16px_rgba(0,0,0,0.5)] flex flex-wrap items-center justify-between gap-3 transition-all"
+                className={`px-4 sm:px-5 py-3 ${NEU_SUBCARD} flex flex-wrap items-center justify-between gap-3 transition-all`}
             >
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)] flex items-center justify-center text-pink-500 shrink-0 text-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-8 h-8 ${NEU_ICON_WELL} text-pink-500 text-xs`}>
                         <i className="fas fa-wand-magic-sparkles" />
                     </div>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                                Forecast AI Summary Matrix
-                            </span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300">
-                                {hasGenerated ? `${tableRows.length} Domains Audited` : "Ready"}
-                            </span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
-                            Synthesizing Demand Curves, Stockout Risks, Consumption, and Inventory Velocity
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                            AI Forecast Summary
+                        </span>
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#ebf0f7] dark:bg-[#12131b] text-pink-600 dark:text-pink-400">
+                            {hasGenerated ? `${tableRows.length} Audited` : "Ready"}
                         </span>
                     </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                    <AppButton
+                    <button
                         type="button"
-                        variant="primary"
-                        size="sm"
                         onClick={runAnalysis}
                         disabled={analyzing}
+                        className={`${NEU_BTN_PRIMARY} px-3.5 py-1.5 text-xs font-bold`}
                     >
-                        <i className={`fas fa-wand-magic-sparkles text-xs mr-1.5 ${analyzing ? "fa-spin" : ""}`} />
-                        <span>{analyzing ? "Analyzing..." : "Summarize Everything with AI"}</span>
-                    </AppButton>
+                        <i className={`fas fa-wand-magic-sparkles text-[11px] ${analyzing ? "fa-spin" : ""}`} />
+                        <span>{analyzing ? "Analyzing..." : "Generate"}</span>
+                    </button>
 
                     <button
                         type="button"
                         onClick={() => setIsMinimized(false)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_5px_rgba(166,175,195,0.25)] hover:text-pink-600 transition-colors cursor-pointer"
-                        title="Expand Forecast Summary Matrix"
+                        className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
+                        title="Expand AI Forecast Summary"
                     >
                         <i className="fas fa-expand text-[10px]" />
-                        <span>View Tables</span>
+                        <span>Expand</span>
                     </button>
                 </div>
             </div>
         );
     }
 
-    // 2. INITIAL UN-GENERATED HERO CARD
+    // 2. INITIAL UN-GENERATED SLIM STRIP
     if (!hasGenerated && !analyzing) {
         return (
             <div
                 id="forecast-ai-summary-panel"
-                className="p-6 sm:p-7 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/90 dark:border-white/[0.08] shadow-[6px_6px_16px_rgba(166,175,195,0.25),-6px_-6px_16px_rgba(255,255,255,0.85)] dark:shadow-[8px_8px_20px_rgba(0,0,0,0.5)] space-y-4 text-center sm:text-left transition-all"
+                className={`px-4 sm:px-5 py-3.5 ${NEU_SUBCARD} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all`}
             >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start sm:items-center gap-3.5">
-                        <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)] flex items-center justify-center text-pink-500 shrink-0 text-lg">
-                            <i className="fas fa-wand-magic-sparkles" />
-                        </div>
-                        <div>
-                            <h2 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                                Smart Forecast Summary
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800">
-                                    AI Powered
-                                </span>
-                            </h2>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                Automatically summarize key findings across all tabs, including low stock risks, usage patterns, and suggested reorders.
-                            </p>
-                        </div>
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-9 h-9 ${NEU_ICON_WELL} text-pink-500 text-sm`}>
+                        <i className="fas fa-wand-magic-sparkles" />
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0 self-center sm:self-auto">
-                        <AppButton
-                            type="button"
-                            variant="primary"
-                            size="md"
-                            onClick={runAnalysis}
-                            disabled={analyzing}
-                        >
-                            <i className="fas fa-wand-magic-sparkles text-xs mr-2" />
-                            <span>{analyzing ? "Analyzing..." : "Generate Summary"}</span>
-                        </AppButton>
-
-                        <button
-                            type="button"
-                            onClick={() => setIsMinimized(true)}
-                            className="w-9 h-9 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_5px_rgba(166,175,195,0.25)] flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                            title="Minimize"
-                        >
-                            <i className="fas fa-minus text-xs" />
-                        </button>
+                    <div className="min-w-0">
+                        <h2 className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                            AI Forecast Summary
+                        </h2>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            Summarize low-stock risks, usage trends, and reorder priorities across tabs.
+                        </p>
                     </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                    <button
+                        type="button"
+                        onClick={runAnalysis}
+                        disabled={analyzing}
+                        className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs font-bold`}
+                    >
+                        <i className="fas fa-wand-magic-sparkles text-[11px]" />
+                        <span>{analyzing ? "Analyzing..." : "Generate Summary"}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setIsMinimized(true)}
+                        className={`${NEU_BTN} w-8 h-8`}
+                        title="Minimize"
+                    >
+                        <i className="fas fa-minus text-[11px]" />
+                    </button>
                 </div>
             </div>
         );
     }
 
-    // 3. FULL EXPANDED VIEW WITH TABLES
+    // 3. FULL EXPANDED VIEW WITH INSIGHT CARDS / TABLE
     return (
         <div
             id="forecast-ai-summary-panel"
-            className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/90 dark:border-white/[0.08] shadow-[6px_6px_16px_rgba(166,175,195,0.25),-6px_-6px_16px_rgba(255,255,255,0.85)] dark:shadow-[8px_8px_20px_rgba(0,0,0,0.5)] space-y-4 transition-all"
+            className={`${NEU_SURFACE} p-5 sm:p-6 space-y-4 transition-all`}
         >
-            {/* 3-Year Historical Data Safeguard Notice */}
-            {forecastData?.summary?.has_three_years_history === false && (
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)] flex items-start gap-3">
-                    <i className="fas fa-triangle-exclamation text-amber-500 mt-0.5 shrink-0 text-sm" />
-                    <div className="text-xs leading-relaxed">
-                        <span className="font-bold uppercase tracking-wider block text-amber-700 dark:text-amber-300">
-                            More Usage Data Needed for Predictions
-                        </span>
-                        Your system currently has <b>{forecastData.summary.history_span_days || 0} days</b> of recorded stock movement. Reliable forecasts require at least 3 years (1,095 days) of history. The table below shows actual recorded stock usage and current on-hand quantities.
-                    </div>
-                </div>
-            )}
-
             {/* Header & Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/60 dark:border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200/60 dark:border-white/[0.06]">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)] flex items-center justify-center text-pink-500 shrink-0">
-                        <i className="fas fa-table-list text-sm" />
+                    <div className={`w-10 h-10 ${NEU_ICON_WELL} text-pink-500 text-sm`}>
+                        <i className="fas fa-wand-magic-sparkles" />
                     </div>
                     <div>
-                        <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                            Smart Forecast Summary
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800">
-                                AI Summary
-                            </span>
-                        </h2>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                                AI Forecast Summary
+                            </h2>
+                            {hasGenerated && (
+                                <span className={`${NEU_WELL} px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-pink-600 dark:text-pink-400`}>
+                                    {tableRows.length} sections
+                                </span>
+                            )}
+                        </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Quick overview of expected demand, safety buffer levels, and reorder alerts.
+                            Cross-tab findings, expected demand, and reorder priorities.
                         </p>
                     </div>
                 </div>
@@ -272,41 +278,60 @@ export default function ForecastAiSummaryPanel({
                         <button
                             type="button"
                             onClick={handleCopy}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] hover:text-pink-600 transition-colors cursor-pointer"
+                            className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                             title="Copy full briefing to clipboard"
                         >
                             <i className="fa-regular fa-copy text-[11px]" />
-                            <span className="hidden sm:inline">Copy Briefing</span>
+                            <span className="hidden sm:inline">Copy</span>
                         </button>
                     )}
 
-                    <AppButton
+                    <button
                         type="button"
-                        variant="primary"
-                        size="sm"
                         onClick={runAnalysis}
                         disabled={analyzing}
+                        className={`${NEU_BTN_PRIMARY} px-3.5 py-1.5 text-xs font-bold`}
                     >
-                        <i className={`fas fa-wand-magic-sparkles text-xs mr-1.5 ${analyzing ? "fa-spin" : ""}`} />
-                        <span>{analyzing ? "Analyzing..." : "Generate Summary"}</span>
-                    </AppButton>
+                        <i className={`fas fa-wand-magic-sparkles text-[11px] ${analyzing ? "fa-spin" : ""}`} />
+                        <span>{analyzing ? "Analyzing..." : "Regenerate"}</span>
+                    </button>
 
-                    {/* Minimize Button */}
                     <button
                         type="button"
                         onClick={() => setIsMinimized(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_5px_rgba(166,175,195,0.25)] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
-                        title="Minimize AI Summary to single row"
+                        className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
+                        title="Minimize AI Summary"
                     >
                         <i className="fas fa-minus text-[10px]" />
-                        <span className="text-[11px]">Minimize</span>
+                        <span className="hidden sm:inline">Minimize</span>
                     </button>
                 </div>
             </div>
 
-            {/* Filter Pills & Table Search Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {/* Quick Health Strip */}
+            {!analyzing && tableRows.length > 0 && (
+                <div className={`${NEU_WELL} px-4 py-2.5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5`}>
+                    <div className="flex items-center gap-2 shrink-0 text-xs font-semibold">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            {healthCounts.attention} need attention
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            {healthCounts.healthy} healthy
+                        </span>
+                    </div>
+                    {headlineSnippet && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 sm:text-right">
+                            {headlineSnippet}
+                        </p>
+                    )}
+                </div>
+            )}
+
+            {/* Controls Row: Filter Pills, Search Input & Cards/Table Toggle */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className={`inline-flex items-center gap-1 ${NEU_WELL} p-1 rounded-xl overflow-x-auto no-scrollbar max-w-full`}>
                     {TAB_OPTIONS.map((tab) => {
                         const isSelected = selectedTabFilter === tab.key;
                         return (
@@ -314,10 +339,10 @@ export default function ForecastAiSummaryPanel({
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setSelectedTabFilter(tab.key)}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all shrink-0 cursor-pointer ${
                                     isSelected
-                                        ? "bg-pink-500 text-white font-bold"
-                                        : "bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/[0.05] shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)] hover:text-pink-600"
+                                        ? "bg-pink-500 text-white font-bold shadow-[2px_2px_6px_rgba(236,72,153,0.28)]"
+                                        : "text-slate-600 dark:text-slate-300 font-medium hover:text-slate-900 dark:hover:text-white"
                                 }`}
                             >
                                 <i className={`fas ${tab.icon} text-[10px]`} />
@@ -327,167 +352,267 @@ export default function ForecastAiSummaryPanel({
                     })}
                 </div>
 
-                <div className="relative min-w-[200px]">
-                    <i className="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
-                    <input
-                        type="text"
-                        placeholder="Search matrix table..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3)] text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-pink-500"
-                    />
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative flex-1 sm:flex-initial min-w-[200px]">
+                        <i className="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none" />
+                        <input
+                            type="text"
+                            placeholder="Search summary..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className={`w-full pl-8 pr-7 py-1.5 text-xs font-medium ${NEU_INPUT}`}
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery("")}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs cursor-pointer"
+                                title="Clear search"
+                            >
+                                <i className="fas fa-xmark" />
+                            </button>
+                        )}
+                    </div>
+
+                    <div className={`inline-flex items-center gap-1 ${NEU_WELL} p-1 rounded-xl shrink-0`}>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode("cards")}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-all cursor-pointer ${
+                                viewMode === "cards"
+                                    ? "bg-pink-500 text-white font-bold shadow-[2px_2px_6px_rgba(236,72,153,0.28)]"
+                                    : "text-slate-600 dark:text-slate-300 font-medium hover:text-slate-900 dark:hover:text-white"
+                            }`}
+                        >
+                            <i className="fas fa-grip text-[10px]" />
+                            <span>Cards</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode("table")}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-all cursor-pointer ${
+                                viewMode === "table"
+                                    ? "bg-pink-500 text-white font-bold shadow-[2px_2px_6px_rgba(236,72,153,0.28)]"
+                                    : "text-slate-600 dark:text-slate-300 font-medium hover:text-slate-900 dark:hover:text-white"
+                            }`}
+                        >
+                            <i className="fas fa-table-list text-[10px]" />
+                            <span>Table</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
             {/* Loading Indicator */}
             {analyzing && (
-                <div className="p-8 text-center space-y-3 bg-[#ebf0f7] dark:bg-[#12131b] rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]">
-                    <div className="w-10 h-10 mx-auto rounded-2xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[3px_3px_8px_rgba(166,175,195,0.4),-3px_-3px_8px_rgba(255,255,255,0.95)] text-pink-500 flex items-center justify-center animate-spin">
+                <div className={`p-8 text-center space-y-3 ${NEU_WELL} rounded-2xl`}>
+                    <div className={`w-10 h-10 mx-auto ${NEU_SUBCARD} text-pink-500 flex items-center justify-center animate-spin`}>
                         <i className="fa-solid fa-circle-notch text-base" />
                     </div>
                     <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                        Analyzing Forecast Data & Building AI Matrix Table...
+                        Analyzing Forecast Data...
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                        Synthesizing time-series predictions, safety buffer breaches, consumption trends, and movement velocity into structured tables.
+                        Synthesizing predictions, low-stock risks, usage trends, and movement velocity.
                     </p>
                 </div>
             )}
 
-            {/* MAIN AI SUMMARY TABLES */}
+            {/* MAIN AI SUMMARY CONTENT */}
             {!analyzing && (
                 <div className="space-y-4">
-                    {/* 1. Cross-Tab AI Summary Matrix Table */}
-                    <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
-                        <table className="table-pro w-full text-left border-collapse">
-                            <thead>
-                                <tr className="bg-[#ebf0f7] dark:bg-[#12131b] text-slate-500 dark:text-slate-400 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200/60 dark:border-slate-800">
-                                    <th className="py-3 px-4 min-w-[170px]">Forecast Domain / Tab</th>
-                                    <th className="py-3 px-4 min-w-[190px]">Audited Metrics</th>
-                                    <th className="py-3 px-4 text-center min-w-[120px]">AI Status</th>
-                                    <th className="py-3 px-4 min-w-[280px]">AI Key Findings</th>
-                                    <th className="py-3 px-4 min-w-[250px]">Strategic Logistics Action</th>
-                                    <th className="py-3 px-4 text-right min-w-[100px]">Navigation</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800 text-xs text-slate-700 dark:text-slate-300">
-                                {filteredTableRows.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={6} className="py-8 text-center text-slate-400 block w-full md:table-cell">
-                                            No forecast domains match your search query.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    filteredTableRows.map((row) => (
-                                        <tr
-                                            key={row.tabKey}
-                                            className="hover:bg-slate-100/60 dark:hover:bg-slate-800/40 transition-colors"
-                                        >
-                                            {/* Tab & Icon */}
-                                            <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white" data-label="Forecast Domain / Tab">
-                                                <div className="flex items-center gap-2.5">
-                                                    <div className="w-7 h-7 rounded-lg bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[1px_1px_3px_rgba(166,175,195,0.25)] flex items-center justify-center text-pink-500 shrink-0 text-xs">
+                    {viewMode === "cards" ? (
+                        filteredTableRows.length === 0 ? (
+                            <div className={`${NEU_WELL} p-8 rounded-2xl text-center text-xs text-slate-400`}>
+                                No forecast domains match your search query.
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                {filteredTableRows.map((row) => (
+                                    <div
+                                        key={row.tabKey}
+                                        className={`${NEU_SUBCARD} p-4 sm:p-5 flex flex-col justify-between gap-3.5`}
+                                    >
+                                        <div className="space-y-3">
+                                            {/* Card Top Row */}
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <div className={`w-8 h-8 ${NEU_ICON_WELL} text-pink-500 text-xs`}>
                                                         <i className={`fas ${row.icon}`} />
                                                     </div>
-                                                    <div>
-                                                        <span>{row.tabName}</span>
-                                                        <span className="block text-[10px] text-slate-400 font-normal">
-                                                            /{row.tabKey}
-                                                        </span>
+                                                    <div className="min-w-0">
+                                                        <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                                                            {row.tabName}
+                                                        </h3>
                                                     </div>
                                                 </div>
-                                            </td>
 
-                                            {/* Audited Metrics */}
-                                            <td className="py-3.5 px-4 font-mono font-semibold text-slate-800 dark:text-slate-200" data-label="Audited Metrics">
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <StatusBadge tone={row.statusTone} size="xs">
+                                                        {row.healthStatus}
+                                                    </StatusBadge>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            if (onOpenChartModal) {
+                                                                onOpenChartModal(row.tabKey);
+                                                            } else {
+                                                                handleJumpToTab(row.tabKey);
+                                                            }
+                                                        }}
+                                                        className={`${NEU_BTN} px-2.5 py-1 text-[11px] font-bold text-pink-600 dark:text-pink-400`}
+                                                        title="Inspect detailed breakdown"
+                                                    >
+                                                        <span>Inspect</span>
+                                                        <i className="fas fa-chevron-right text-[9px]" />
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            {/* Metrics Recessed Pill */}
+                                            <div className={`${NEU_WELL} px-3 py-2 rounded-xl font-mono text-xs font-semibold text-slate-800 dark:text-slate-200`}>
                                                 {row.metricsDisplay}
-                                            </td>
+                                            </div>
 
-                                            {/* AI Health Status */}
-                                            <td className="py-3.5 px-4 text-center" data-label="AI Status">
-                                                <StatusBadge tone={row.statusTone} size="xs">
-                                                    {row.healthStatus}
-                                                </StatusBadge>
-                                            </td>
+                                            {/* Scannable Findings */}
+                                            <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                                {row.findings.map((finding, fIdx) => (
+                                                    <li key={fIdx} className="flex items-start gap-2">
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-pink-500 mt-1.5 shrink-0" />
+                                                        <span>{finding}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
 
-                                            {/* AI Key Findings (Bulleted List in Cell) */}
-                                            <td className="py-3.5 px-4" data-label="AI Key Findings">
-                                                <ul className="space-y-1 text-[11px] list-disc pl-4 text-slate-600 dark:text-slate-300">
-                                                    {row.findings.map((finding, fIdx) => (
-                                                        <li key={fIdx} className="leading-snug">{finding}</li>
-                                                    ))}
-                                                </ul>
-                                            </td>
-
-                                            {/* Strategic Recommendation */}
-                                            <td className="py-3.5 px-4 text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed pl-3 border-l-2 border-pink-500/20" data-label="Strategic Logistics Action">
-                                                {row.recommendation}
-                                            </td>
-
-                                            {/* Action Link to Jump to Tab */}
-                                            <td className="py-3.5 px-4 text-right" data-label="Navigation">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        if (onOpenChartModal) {
-                                                            onOpenChartModal(row.tabKey);
-                                                        } else {
-                                                            handleJumpToTab(row.tabKey);
-                                                        }
-                                                    }}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-pink-600 dark:text-pink-400 bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_4px_rgba(166,175,195,0.25)] hover:text-pink-700 transition-colors cursor-pointer"
-                                                    title="Open chart modal and view methodology"
-                                                >
-                                                    <span>Open</span>
-                                                    <i className="fas fa-chevron-right text-[9px]" />
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* 2. Detailed Critical Deficit Table Breakdown */}
-                    {(selectedTabFilter === "all" || selectedTabFilter === "table") && criticalItems.length > 0 && (
-                        <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-slate-200/60 dark:border-slate-800 space-y-2">
-                            <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                                <i className="fas fa-triangle-exclamation text-rose-500" />
-                                Priority Inventory Shortages &amp; Reorder Requirements
-                            </h4>
-                            <div className="overflow-x-auto rounded-xl border border-slate-200/50 dark:border-slate-800">
-                                <table className="table-pro w-full text-left text-xs">
+                                        {/* Recommended Action */}
+                                        <div className={`${NEU_WELL} px-3.5 py-2.5 rounded-xl flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200 leading-relaxed`}>
+                                            <i className="fas fa-lightbulb text-pink-500 text-xs mt-0.5 shrink-0" />
+                                            <span>{row.recommendation}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )
+                    ) : (
+                        /* Matrix Table View */
+                        <div className={`${NEU_WELL} rounded-2xl overflow-hidden`}>
+                            <div className="overflow-x-auto">
+                                <table className="table-pro w-full text-left border-collapse">
                                     <thead>
-                                        <tr className="bg-[#f0f3f8] dark:bg-[#161722] text-slate-500 text-[10px] font-bold uppercase border-b border-slate-200/60 dark:border-slate-800">
-                                            <th className="p-2.5">Item Name &amp; SKU</th>
-                                            <th className="p-2.5 text-center">Current Stock</th>
-                                            <th className="p-2.5 text-center">Forecast Demand</th>
-                                            <th className="p-2.5 text-center">Incoming POs</th>
-                                            <th className="p-2.5 text-center">Projected Stock</th>
-                                            <th className="p-2.5 text-center">Risk Level</th>
-                                            <th className="p-2.5">Recommended Action</th>
+                                        <tr className="bg-[#e6ecf5] dark:bg-[#10121a] text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider border-b border-slate-200/60 dark:border-white/[0.06]">
+                                            <th className="py-3 px-4 min-w-[160px]">Section</th>
+                                            <th className="py-3 px-4 min-w-[180px]">Key Metrics</th>
+                                            <th className="py-3 px-4 text-center min-w-[110px]">Status</th>
+                                            <th className="py-3 px-4 min-w-[260px]">Findings</th>
+                                            <th className="py-3 px-4 min-w-[230px]">Recommended Action</th>
+                                            <th className="py-3 px-4 text-right min-w-[90px]">View</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200/40 dark:divide-slate-800">
+                                    <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.05] text-xs text-slate-700 dark:text-slate-300">
+                                        {filteredTableRows.length === 0 ? (
+                                            <tr>
+                                                <td colSpan={6} className="py-8 text-center text-slate-400 block w-full md:table-cell">
+                                                    No forecast domains match your search query.
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            filteredTableRows.map((row) => (
+                                                <tr
+                                                    key={row.tabKey}
+                                                    className="hover:bg-[#f0f3f8]/70 dark:hover:bg-[#191b27]/70 transition-colors"
+                                                >
+                                                    <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white" data-label="Section">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <div className={`w-7 h-7 ${NEU_ICON_WELL} text-pink-500 text-xs`}>
+                                                                <i className={`fas ${row.icon}`} />
+                                                            </div>
+                                                            <span>{row.tabName}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-800 dark:text-slate-200" data-label="Key Metrics">
+                                                        {row.metricsDisplay}
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-center" data-label="Status">
+                                                        <StatusBadge tone={row.statusTone} size="xs">
+                                                            {row.healthStatus}
+                                                        </StatusBadge>
+                                                    </td>
+                                                    <td className="py-3.5 px-4" data-label="Findings">
+                                                        <ul className="space-y-1 text-[11px] list-disc pl-4 text-slate-600 dark:text-slate-300">
+                                                            {row.findings.map((finding, fIdx) => (
+                                                                <li key={fIdx} className="leading-snug">{finding}</li>
+                                                            ))}
+                                                        </ul>
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed" data-label="Recommended Action">
+                                                        {row.recommendation}
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-right" data-label="View">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                if (onOpenChartModal) {
+                                                                    onOpenChartModal(row.tabKey);
+                                                                } else {
+                                                                    handleJumpToTab(row.tabKey);
+                                                                }
+                                                            }}
+                                                            className={`${NEU_BTN} px-2.5 py-1 text-[11px] font-bold text-pink-600 dark:text-pink-400`}
+                                                            title="Open chart modal and view details"
+                                                        >
+                                                            <span>Open</span>
+                                                            <i className="fas fa-chevron-right text-[9px]" />
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Detailed Critical Deficit Breakdown */}
+                    {(selectedTabFilter === "all" || selectedTabFilter === "table") && criticalItems.length > 0 && (
+                        <div className={`${NEU_WELL} p-4 rounded-2xl space-y-3`}>
+                            <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <i className="fas fa-triangle-exclamation text-rose-500" />
+                                Priority Reorder Alerts
+                            </h4>
+                            <div className="overflow-x-auto rounded-xl border border-slate-200/50 dark:border-white/[0.05]">
+                                <table className="table-pro w-full text-left text-xs">
+                                    <thead>
+                                        <tr className="bg-[#f0f3f8] dark:bg-[#161722] text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider border-b border-slate-200/60 dark:border-white/[0.06]">
+                                            <th className="p-2.5">Item</th>
+                                            <th className="p-2.5 text-center">In Stock</th>
+                                            <th className="p-2.5 text-center">Demand</th>
+                                            <th className="p-2.5 text-center">Incoming</th>
+                                            <th className="p-2.5 text-center">Projected</th>
+                                            <th className="p-2.5 text-center">Status</th>
+                                            <th className="p-2.5">Suggested Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200/40 dark:divide-white/[0.05]">
                                         {criticalItems.map((item: any) => (
-                                            <tr key={item.id} className="hover:bg-slate-100/40 dark:hover:bg-slate-800/20">
-                                                <td className="p-2.5 font-bold text-slate-900 dark:text-white" data-label="Item Name & SKU">
+                                            <tr key={item.id} className="hover:bg-[#f0f3f8]/60 dark:hover:bg-[#191b27]/60">
+                                                <td className="p-2.5 font-bold text-slate-900 dark:text-white" data-label="Item">
                                                     <div>{item.item_name}</div>
                                                     <span className="text-[10px] text-slate-400 font-mono font-normal">{item.item_code}</span>
                                                 </td>
-                                                <td className="p-2.5 text-center font-mono" data-label="Current Stock">{item.current_stock}</td>
-                                                <td className="p-2.5 text-center font-mono font-bold text-pink-600" data-label="Forecast Demand">{item.forecast_demand}</td>
-                                                <td className="p-2.5 text-center font-mono text-emerald-600" data-label="Incoming POs">{item.expected_incoming || 0}</td>
-                                                <td className={`p-2.5 text-center font-mono font-bold ${item.projected_stock < 0 ? "text-rose-600" : "text-amber-600"}`} data-label="Projected Stock">
+                                                <td className="p-2.5 text-center font-mono" data-label="In Stock">{item.current_stock}</td>
+                                                <td className="p-2.5 text-center font-mono font-bold text-pink-600 dark:text-pink-400" data-label="Demand">{item.forecast_demand}</td>
+                                                <td className="p-2.5 text-center font-mono text-emerald-600 dark:text-emerald-400" data-label="Incoming">{item.expected_incoming || 0}</td>
+                                                <td className={`p-2.5 text-center font-mono font-bold ${item.projected_stock < 0 ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"}`} data-label="Projected">
                                                     {item.projected_stock}
                                                 </td>
-                                                <td className="p-2.5 text-center" data-label="Risk Level">
+                                                <td className="p-2.5 text-center" data-label="Status">
                                                     <StatusBadge tone={item.risk_level === "Critical" ? "rose" : "amber"} size="xs">
                                                         {item.risk_level}
                                                     </StatusBadge>
                                                 </td>
-                                                <td className="p-2.5 text-[11px] text-slate-600 dark:text-slate-400" data-label="Recommended Action">
+                                                <td className="p-2.5 text-[11px] text-slate-600 dark:text-slate-400" data-label="Suggested Action">
                                                     {item.recommended_action || "Issue PO replenishment to maintain safety stock"}
                                                 </td>
                                             </tr>

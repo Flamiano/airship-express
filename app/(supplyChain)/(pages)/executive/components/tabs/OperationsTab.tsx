@@ -3,6 +3,12 @@
 import { useEffect, useRef, useCallback } from "react";
 import Chart from "chart.js/auto";
 import { ExecutiveDataPayload } from "../../hooks/useExecutiveData";
+import {
+    NEU_SURFACE,
+    NEU_WELL,
+    NEU_BTN,
+    NEU_ICON_WELL,
+} from "../../lib/executiveNeuStyles";
 
 interface OperationsTabProps {
     data: ExecutiveDataPayload;
@@ -35,7 +41,7 @@ export default function OperationsTab({ data, onOpenModal }: OperationsTabProps)
         const textColor = isDark ? '#f8fafc' : '#0f172a';
         const mutedColor = isDark ? '#94a3b8' : '#334155';
         const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-        const cardBgColor = isDark ? '#191a24' : '#f0f3f8';
+        const cardBgColor = isDark ? '#12131b' : '#ebf0f7';
 
         // 1. inventory category volume
         if (inventoryCategoryCanvasRef.current) {
@@ -277,47 +283,36 @@ export default function OperationsTab({ data, onOpenModal }: OperationsTabProps)
                 {/* 1. inventory category distribution */}
                 <div
                     onClick={() => onOpenModal('inventory')}
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-indigo-300 dark:hover:border-indigo-800 transition-all cursor-pointer group"
+                    className={`${NEU_SURFACE} p-5 cursor-pointer group hover:border-indigo-300/60 dark:hover:border-indigo-800/50 transition-all`}
                 >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider flex items-center gap-2">
-                            <i className="fas fa-boxes text-indigo-500"></i>
-                            <span>Inventory Stock Categories</span>
-                            {/* info badge */}
-                            <div className="info-badge-container" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className="w-4 h-4 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-900 text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0 transition-transform hover:scale-110 shadow-2xs"
-                                    aria-label="Chart information"
-                                >
-                                    !
-                                </button>
-                                <div className="tooltip-popover">
-                                    <p className="font-bold text-indigo-400">Chart Details</p>
-                                    <p className="text-slate-200 dark:text-slate-300 mt-1">Distribution of active catalogued warehouse inventory SKUs grouped by operational category.</p>
-                                </div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`${NEU_ICON_WELL} w-8 h-8 text-indigo-500 shrink-0`}>
+                                <i className="fas fa-boxes text-xs"></i>
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider truncate">
+                                    Inventory Stock Categories
+                                </h3>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    Catalogued SKUs by operational category
+                                </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Realtime
-                            </span>
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenModal('inventory'); }}
-                                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                            >
-                                Inspect Modal
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); onOpenModal('inventory'); }}
+                            className={`${NEU_BTN} px-3 py-1.5 text-[11px] text-indigo-600 dark:text-indigo-400 shrink-0`}
+                        >
+                            Inspect
+                        </button>
                     </div>
-                    <div className="h-60 relative">
+                    <div className={`${NEU_WELL} rounded-2xl p-3 h-60 relative`}>
                         {Object.values(data.inventoryCategoryBreakdown || {}).some(v => (typeof v === 'number' && v > 0)) ? (
                             <canvas ref={inventoryCategoryCanvasRef} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-4">
-                                <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/50 flex items-center justify-center text-indigo-500 dark:text-indigo-400 mb-2.5">
+                                <div className={`${NEU_ICON_WELL} w-11 h-11 text-indigo-500 dark:text-indigo-400 mb-2.5`}>
                                     <i className="fas fa-boxes text-base"></i>
                                 </div>
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Inventory Category Data</span>
@@ -330,47 +325,36 @@ export default function OperationsTab({ data, onOpenModal }: OperationsTabProps)
                 {/* 2. purchase order fulfillment */}
                 <div
                     onClick={() => onOpenModal('procurement')}
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-emerald-300 dark:hover:border-emerald-800 transition-all cursor-pointer group"
+                    className={`${NEU_SURFACE} p-5 cursor-pointer group hover:border-emerald-300/60 dark:hover:border-emerald-800/50 transition-all`}
                 >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider flex items-center gap-2">
-                            <i className="fas fa-file-invoice-dollar text-emerald-500"></i>
-                            <span>Purchase Order Fulfillment Status</span>
-                            {/* info badge */}
-                            <div className="info-badge-container" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className="w-4 h-4 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900 text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0 transition-transform hover:scale-110 shadow-2xs"
-                                    aria-label="Chart information"
-                                >
-                                    !
-                                </button>
-                                <div className="tooltip-popover">
-                                    <p className="font-bold text-emerald-400">Chart Details</p>
-                                    <p className="text-slate-200 dark:text-slate-300 mt-1">Shows status distribution (pending, ordered, approved, completed, cancelled) across purchase orders.</p>
-                                </div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`${NEU_ICON_WELL} w-8 h-8 text-emerald-500 shrink-0`}>
+                                <i className="fas fa-file-invoice-dollar text-xs"></i>
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider truncate">
+                                    Purchase Order Fulfillment
+                                </h3>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    Status distribution across issued orders
+                                </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Realtime
-                            </span>
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenModal('procurement'); }}
-                                className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                            >
-                                Inspect Modal
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); onOpenModal('procurement'); }}
+                            className={`${NEU_BTN} px-3 py-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 shrink-0`}
+                        >
+                            Inspect
+                        </button>
                     </div>
-                    <div className="h-60 relative">
+                    <div className={`${NEU_WELL} rounded-2xl p-3 h-60 relative`}>
                         {Object.values(data.poStatusBreakdown || data.procurementStatusBreakdown || {}).some(v => (typeof v === 'number' && v > 0)) ? (
                             <canvas ref={statusCanvasRef} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-4">
-                                <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/50 flex items-center justify-center text-emerald-500 dark:text-emerald-400 mb-2.5">
+                                <div className={`${NEU_ICON_WELL} w-11 h-11 text-emerald-500 dark:text-emerald-400 mb-2.5`}>
                                     <i className="fas fa-file-invoice text-base"></i>
                                 </div>
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Purchase Order Data</span>
@@ -383,47 +367,36 @@ export default function OperationsTab({ data, onOpenModal }: OperationsTabProps)
                 {/* 3. document categories */}
                 <div
                     onClick={() => onOpenModal('documents')}
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-cyan-300 dark:hover:border-cyan-800 transition-all cursor-pointer group"
+                    className={`${NEU_SURFACE} p-5 cursor-pointer group hover:border-cyan-300/60 dark:hover:border-cyan-800/50 transition-all`}
                 >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider flex items-center gap-2">
-                            <i className="fas fa-folder-open text-cyan-500"></i>
-                            <span>Document Category Distribution</span>
-                            {/* info badge */}
-                            <div className="info-badge-container" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className="w-4 h-4 rounded-full bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-200 dark:hover:bg-cyan-900 text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0 transition-transform hover:scale-110 shadow-2xs"
-                                    aria-label="Chart information"
-                                >
-                                    !
-                                </button>
-                                <div className="tooltip-popover">
-                                    <p className="font-bold text-cyan-400">Chart Details</p>
-                                    <p className="text-slate-200 dark:text-slate-300 mt-1">Categorizes archived compliance documents and invoices from the documents table.</p>
-                                </div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`${NEU_ICON_WELL} w-8 h-8 text-cyan-500 shrink-0`}>
+                                <i className="fas fa-folder-open text-xs"></i>
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider truncate">
+                                    Document Category Distribution
+                                </h3>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    Archived compliance docs and invoices
+                                </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Realtime
-                            </span>
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenModal('documents'); }}
-                                className="text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
-                            >
-                                Inspect Modal
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); onOpenModal('documents'); }}
+                            className={`${NEU_BTN} px-3 py-1.5 text-[11px] text-cyan-600 dark:text-cyan-400 shrink-0`}
+                        >
+                            Inspect
+                        </button>
                     </div>
-                    <div className="h-60 relative">
+                    <div className={`${NEU_WELL} rounded-2xl p-3 h-60 relative`}>
                         {Object.values(data.documentTypeBreakdown).some(v => (typeof v === 'number' && v > 0)) ? (
                             <canvas ref={documentCanvasRef} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-4">
-                                <div className="w-12 h-12 rounded-2xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-100 dark:border-cyan-800/50 flex items-center justify-center text-cyan-500 dark:text-cyan-400 mb-2.5">
+                                <div className={`${NEU_ICON_WELL} w-11 h-11 text-cyan-500 dark:text-cyan-400 mb-2.5`}>
                                     <i className="fas fa-folder-open text-base"></i>
                                 </div>
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Document Data</span>
@@ -436,47 +409,36 @@ export default function OperationsTab({ data, onOpenModal }: OperationsTabProps)
                 {/* 4. supplier classification */}
                 <div
                     onClick={() => onOpenModal('suppliers')}
-                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_24px_rgba(0,0,0,0.65)] hover:border-purple-300 dark:hover:border-purple-800 transition-all cursor-pointer group"
+                    className={`${NEU_SURFACE} p-5 cursor-pointer group hover:border-purple-300/60 dark:hover:border-purple-800/50 transition-all`}
                 >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider flex items-center gap-2">
-                            <i className="fas fa-building text-purple-500"></i>
-                            <span>Supplier Classification</span>
-                            {/* info badge */}
-                            <div className="info-badge-container" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className="w-4 h-4 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900 text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0 transition-transform hover:scale-110 shadow-2xs"
-                                    aria-label="Chart information"
-                                >
-                                    !
-                                </button>
-                                <div className="tooltip-popover">
-                                    <p className="font-bold text-purple-400">Chart Details</p>
-                                    <p className="text-slate-200 dark:text-slate-300 mt-1">Displays vendor categories and active supplier partners from the suppliers table.</p>
-                                </div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`${NEU_ICON_WELL} w-8 h-8 text-purple-500 shrink-0`}>
+                                <i className="fas fa-building text-xs"></i>
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider truncate">
+                                    Supplier Classification
+                                </h3>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    Vendor categories and active partners
+                                </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Realtime
-                            </span>
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenModal('suppliers'); }}
-                                className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                            >
-                                Inspect Modal
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); onOpenModal('suppliers'); }}
+                            className={`${NEU_BTN} px-3 py-1.5 text-[11px] text-purple-600 dark:text-purple-400 shrink-0`}
+                        >
+                            Inspect
+                        </button>
                     </div>
-                    <div className="h-60 relative">
+                    <div className={`${NEU_WELL} rounded-2xl p-3 h-60 relative`}>
                         {Object.values(data.supplierCategoryBreakdown).some(v => v > 0) ? (
                             <canvas ref={supplierCanvasRef} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-4">
-                                <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-800/50 flex items-center justify-center text-purple-500 dark:text-purple-400 mb-2.5">
+                                <div className={`${NEU_ICON_WELL} w-11 h-11 text-purple-500 dark:text-purple-400 mb-2.5`}>
                                     <i className="fas fa-building text-base"></i>
                                 </div>
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No Supplier Categories</span>

@@ -115,7 +115,7 @@ export async function POST(request: NextRequest) {
                 items: items,
                 paid: false,
                 fully_received: false,
-                admin_approval: "Approved",
+                admin_approval: "Pending",
                 financial_approval: "Pending",
             };
 

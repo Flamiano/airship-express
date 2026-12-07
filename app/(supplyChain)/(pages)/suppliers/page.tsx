@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function SuppliersPage() {
     return (
-        <SessionGuard requiredRole={['Superadmin', 'Purchase Officer']}>
+        <SessionGuard requiredRole={['Superadmin', 'Purchase Officer','Admin']}>
             <Suspense fallback={<PageSkeleton />}>
                 <SuppliersContentWrapper />
             </Suspense>

@@ -40,7 +40,7 @@ export const NAV = [
                 label: "Suppliers",
                 href: "/suppliers",
                 icon: "fa-solid fa-users",
-                roles: ["Superadmin", "Purchase Officer"],
+                roles: ["Superadmin", "Purchase Officer", "Admin"],
             },
             {
                 id: "purchase-orders",
@@ -85,15 +85,15 @@ export const NAV = [
                 label: "User-Activities",
                 href: "/user-activity",
                 icon: "fa-solid fa-user-clock",
-                roles: ["Superadmin", "Executive"],
+                roles: ["Superadmin", "Executive","Admin"],
             },
             {
                 id: "Settings",
                 label: "Settings",
                 href: "/settings",
                 icon: "fa-solid fa-gear",
-                roles: ["Superadmin", "Executive"],
+                roles: ["Superadmin", "Executive","Admin"],
             }
         ]
     }
-];
+];

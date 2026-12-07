@@ -23,7 +23,9 @@ import {
     AlertTriangle,
     Copy,
     Share2,
-    Check
+    Check,
+    Archive,
+    ArchiveRestore
 } from "lucide-react";
 import { Supplier, StockShortageItem } from "../types/index";
 import { FindSupplierModal } from "../../inventory/components/modals/FindSupplierModal";
@@ -78,6 +80,65 @@ export function StageFindPotentialSuppliers({
     const [copyTargetQty, setCopyTargetQty] = useState<number>(1);
     const [copiedItemKey, setCopiedItemKey] = useState<string | null>(null);
     const [isBatchCopying, setIsBatchCopying] = useState<boolean>(false);
+
+    // Archived suppliers tracking for Stage 2 indication & restore action
+    const [archivedSuppliers, setArchivedSuppliers] = useState<Array<{ id: number; name: string; is_archived?: boolean }>>([]);
+    const [restoringArchivedId, setRestoringArchivedId] = useState<number | null>(null);
+
+    const loadArchivedSuppliers = React.useCallback(async () => {
+        try {
+            const { data } = await supabase
+                .from("suppliers")
+                .select("id, name, is_archived")
+                .eq("is_archived", true);
+            if (Array.isArray(data)) {
+                setArchivedSuppliers(data);
+            }
+        } catch (err) {
+            console.warn("Unable to load archived suppliers:", err);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadArchivedSuppliers();
+    }, [loadArchivedSuppliers]);
+
+    const findArchivedPrevSupplier = (name?: string | null, id?: string | number | null) => {
+        if (archivedSuppliers.length === 0) return null;
+        const idStr = id ? String(id).trim() : "";
+        const nameLower = (name || "").toLowerCase().trim();
+        return (
+            archivedSuppliers.find(
+                (s) =>
+                    (idStr && String(s.id) === idStr) ||
+                    (nameLower && (s.name || "").toLowerCase().trim() === nameLower)
+            ) || null
+        );
+    };
+
+    const handleRestoreArchivedSupplier = async (supId: number, supName: string) => {
+        setRestoringArchivedId(supId);
+        try {
+            const { error } = await supabase
+                .from("suppliers")
+                .update({
+                    is_archived: false,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq("id", supId);
+
+            if (error) throw error;
+
+            setArchivedSuppliers((prev) => prev.filter((s) => Number(s.id) !== Number(supId)));
+            toast.success(`Supplier "${supName}" restored from archive.`);
+            onRefresh();
+        } catch (err: any) {
+            console.error("Error restoring archived supplier:", err);
+            toast.error(err?.message || "Failed to restore archived supplier.");
+        } finally {
+            setRestoringArchivedId(null);
+        }
+    };
 
     // Synchronize active sourcing focus
     useEffect(() => {
@@ -314,10 +375,37 @@ export function StageFindPotentialSuppliers({
                             <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                                 <span>Locating potential suppliers for: <span className="text-pink-600 dark:text-pink-400">{activeSourcingFocus.itemName}</span></span>
                                 {activeSourcingFocus.previousSupplier ? (
-                                    <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 flex items-center gap-1">
-                                        <Building2 className="w-3 h-3" />
-                                        <span>Previous Vendor on record: {activeSourcingFocus.previousSupplier}</span>
-                                    </span>
+                                    (() => {
+                                        const archivedBannerSup = findArchivedPrevSupplier(
+                                            activeSourcingFocus.previousSupplier,
+                                            activeSourcingFocus.shortageItem?.previous_supplier_id
+                                        );
+                                        if (archivedBannerSup) {
+                                            return (
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 flex items-center gap-1">
+                                                        <Archive className="w-3 h-3" />
+                                                        <span>Archived Supplier: {activeSourcingFocus.previousSupplier}</span>
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRestoreArchivedSupplier(archivedBannerSup.id, archivedBannerSup.name)}
+                                                        disabled={restoringArchivedId === archivedBannerSup.id}
+                                                        className="text-[11px] px-2.5 py-0.5 rounded-full font-black bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50"
+                                                    >
+                                                        <ArchiveRestore className="w-3 h-3" />
+                                                        <span>{restoringArchivedId === archivedBannerSup.id ? "Restoring..." : "Restore Supplier"}</span>
+                                                    </button>
+                                                </div>
+                                            );
+                                        }
+                                        return (
+                                            <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 flex items-center gap-1">
+                                                <Building2 className="w-3 h-3" />
+                                                <span>Previous Vendor on record: {activeSourcingFocus.previousSupplier}</span>
+                                            </span>
+                                        );
+                                    })()
                                 ) : (
                                     <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
                                         No active supplier recorded • Sourcing required
@@ -511,6 +599,7 @@ export function StageFindPotentialSuppliers({
                                         const isAwarded = Boolean(item.is_bid_awarded) && remDeficit <= 0;
                                         const itemKey = String(item.id || item.item_code || index);
                                         const currentQty = editedQuantities[itemKey] !== undefined ? editedQuantities[itemKey] : Math.max(1, remDeficit || 1);
+                                        const archivedPrevSup = findArchivedPrevSupplier(item.previous_supplier, item.previous_supplier_id);
 
                                         return (
                                             <div
@@ -566,7 +655,17 @@ export function StageFindPotentialSuppliers({
 
                                                     {/* Meta Vendor / Sourcing Status Row */}
                                                     <div className="pt-0.5 flex items-center justify-between text-[11px] gap-2 flex-wrap">
-                                                        {item.previous_supplier ? (
+                                                        {archivedPrevSup ? (
+                                                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                                <span className="font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1 text-[10px] truncate">
+                                                                    <Archive className="w-3 h-3 shrink-0" />
+                                                                    <span className="truncate">Prev: {item.previous_supplier}</span>
+                                                                </span>
+                                                                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 shrink-0">
+                                                                    Archived
+                                                                </span>
+                                                            </div>
+                                                        ) : item.previous_supplier ? (
                                                             <span className="font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1 text-[10px] truncate">
                                                                 <Building2 className="w-3 h-3 shrink-0" />
                                                                 <span className="truncate">Prev: {item.previous_supplier}</span>
@@ -678,6 +777,23 @@ export function StageFindPotentialSuppliers({
                                                             <Share2 className="w-3.5 h-3.5" />
                                                         </button>
 
+                                                        {/* Archived Prev Supplier Restore Action */}
+                                                        {archivedPrevSup && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={restoringArchivedId === archivedPrevSup.id}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    handleRestoreArchivedSupplier(archivedPrevSup.id, archivedPrevSup.name);
+                                                                }}
+                                                                className="px-2.5 py-1.5 rounded-xl text-[10px] font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-[-2px_-2px_5px_rgba(255,255,255,0.4),_2px_2px_6px_rgba(245,158,11,0.35)] flex items-center justify-center gap-1 cursor-pointer transition-all disabled:opacity-50 shrink-0"
+                                                                title={`Restore archived supplier ${archivedPrevSup.name}`}
+                                                            >
+                                                                <ArchiveRestore className="w-3 h-3" />
+                                                                <span>{restoringArchivedId === archivedPrevSup.id ? "..." : "Restore"}</span>
+                                                            </button>
+                                                        )}
+
                                                         {/* Find Nearby Suppliers Button */}
                                                         <button
                                                             type="button"
@@ -689,12 +805,14 @@ export function StageFindPotentialSuppliers({
                                                             className={`flex-1 sm:flex-none px-3 py-1.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                                                 isAwarded
                                                                     ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 cursor-default"
+                                                                    : archivedPrevSup
+                                                                    ? "bg-amber-600 hover:bg-amber-500 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_3px_3px_8px_rgba(217,119,6,0.4)]"
                                                                     : "bg-pink-600 hover:bg-pink-500 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_3px_3px_8px_rgba(219,39,119,0.45)] active:shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.4)]"
                                                             }`}
                                                             title={`Search nearby suppliers for ${item.item_name} (${remDeficit} ${item.unit})`}
                                                         >
                                                             <Compass className="w-3.5 h-3.5" />
-                                                            <span>Find ({remDeficit})</span>
+                                                            <span>{archivedPrevSup ? `Find New (${remDeficit})` : `Find (${remDeficit})`}</span>
                                                         </button>
                                                     </div>
                                                 </div>
@@ -771,6 +889,10 @@ export function StageFindPotentialSuppliers({
                     onOpenPOModal={(item, selectedSupplier) => {
                         setIsFindModalOpen(false);
                         onOpenPOModal?.(item, selectedSupplier);
+                    }}
+                    onSupplierRestored={() => {
+                        loadArchivedSuppliers();
+                        onRefresh();
                     }}
                 />
             )}

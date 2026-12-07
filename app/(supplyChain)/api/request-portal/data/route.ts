@@ -191,6 +191,36 @@ export async function POST(request: Request) {
             );
         }
 
+        // Notify Admin users (non-critical: never fail request submission if notification insert fails)
+        try {
+            const requesterName = auth.user.display_name || auth.user.email || 'Department User';
+            const itemSummary = items
+                .slice(0, 3)
+                .map((i: any) => `${String(i.name).trim()} (${Number(i.quantity)} ${String(i.unit || 'pcs').trim()})`)
+                .join(', ');
+            const extraCount = items.length > 3 ? ` +${items.length - 3} more` : '';
+            const requestId = result.data?.id || null;
+            const requestNumber = result.data?.request_number || null;
+
+            await supabaseAdmin.from('notifications').insert({
+                creator_name: requesterName,
+                creator_email: auth.user.email || null,
+                title: requestNumber
+                    ? `New Department Request (${requestNumber})`
+                    : 'New Department Item Request',
+                message: `${requesterName} (${safeDepartment}) submitted a ${priority} request for ${items.length} item${items.length === 1 ? '' : 's'}: ${itemSummary}${extraCount}.`,
+                type: 'purchase_request',
+                link: '/inventory?tab=requests',
+                role: ['Admin', 'Super Admin'],
+                is_read: false,
+                po_request_id: requestId,
+                reference_type: 'purchase_request',
+                reference_id: requestId,
+            });
+        } catch (notifErr) {
+            console.error('Failed to create admin notification for request portal submission:', notifErr);
+        }
+
         return NextResponse.json({
             success: true,
             message: result.message || 'Department request submitted successfully!',

@@ -12,6 +12,7 @@ export interface Supplier {
     notes: string;
     fb_link: string;
     is_active: boolean;
+    is_archived?: boolean | null;
     created_at: string;
     updated_at: string;
     // Commercial, terms & banking fields
@@ -105,3 +106,13 @@ export interface SupplierStats {
 
 export const ITEMS_PER_PAGE = 10;
 export const PO_ITEMS_PER_PAGE = 15;
+
+export function isAdminOrExecutiveRole(role?: string | null): boolean {
+    const normalized = (role || "").toLowerCase().trim();
+    return (
+        normalized === "admin" ||
+        normalized === "executive" ||
+        normalized === "superadmin" ||
+        normalized === "super_admin"
+    );
+}

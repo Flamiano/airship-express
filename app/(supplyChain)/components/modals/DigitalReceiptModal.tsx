@@ -83,18 +83,19 @@ export function DigitalReceiptModal({ isOpen, onClose, order: propOrder, purchas
     const receiptRef = useRef<HTMLDivElement>(null);
     const [copied, setCopied] = useState(false);
     const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+    const [showFullNotes, setShowFullNotes] = useState(false);
+    const [showFullTerms, setShowFullTerms] = useState(false);
     const order = propOrder || purchaseOrder || null;
 
     if (!isOpen || !order) return null;
 
-    const isFinancialApproved = ((order as any).financial_approval === 'Approved' || order.admin_approval === 'Approved') && 
-                                (order as any).financial_approval !== 'Pending' && 
-                                order.admin_approval !== 'Pending';
+    const isFinancialApproved = (order as any).financial_approval === 'Approved' &&
+                                order.admin_approval === 'Approved';
 
-    const approvalDate = (order as any).financial_approved_at
-        ? new Date((order as any).financial_approved_at)
-        : order.admin_approved_at
-            ? new Date(order.admin_approved_at)
+    const approvalDate = order.admin_approved_at
+        ? new Date(order.admin_approved_at)
+        : (order as any).financial_approved_at
+            ? new Date((order as any).financial_approved_at)
             : (order.created_at ? new Date(order.created_at) : new Date());
 
     const formattedDate = approvalDate.toLocaleDateString('en-US', {
@@ -1039,28 +1040,78 @@ Verified & Certified by Airship Express Procurement Management System
 
                                 {/* Financial Summary & Notes Panel */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch pt-1">
-                                    {/* Order Notes / Terms */}
+                                    {/* Order Notes / Terms (Compact with Expand Toggle) */}
                                     <div className="bg-[#ebf0f7] dark:bg-[#14151c] p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800/80 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.3),inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] text-xs flex flex-col justify-between receipt-card">
-                                        <div className="space-y-3">
-                                            <div>
-                                                <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                                                    Requisition Notes
-                                                </span>
-                                                <p className="text-slate-600 dark:text-slate-400 leading-relaxed font-normal text-xs">
-                                                    {order.notes || 'Official procurement requisition approved for fleet inventory and supply distribution.'}
-                                                </p>
-                                            </div>
+                                        <div className="space-y-2.5">
+                                            {(() => {
+                                                const rawNotes = (order.notes || '').trim();
+                                                const cleanedNotes = rawNotes
+                                                    .replace(/\[Category:[^\]]*\]/gi, '')
+                                                    .replace(/\[Terms:[\s\S]*\]/gi, '')
+                                                    .trim();
+                                                const displayNotes =
+                                                    cleanedNotes ||
+                                                    'Official procurement requisition approved for supply fulfillment.';
+                                                const isLongNotes = displayNotes.length > 110 || displayNotes.includes('\n');
 
-                                            {order.terms_and_conditions && (
-                                                <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5">
-                                                        Governing Terms & Conditions
-                                                    </span>
-                                                    <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                                                        {order.terms_and_conditions}
-                                                    </p>
-                                                </div>
-                                            )}
+                                                return (
+                                                    <div>
+                                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                                            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                                                Requisition Notes
+                                                            </span>
+                                                            {isLongNotes && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setShowFullNotes((v) => !v)}
+                                                                    className="text-[10px] font-bold text-pink-600 dark:text-pink-400 hover:underline cursor-pointer print:hidden"
+                                                                >
+                                                                    {showFullNotes ? 'Show less' : 'Read full'}
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                        <p
+                                                            className={`text-slate-600 dark:text-slate-400 leading-relaxed font-normal text-[11px] whitespace-pre-line ${
+                                                                showFullNotes ? '' : 'line-clamp-2'
+                                                            }`}
+                                                            title={displayNotes}
+                                                        >
+                                                            {displayNotes}
+                                                        </p>
+                                                    </div>
+                                                );
+                                            })()}
+
+                                            {order.terms_and_conditions && (() => {
+                                                const termsText = String(order.terms_and_conditions).trim();
+                                                const isLongTerms = termsText.length > 120 || termsText.includes('\n');
+                                                return (
+                                                    <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
+                                                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                                                Governing Terms &amp; Conditions
+                                                            </span>
+                                                            {isLongTerms && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setShowFullTerms((v) => !v)}
+                                                                    className="text-[10px] font-bold text-pink-600 dark:text-pink-400 hover:underline cursor-pointer print:hidden"
+                                                                >
+                                                                    {showFullTerms ? 'Show less' : 'Read full'}
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                        <p
+                                                            className={`text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed whitespace-pre-line ${
+                                                                showFullTerms ? '' : 'line-clamp-2'
+                                                            }`}
+                                                            title={termsText}
+                                                        >
+                                                            {termsText}
+                                                        </p>
+                                                    </div>
+                                                );
+                                            })()}
                                         </div>
 
                                         <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">

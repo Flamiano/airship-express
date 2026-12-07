@@ -4,6 +4,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Lock, Eye, EyeOff, ShieldAlert, ShieldCheck, Loader2, X } from 'lucide-react';
 import { user } from '../../../../lib/services/Class/user';
+import {
+    NEU_MODAL_SHELL,
+    NEU_WELL,
+    NEU_INPUT,
+    NEU_BTN,
+    NEU_BTN_PRIMARY,
+    NEU_ICON_WELL,
+} from '../../lib/executiveNeuStyles';
 
 interface ExecutiveVerificationModalProps {
     isOpen: boolean;
@@ -127,34 +135,29 @@ export const ExecutiveVerificationModal: React.FC<ExecutiveVerificationModalProp
     };
 
     return createPortal(
-        <div 
-            className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        <div
+            className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-title"
+            onClick={(e) => {
+                if (e.target === e.currentTarget && !isLoading) {
+                    onClose();
+                }
+            }}
         >
-            <div 
-                className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border-x border-b border-t-0 border-slate-200 dark:border-slate-800 overflow-hidden transform transition-all"
+            <div
+                className={`${NEU_MODAL_SHELL} relative w-full max-w-md animate-in zoom-in-95 duration-150`}
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="p-6">
-                    {/* Close button */}
-                    <button
-                        onClick={onClose}
-                        disabled={isLoading}
-                        className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors disabled:opacity-50"
-                        aria-label="Close modal"
-                    >
-                        <X className="w-5 h-5" />
-                    </button>
-
-                    {/* Shield icon & Title */}
-                    <div className="flex items-center gap-3.5 mb-2">
-                        <div className="w-11 h-11 rounded-xl bg-pink-50 dark:bg-pink-950/50 flex items-center justify-center border border-pink-200 dark:border-pink-900/50 text-[#EC4899] shadow-sm">
+                {/* Header */}
+                <div className="px-6 pt-5 pb-4 border-b border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                        <div className={`${NEU_ICON_WELL} w-11 h-11 text-pink-500`}>
                             <Lock className="w-5 h-5" />
                         </div>
-                        <div>
-                            <h2 id="modal-title" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                        <div className="min-w-0">
+                            <h2 id="modal-title" className="text-base font-bold text-slate-900 dark:text-white tracking-tight truncate">
                                 Executive Verification Required
                             </h2>
                             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -163,15 +166,28 @@ export const ExecutiveVerificationModal: React.FC<ExecutiveVerificationModalProp
                         </div>
                     </div>
 
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        disabled={isLoading}
+                        className={`${NEU_BTN} w-9 h-9 text-slate-500 dark:text-slate-300 shrink-0`}
+                        aria-label="Close modal"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+                </div>
+
+                {/* Body */}
+                <div className="p-6 space-y-4">
                     {/* Description */}
-                    <div className="mt-3.5 mb-5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                        Accessing <span className="font-semibold text-slate-800 dark:text-slate-100">{reportTitle}</span> requires re-authenticating your Executive identity. Please enter your account password to decrypt and view confidential figures.
+                    <div className={`${NEU_WELL} p-3.5 rounded-2xl text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
+                        Accessing <span className="font-semibold text-slate-900 dark:text-slate-100">{reportTitle}</span> requires re-authenticating your Executive identity. Please enter your account password to decrypt and view confidential figures.
                     </div>
 
                     {/* Error Banner */}
                     {error && (
-                        <div 
-                            className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300"
+                        <div
+                            className={`${NEU_WELL} p-3.5 rounded-2xl border-rose-300/60 dark:border-rose-500/30 flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300`}
                             role="alert"
                         >
                             <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
@@ -189,8 +205,8 @@ export const ExecutiveVerificationModal: React.FC<ExecutiveVerificationModalProp
                     {/* Verification Form */}
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
-                            <label 
-                                htmlFor="executive-password-input" 
+                            <label
+                                htmlFor="executive-password-input"
                                 className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5"
                             >
                                 Executive Password
@@ -205,13 +221,13 @@ export const ExecutiveVerificationModal: React.FC<ExecutiveVerificationModalProp
                                     placeholder="Enter your password"
                                     disabled={isLoading || isLocked}
                                     autoComplete="current-password"
-                                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#EC4899] focus:border-transparent transition-all pr-10 disabled:opacity-50"
+                                    className={`${NEU_INPUT} w-full px-3.5 py-2.5 pr-11 text-sm disabled:opacity-50`}
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
                                     disabled={isLoading || isLocked}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 p-1"
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-pink-600 dark:hover:text-pink-400 p-1 cursor-pointer transition-colors disabled:opacity-50"
                                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                                 >
                                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -226,19 +242,19 @@ export const ExecutiveVerificationModal: React.FC<ExecutiveVerificationModalProp
                         </div>
 
                         {/* Actions */}
-                        <div className="flex items-center justify-end gap-3 pt-3">
+                        <div className="pt-2 flex items-center justify-end gap-2.5">
                             <button
                                 type="button"
                                 onClick={onClose}
                                 disabled={isLoading}
-                                className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                                className={`${NEU_BTN} px-4 py-2 text-xs font-semibold`}
                             >
                                 Cancel
                             </button>
                             <button
                                 type="submit"
                                 disabled={isLoading || isLocked || !password.trim()}
-                                className="flex items-center justify-center gap-2 px-5 py-2 text-xs font-semibold rounded-xl text-white bg-[#EC4899] hover:bg-[#db2777] active:scale-[0.98] shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:pointer-events-none"
+                                className={`${NEU_BTN_PRIMARY} px-5 py-2 text-xs font-semibold`}
                             >
                                 {isLoading ? (
                                     <>
@@ -246,7 +262,7 @@ export const ExecutiveVerificationModal: React.FC<ExecutiveVerificationModalProp
                                         <span>Verifying...</span>
                                     </>
                                 ) : (
-                                    <span>Verify & Open Report</span>
+                                    <span>Verify &amp; Open Report</span>
                                 )}
                             </button>
                         </div>

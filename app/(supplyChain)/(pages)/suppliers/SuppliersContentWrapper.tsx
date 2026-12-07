@@ -18,7 +18,8 @@ import { SupplierActivityDetailModal } from "./components/modals/SupplierActivit
 import { SupplierCategoryDetailModal } from "./components/modals/SupplierCategoryDetailModal";
 import { SupplierAccountModal } from "./components/modals/SupplierAccountModal";
 import { SupplierMessageModal } from "./components/modals/SupplierMessageModal";
-import { ITEMS_PER_PAGE, PO_ITEMS_PER_PAGE, Supplier } from "./types";
+import { ITEMS_PER_PAGE, PO_ITEMS_PER_PAGE, Supplier, isAdminOrExecutiveRole } from "./types";
+import { user } from "../../lib/services/Class/user";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Info, Video, ShieldAlert } from "lucide-react";
 import { supabase } from "../../lib/services/client/supabase";
@@ -67,10 +68,35 @@ export default function SuppliersContentWrapper() {
     const [isTabSwitching, setIsTabSwitching] = React.useState(false);
     const [activeMeetingsCount, setActiveMeetingsCount] = React.useState<number>(0);
 
-    // Synchronize active tab
+    const [canManageSuppliers, setCanManageSuppliers] = React.useState(false);
+    const [roleLoaded, setRoleLoaded] = React.useState(false);
+    React.useEffect(() => {
+        const syncRole = () => {
+            setCanManageSuppliers(isAdminOrExecutiveRole(user.getRole()));
+            setRoleLoaded(true);
+        };
+        syncRole();
+        window.addEventListener("storage", syncRole);
+        return () => window.removeEventListener("storage", syncRole);
+    }, []);
+
+    // Synchronize active tab and enforce Admin/Executive restriction on non-registered tabs
     React.useEffect(() => {
         const resolvedTab = parseTabParam(urlTab);
-        if (resolvedTab !== activeTab) {
+
+        if (roleLoaded && !canManageSuppliers && (resolvedTab !== "registered" || activeTab !== "registered")) {
+            setActiveTab("registered");
+            try {
+                const currentParams = new URLSearchParams(searchParams.toString());
+                currentParams.set("tab", "registered");
+                window.history.replaceState(null, "", `${pathname}?${currentParams.toString()}`);
+            } catch {
+                // fallback
+            }
+            return;
+        }
+
+        if (resolvedTab !== activeTab && (canManageSuppliers || resolvedTab === "registered")) {
             setActiveTab(resolvedTab);
             if (resolvedTab === "registered") {
                 setIsTabSwitching(true);
@@ -79,7 +105,7 @@ export default function SuppliersContentWrapper() {
                 }, 200);
             }
         }
-    }, [urlTab, activeTab]);
+    }, [urlTab, activeTab, roleLoaded, canManageSuppliers, pathname, searchParams]);
 
     // Fetch and subscribe in realtime to active meetings count for the tab badge
     React.useEffect(() => {
@@ -184,6 +210,7 @@ export default function SuppliersContentWrapper() {
 
     // Smooth tab switching handler that updates the ?tab= URL param
     const handleTabChange = (tab: SupplierTabType) => {
+        if (tab !== "registered" && !canManageSuppliers) return;
         if (tab === activeTab) return;
         setActiveTab(tab);
 
@@ -226,6 +253,7 @@ export default function SuppliersContentWrapper() {
                     activeSuppliers={activeSuppliers}
                     selectedCount={selectedSuppliers.size}
                     totalUnreadMessages={totalUnreadMessages}
+                    canDelete={canManageSuppliers}
                     onBulkDelete={handleBulkDelete}
                 />
 
@@ -254,66 +282,70 @@ export default function SuppliersContentWrapper() {
                             </span>
                         </button>
 
-                        <button
-                            type="button"
-                            onClick={() => handleTabChange("documents")}
-                            className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all duration-200 flex items-center gap-2 relative cursor-pointer active:scale-95 shrink-0 whitespace-nowrap select-none ${
-                                activeTab === "documents"
-                                    ? "bg-pink-600 text-white border border-pink-400/80 dark:border-pink-500/80 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)]"
-                                    : "bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)]"
-                            }`}
-                        >
-                            <i className="fa-solid fa-file-contract text-xs" />
-                            <span>Contracts &amp; Supplier Documents</span>
-                        </button>
+                        {roleLoaded && canManageSuppliers && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => handleTabChange("documents")}
+                                    className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all duration-200 flex items-center gap-2 relative cursor-pointer active:scale-95 shrink-0 whitespace-nowrap select-none ${
+                                        activeTab === "documents"
+                                            ? "bg-pink-600 text-white border border-pink-400/80 dark:border-pink-500/80 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)]"
+                                            : "bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)]"
+                                    }`}
+                                >
+                                    <i className="fa-solid fa-file-contract text-xs" />
+                                    <span>Contracts &amp; Supplier Documents</span>
+                                </button>
 
-                        <button
-                            type="button"
-                            onClick={() => handleTabChange("meetings")}
-                            className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all duration-200 flex items-center gap-2 relative cursor-pointer active:scale-95 shrink-0 whitespace-nowrap select-none ${
-                                activeTab === "meetings"
-                                    ? "bg-pink-600 text-white border border-pink-400/80 dark:border-pink-500/80 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)]"
-                                    : "bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)]"
-                            }`}
-                        >
-                            <Video className="w-3.5 h-3.5 text-inherit" />
-                            <span>Supplier Meetings</span>
-                            {activeMeetingsCount > 0 && (
-                                <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                                <button
+                                    type="button"
+                                    onClick={() => handleTabChange("meetings")}
+                                    className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all duration-200 flex items-center gap-2 relative cursor-pointer active:scale-95 shrink-0 whitespace-nowrap select-none ${
                                         activeTab === "meetings"
-                                            ? "bg-white text-pink-600 shadow-sm"
-                                            : "bg-pink-100 dark:bg-pink-950/60 text-pink-600 dark:text-pink-400"
+                                            ? "bg-pink-600 text-white border border-pink-400/80 dark:border-pink-500/80 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)]"
+                                            : "bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)]"
                                     }`}
                                 >
-                                    {activeMeetingsCount}
-                                </span>
-                            )}
-                        </button>
+                                    <Video className="w-3.5 h-3.5 text-inherit" />
+                                    <span>Supplier Meetings</span>
+                                    {activeMeetingsCount > 0 && (
+                                        <span
+                                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                                                activeTab === "meetings"
+                                                    ? "bg-white text-pink-600 shadow-sm"
+                                                    : "bg-pink-100 dark:bg-pink-950/60 text-pink-600 dark:text-pink-400"
+                                            }`}
+                                        >
+                                            {activeMeetingsCount}
+                                        </span>
+                                    )}
+                                </button>
 
-                        <button
-                            type="button"
-                            onClick={() => handleTabChange("inactive-unofficial")}
-                            className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all duration-200 flex items-center gap-2 relative cursor-pointer active:scale-95 shrink-0 whitespace-nowrap select-none ${
-                                activeTab === "inactive-unofficial"
-                                    ? "bg-pink-600 text-white border border-pink-400/80 dark:border-pink-500/80 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)]"
-                                    : "bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)]"
-                            }`}
-                        >
-                            <ShieldAlert className="w-3.5 h-3.5 text-inherit" />
-                            <span>Inactive &amp; Unofficial Suppliers</span>
-                            {potentialCount > 0 && (
-                                <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                                <button
+                                    type="button"
+                                    onClick={() => handleTabChange("inactive-unofficial")}
+                                    className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all duration-200 flex items-center gap-2 relative cursor-pointer active:scale-95 shrink-0 whitespace-nowrap select-none ${
                                         activeTab === "inactive-unofficial"
-                                            ? "bg-white text-pink-600 shadow-sm"
-                                            : "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                                            ? "bg-pink-600 text-white border border-pink-400/80 dark:border-pink-500/80 shadow-[-2px_-2px_6px_rgba(255,255,255,0.8),_3px_3px_8px_rgba(219,39,119,0.4)]"
+                                            : "bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] hover:bg-[#e8edf5] dark:hover:bg-[#232533] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)]"
                                     }`}
                                 >
-                                    {potentialCount}
-                                </span>
-                            )}
-                        </button>
+                                    <ShieldAlert className="w-3.5 h-3.5 text-inherit" />
+                                    <span>Inactive &amp; Unofficial Suppliers</span>
+                                    {potentialCount > 0 && (
+                                        <span
+                                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                                                activeTab === "inactive-unofficial"
+                                                    ? "bg-white text-pink-600 shadow-sm"
+                                                    : "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                                            }`}
+                                        >
+                                            {potentialCount}
+                                        </span>
+                                    )}
+                                </button>
+                            </>
+                        )}
                     </div>
                 </div>
 
@@ -361,6 +393,7 @@ export default function SuppliersContentWrapper() {
                             onBulkDelete={handleBulkDelete}
                             onClearSelection={() => setSelectedSuppliers(new Set())}
                             onToggleActive={handleToggleActive}
+                            canEditDelete={canManageSuppliers}
                             onViewSupplier={(supplier) => {
                                 setSelectedSupplier(supplier);
                                 setShowModal(true);
@@ -397,8 +430,8 @@ export default function SuppliersContentWrapper() {
                     </div>
                 )}
 
-                {/* Tab 2: Contracts & Supplier Documents */}
-                {activeTab === "documents" && (
+                {/* Tab 2: Contracts & Supplier Documents (Admin & Executive Only) */}
+                {roleLoaded && canManageSuppliers && activeTab === "documents" && (
                     <div className="animate-in fade-in duration-150">
                         <ContractsAndSupplierDocumentsTab
                             registeredSuppliers={suppliers}
@@ -407,8 +440,8 @@ export default function SuppliersContentWrapper() {
                     </div>
                 )}
 
-                {/* Tab 3: Supplier Meetings */}
-                {activeTab === "meetings" && (
+                {/* Tab 3: Supplier Meetings (Admin & Executive Only) */}
+                {roleLoaded && canManageSuppliers && activeTab === "meetings" && (
                     <div className="animate-in fade-in duration-150">
                         <SupplierMeetingsTab
                             suppliers={suppliers}
@@ -417,8 +450,8 @@ export default function SuppliersContentWrapper() {
                     </div>
                 )}
 
-                {/* Tab 4: Inactive & Unofficial Suppliers */}
-                {activeTab === "inactive-unofficial" && (
+                {/* Tab 4: Inactive & Unofficial Suppliers (Admin & Executive Only) */}
+                {roleLoaded && canManageSuppliers && activeTab === "inactive-unofficial" && (
                     <div className="animate-in fade-in duration-150">
                         <InactiveUnofficialSuppliersTab
                             onRefreshParent={fetchSuppliers}
@@ -432,6 +465,7 @@ export default function SuppliersContentWrapper() {
                 isOpen={showModal}
                 supplier={selectedSupplier}
                 purchaseOrders={purchaseOrders}
+                canEditDelete={canManageSuppliers}
                 onClose={() => setShowModal(false)}
                 onEdit={(supplier) => {
                     setEditingSupplier({ ...supplier });

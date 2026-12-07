@@ -4,9 +4,16 @@
 import { useEffect, useRef } from "react";
 import Chart from "chart.js/auto";
 import Portal from "../../../components/client/Portal";
-import { AppButton } from "../../../components/ui/AppButton";
 import { StatusBadge, type BadgeTone } from "../../../components/ui/StatusBadge";
 import Link from "next/link";
+import {
+    NEU_MODAL_SHELL,
+    NEU_SUBCARD,
+    NEU_WELL,
+    NEU_BTN,
+    NEU_BTN_PRIMARY,
+    NEU_ICON_WELL,
+} from "../lib/forecastNeuStyles";
 
 interface ItemForecastModalProps {
     isOpen: boolean;
@@ -27,6 +34,16 @@ export default function ItemForecastModal({
     const chartInstanceRef = useRef<Chart | null>(null);
 
     useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && isOpen) {
+                onClose();
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen, onClose]);
+
+    useEffect(() => {
         if (!isOpen || !item) return;
 
         const timer = setTimeout(() => {
@@ -44,6 +61,11 @@ export default function ItemForecastModal({
 
             const ctx = chartCanvasRef.current.getContext("2d");
             if (!ctx) return;
+
+            const isDark =
+                typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+            const mutedColor = isDark ? "#94a3b8" : "#64748b";
+            const gridColor = isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(166, 175, 195, 0.2)";
 
             const predictionDates = item.prediction_dates || [];
             const dailyPredictions = item.daily_predictions || [];
@@ -111,13 +133,14 @@ export default function ItemForecastModal({
                     scales: {
                         x: {
                             grid: { display: false },
-                            ticks: { font: { size: 10 } }
+                            ticks: { font: { size: 10 }, color: mutedColor }
                         },
                         y: {
                             beginAtZero: true,
-                            grid: { color: "rgba(166, 175, 195, 0.15)" },
+                            grid: { color: gridColor },
                             ticks: {
                                 font: { size: 10 },
+                                color: mutedColor,
                                 stepSize: 1
                             }
                         }
@@ -151,97 +174,100 @@ export default function ItemForecastModal({
     return (
         <Portal>
             <div
-                className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/60 dark:bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200"
+                className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
                 onClick={(e) => {
                     if (e.target === e.currentTarget) onClose();
                 }}
             >
                 <div
-                    className="bg-[#f0f3f8] dark:bg-[#161722] rounded-3xl border-2 border-white/90 dark:border-white/10 shadow-none max-w-2xl w-full flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-150"
+                    className={`${NEU_MODAL_SHELL} max-w-2xl w-full flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-150`}
                     data-lenis-prevent
                 >
                     {/* Header */}
-                    <div className="p-5 border-b border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between shrink-0 bg-[#ebf0f7]/70 dark:bg-[#14151e]/60 backdrop-blur-md">
-                        <div className="flex items-center gap-3">
-                            <div className="w-11 h-11 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)] flex items-center justify-center text-pink-500 shrink-0">
-                                <i className="fas fa-chart-line text-lg"></i>
+                    <div className="p-5 border-b border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className={`w-10 h-10 ${NEU_ICON_WELL} text-pink-500 text-base`}>
+                                <i className="fas fa-chart-line" />
                             </div>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                                         {item.item_name}
                                     </h2>
-                                    <span className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)] text-slate-700 dark:text-slate-300 font-bold">
+                                    <span className={`${NEU_WELL} text-[11px] font-mono px-2 py-0.5 rounded-lg text-slate-700 dark:text-slate-300 font-bold`}>
                                         {item.item_code}
                                     </span>
                                 </div>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                    {item.category} • {horizonDays}-Day Horizon Analysis
+                                    {item.category} · {horizonDays}-Day Horizon
                                 </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                             <StatusBadge tone={riskTone} dot>
                                 {item.risk_level}
                             </StatusBadge>
-                            <AppButton
+                            <button
                                 type="button"
-                                variant="neutral"
-                                size="icon-sm"
                                 onClick={onClose}
+                                className={`${NEU_BTN} w-9 h-9`}
                                 aria-label="Close modal"
+                                title="Close"
                             >
-                                <i className="fas fa-times text-xs"></i>
-                            </AppButton>
+                                <i className="fas fa-times text-xs" />
+                            </button>
                         </div>
                     </div>
 
                     {/* Scrollable Body */}
-                    <div className="p-6 space-y-6 overflow-y-auto">
-                        {/* Summary Metrics Grid (Debossed Wells) */}
+                    <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
+                        {/* Summary Metrics Grid */}
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)]">
+                            <div className={`${NEU_SUBCARD} p-3.5`}>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                    Available Stock
+                                    Available
                                 </span>
-                                <div className="text-lg font-bold text-slate-900 dark:text-white mt-1">
-                                    {item.available_stock} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
+                                <div className="text-lg font-bold font-mono text-slate-900 dark:text-white mt-1">
+                                    {item.available_stock}{" "}
+                                    <span className="text-xs font-sans font-normal text-slate-500">{item.unit}</span>
                                 </div>
                                 <span className="text-[10px] text-slate-400 mt-0.5 block">
                                     Gross: {item.current_stock}
                                 </span>
                             </div>
 
-                            <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)]">
+                            <div className={`${NEU_SUBCARD} p-3.5`}>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                     Forecast Demand
                                 </span>
-                                <div className="text-lg font-bold text-amber-600 dark:text-amber-400 mt-1">
-                                    {item.forecast_demand} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
+                                <div className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">
+                                    {item.forecast_demand}{" "}
+                                    <span className="text-xs font-sans font-normal text-slate-500">{item.unit}</span>
                                 </div>
                                 <span className="text-[10px] text-slate-400 mt-0.5 block">
-                                    {item.is_prediction_valid === false ? "0% Conf (< 3 Yrs Data)" : `Next ${horizonDays} days`}
+                                    {item.is_prediction_valid === false ? "Needs 3+ yrs data" : `Next ${horizonDays} days`}
                                 </span>
                             </div>
 
-                            <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)]">
+                            <div className={`${NEU_SUBCARD} p-3.5`}>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                    Incoming POs
+                                    Incoming
                                 </span>
-                                <div className="text-lg font-bold text-sky-600 dark:text-sky-400 mt-1">
-                                    +{item.expected_incoming} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
+                                <div className="text-lg font-bold font-mono text-sky-600 dark:text-sky-400 mt-1">
+                                    +{item.expected_incoming}{" "}
+                                    <span className="text-xs font-sans font-normal text-slate-500">{item.unit}</span>
                                 </div>
                                 <span className="text-[10px] text-slate-400 mt-0.5 block">
                                     {item.incoming_pos_details?.length || 0} active orders
                                 </span>
                             </div>
 
-                            <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)]">
+                            <div className={`${NEU_SUBCARD} p-3.5`}>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                     Projected Stock
                                 </span>
                                 <div
-                                    className={`text-lg font-bold mt-1 ${
+                                    className={`text-lg font-bold font-mono mt-1 ${
                                         item.risk_level === "Critical"
                                             ? "text-rose-600 dark:text-rose-400"
                                             : item.risk_level === "Low Stock Risk"
@@ -249,97 +275,103 @@ export default function ItemForecastModal({
                                             : "text-emerald-600 dark:text-emerald-400"
                                     }`}
                                 >
-                                    {item.projected_stock} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
+                                    {item.projected_stock}{" "}
+                                    <span className="text-xs font-sans font-normal text-slate-500">{item.unit}</span>
                                 </div>
                                 <span className="text-[10px] text-slate-400 mt-0.5 block">
-                                    Buffer: {item.minimum_stock} min
+                                    Min buffer: {item.minimum_stock}
                                 </span>
                             </div>
                         </div>
 
-                        {/* Forecast Chart (Debossed Well) */}
-                        <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)]">
-                            <div className="flex items-center justify-between mb-3">
+                        {/* Chart Well */}
+                        <div className={`${NEU_WELL} p-4 rounded-2xl space-y-3`}>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
                                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                                        Predicted Daily Consumption Path
+                                        Daily Demand Projection
                                     </h4>
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 font-bold border border-pink-200 dark:border-pink-800">
+                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-600 dark:text-pink-400 font-bold">
                                         {item.model_used}
                                     </span>
                                 </div>
-                                <span className="text-[11px] text-slate-500 font-medium">
-                                    Confidence: <b className={item.confidence === "0%" ? "text-rose-500 font-bold" : ""}>{item.confidence}</b>
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                                    Confidence:{" "}
+                                    <b className={item.confidence === "0%" ? "text-rose-500 font-bold" : "text-slate-800 dark:text-slate-200"}>
+                                        {item.confidence}
+                                    </b>
                                 </span>
                             </div>
 
                             {item.is_prediction_valid === false && (
-                                <div className="mb-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
+                                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
                                     <i className="fas fa-triangle-exclamation text-amber-500 shrink-0" />
-                                    <span>Data is not enough for prediction (requires 3+ years). Forecast is suppressed with 0% AI confidence.</span>
+                                    <span>More usage history is needed for prediction (requires 3+ years).</span>
                                 </div>
                             )}
 
                             <div className="h-48 w-full relative">
-                                <canvas ref={chartCanvasRef}></canvas>
+                                <canvas ref={chartCanvasRef} />
                             </div>
                         </div>
 
-                        {/* Recommendation Banner */}
-                        <div
-                            className={`p-4 rounded-2xl border flex items-start gap-3 ${
-                                item.risk_level === "Critical"
-                                    ? "bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/50 text-rose-900 dark:text-rose-200 shadow-[3px_3px_8px_rgba(166,175,195,0.2)]"
-                                    : item.risk_level === "Low Stock Risk"
-                                    ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50 text-amber-900 dark:text-amber-200 shadow-[3px_3px_8px_rgba(166,175,195,0.2)]"
-                                    : "bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-900 dark:text-emerald-200 shadow-[3px_3px_8px_rgba(166,175,195,0.2)]"
-                            }`}
-                        >
-                            <i
-                                className={`fas mt-0.5 text-base ${
+                        {/* Recommendation Card */}
+                        <div className={`${NEU_SUBCARD} p-4 flex items-start gap-3`}>
+                            <div
+                                className={`w-9 h-9 ${NEU_ICON_WELL} text-sm ${
                                     item.risk_level === "Critical"
-                                        ? "fa-triangle-exclamation text-rose-600 dark:text-rose-400"
+                                        ? "text-rose-500"
                                         : item.risk_level === "Low Stock Risk"
-                                        ? "fa-circle-exclamation text-amber-600 dark:text-amber-400"
-                                        : "fa-circle-check text-emerald-600 dark:text-emerald-400"
+                                        ? "text-amber-500"
+                                        : "text-emerald-500"
                                 }`}
-                            />
+                            >
+                                <i
+                                    className={`fas ${
+                                        item.risk_level === "Critical"
+                                            ? "fa-triangle-exclamation"
+                                            : item.risk_level === "Low Stock Risk"
+                                            ? "fa-circle-exclamation"
+                                            : "fa-circle-check"
+                                    }`}
+                                />
+                            </div>
                             <div>
-                                <h4 className="text-xs font-bold uppercase tracking-wider">
-                                    Operational Recommendation
+                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                                    Suggested Action
                                 </h4>
-                                <p className="text-xs mt-1 leading-relaxed font-medium">
+                                <p className="text-xs mt-1 leading-relaxed font-medium text-slate-700 dark:text-slate-200">
                                     {item.recommended_action}
                                 </p>
                             </div>
                         </div>
 
-                        {/* Model Evaluation Details if available (Debossed Well & Inner Pills) */}
+                        {/* Model Backtesting & Holdout Accuracy */}
                         {item.evaluation?.has_evaluation && (
-                            <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)]">
-                                <div className="flex items-center justify-between mb-2.5">
+                            <div className={`${NEU_WELL} p-4 rounded-2xl space-y-2.5`}>
+                                <div className="flex items-center justify-between">
                                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                                        Model Backtesting & Holdout Accuracy
+                                        Backtesting Accuracy
                                     </h4>
                                     <span className="text-[10px] font-mono text-slate-400">
-                                        Winner: {item.evaluation.model_tested || "Automated Tournament"}
+                                        {item.evaluation.model_tested || "Automated Selection"}
                                     </span>
                                 </div>
                                 <div className="grid grid-cols-3 gap-2.5 text-center">
-                                    <div className="p-2.5 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_5px_rgba(166,175,195,0.25),-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[2px_2px_5px_rgba(0,0,0,0.5)]">
-                                        <div className="text-sm font-bold text-slate-900 dark:text-white">
+                                    <div className={`${NEU_SUBCARD} p-2.5`}>
+                                        <div className="text-sm font-bold font-mono text-slate-900 dark:text-white">
                                             {item.evaluation.accuracy_percentage}%
                                         </div>
                                         <div className="text-[10px] text-slate-500 font-medium">Holdout Accuracy</div>
                                     </div>
-                                    <div className="p-2.5 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_5px_rgba(166,175,195,0.25),-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[2px_2px_5px_rgba(0,0,0,0.5)]">
-                                        <div className="text-sm font-bold text-slate-900 dark:text-white">
+                                    <div className={`${NEU_SUBCARD} p-2.5`}>
+                                        <div className="text-sm font-bold font-mono text-slate-900 dark:text-white">
                                             {item.evaluation.mae}
                                         </div>
-                                        <div className="text-[10px] text-slate-500 font-medium">Mean Abs Error (MAE)</div>
+                                        <div className="text-[10px] text-slate-500 font-medium">MAE</div>
                                     </div>
-                                    <div className="p-2.5 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.05] shadow-[2px_2px_5px_rgba(166,175,195,0.25),-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[2px_2px_5px_rgba(0,0,0,0.5)]">
-                                        <div className="text-sm font-bold text-slate-900 dark:text-white">
+                                    <div className={`${NEU_SUBCARD} p-2.5`}>
+                                        <div className="text-sm font-bold font-mono text-slate-900 dark:text-white">
                                             {item.evaluation.wape}%
                                         </div>
                                         <div className="text-[10px] text-slate-500 font-medium">WAPE Error</div>
@@ -350,53 +382,53 @@ export default function ItemForecastModal({
 
                         {/* Forecast Training Details */}
                         {item.ml_metadata && (
-                            <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.05] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)] space-y-3">
+                            <div className={`${NEU_WELL} p-4 rounded-2xl space-y-3`}>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
-                                        <span className="w-5 h-5 rounded-md bg-pink-500 text-white flex items-center justify-center text-[10px]">
+                                        <span className={`w-6 h-6 ${NEU_SUBCARD} text-pink-500 flex items-center justify-center text-[10px]`}>
                                             <i className="fas fa-brain" />
                                         </span>
-                                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                                            Forecast Model Details
+                                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                                            Model Parameters
                                         </h4>
                                     </div>
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 font-bold border border-pink-200 dark:border-pink-800">
+                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-600 dark:text-pink-400 font-bold">
                                         Pattern Learning
                                     </span>
                                 </div>
 
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-                                    <div className="p-2 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-900/40">
-                                        <span className="text-[10px] text-slate-500 block font-medium">Training Epochs</span>
-                                        <span className="font-bold text-slate-800 dark:text-slate-100">{item.ml_metadata.epochs}</span>
+                                    <div className={`${NEU_SUBCARD} p-2.5`}>
+                                        <span className="text-[10px] text-slate-500 block font-medium">Epochs</span>
+                                        <span className="font-bold font-mono text-slate-900 dark:text-white">{item.ml_metadata.epochs}</span>
                                     </div>
-                                    <div className="p-2 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-900/40">
-                                        <span className="text-[10px] text-slate-500 block font-medium">Final Loss (MSE)</span>
-                                        <span className="font-bold text-emerald-600 dark:text-emerald-400">{item.ml_metadata.finalLoss}</span>
+                                    <div className={`${NEU_SUBCARD} p-2.5`}>
+                                        <span className="text-[10px] text-slate-500 block font-medium">Loss (MSE)</span>
+                                        <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">{item.ml_metadata.finalLoss}</span>
                                     </div>
-                                    <div className="p-2 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-900/40">
-                                        <span className="text-[10px] text-slate-500 block font-medium">R² Determination</span>
-                                        <span className="font-bold text-indigo-600 dark:text-indigo-400">{item.ml_metadata.r2Score}</span>
+                                    <div className={`${NEU_SUBCARD} p-2.5`}>
+                                        <span className="text-[10px] text-slate-500 block font-medium">R² Score</span>
+                                        <span className="font-bold font-mono text-blue-600 dark:text-blue-400">{item.ml_metadata.r2Score}</span>
                                     </div>
-                                    <div className="p-2 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-900/40">
-                                        <span className="text-[10px] text-slate-500 block font-medium">Learning Rate (α)</span>
-                                        <span className="font-bold text-purple-600 dark:text-purple-400">{item.ml_metadata.learningRate}</span>
+                                    <div className={`${NEU_SUBCARD} p-2.5`}>
+                                        <span className="text-[10px] text-slate-500 block font-medium">Learning Rate</span>
+                                        <span className="font-bold font-mono text-pink-600 dark:text-pink-400">{item.ml_metadata.learningRate}</span>
                                     </div>
                                 </div>
 
                                 {item.ml_metadata.featureImportances?.length > 0 && (
-                                    <div className="pt-1 border-t border-indigo-200/40 dark:border-indigo-800/30">
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1.5">
-                                            Learned Feature Importance Weights:
+                                    <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
+                                            Feature Importance Weights
                                         </span>
-                                        <div className="space-y-1">
+                                        <div className="space-y-1.5">
                                             {item.ml_metadata.featureImportances.map((feat: any, idx: number) => (
                                                 <div key={idx} className="flex items-center justify-between text-[11px]">
                                                     <span className="text-slate-600 dark:text-slate-300 font-medium">{feat.featureName}</span>
                                                     <div className="flex items-center gap-2">
-                                                        <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                                        <div className="w-20 h-1.5 rounded-full bg-slate-300/60 dark:bg-white/[0.08] overflow-hidden">
                                                             <div
-                                                                className="h-full bg-indigo-500 rounded-full"
+                                                                className="h-full bg-pink-500/80 rounded-full"
                                                                 style={{ width: `${feat.importancePercentage}%` }}
                                                             />
                                                         </div>
@@ -414,28 +446,24 @@ export default function ItemForecastModal({
                     </div>
 
                     {/* Footer */}
-                    <div className="p-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between shrink-0 bg-[#ebf0f7]/40 dark:bg-[#14151c]/40">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Supplier: <b>{item.supplier || "Internal / Standard"}</b>
+                    <div className="px-5 py-4 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+                        <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            Supplier: <b className="text-slate-700 dark:text-slate-200">{item.supplier || "Internal / Standard"}</b>
                         </span>
-                        <div className="flex items-center gap-2">
-                            <AppButton
+                        <div className="flex items-center gap-2.5 shrink-0">
+                            <button
                                 type="button"
-                                variant="neutral"
-                                size="sm"
                                 onClick={onClose}
+                                className={`${NEU_BTN} px-4 py-2 text-xs font-bold`}
                             >
                                 Close
-                            </AppButton>
-                            <Link href={`/procurement?search=${encodeURIComponent(item.item_code)}`}>
-                                <AppButton
-                                    type="button"
-                                    variant="primary"
-                                    size="sm"
-                                >
-                                    <i className="fas fa-shopping-cart text-xs mr-1.5" />
-                                    Review in Procurement
-                                </AppButton>
+                            </button>
+                            <Link
+                                href={`/procurement?search=${encodeURIComponent(item.item_code)}`}
+                                className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs font-bold`}
+                            >
+                                <i className="fas fa-shopping-cart text-[11px]" />
+                                <span>Review in Procurement</span>
                             </Link>
                         </div>
                     </div>
