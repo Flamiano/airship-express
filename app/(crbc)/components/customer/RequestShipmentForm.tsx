@@ -20,6 +20,7 @@ import type { BookingPackageDetails } from "../../actions/customer";
 import { getQuote, type Quote } from "../../services/pricing.service";
 import type { Customers as Customer } from "../../types/customer";
 import PhilippineAddressSelect from "../../components/ui/PhilippineAddressSelect";
+import TermsModal from "../modal/TermsModal";
 
 const ITEM_CATEGORIES = [
   "Parcel",
@@ -119,6 +120,7 @@ export default function   RequestShipmentForm({ customer }: { customer: Customer
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [termsOpen, setTermsOpen] = useState(false);
 
   // Show warning if customer address is missing
   const addressMissing = !customer.full_address || customer.full_address.trim() === "";
@@ -752,21 +754,28 @@ export default function   RequestShipmentForm({ customer }: { customer: Customer
 
       {/* Submit */}
       <div className="flex flex-col-reverse items-stretch gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <label className="flex cursor-pointer items-start gap-2.5 text-xs text-muted">
+        <div className="flex items-start gap-2.5 text-xs text-muted">
           <input
+            id="rs-terms"
             type="checkbox"
             checked={agreeTerms}
             onChange={(e) => setAgreeTerms(e.target.checked)}
-            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-(--accent)"
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-(--accent)"
           />
           <span>
-            I have read, understand and agree to the{" "}
-            <span className="font-medium text-accent">
+            <label htmlFor="rs-terms" className="cursor-pointer">
+              I have read, understand and agree to the{" "}
+            </label>
+            <button
+              type="button"
+              onClick={() => setTermsOpen(true)}
+              className="cursor-pointer font-medium text-accent underline-offset-2 hover:underline"
+            >
               Terms and Conditions
-            </span>
+            </button>
             . Sales invoice will be available within seven (7) days.
           </span>
-        </label>
+        </div>
         <button
           type="submit"
           disabled={isPending}
@@ -785,6 +794,11 @@ export default function   RequestShipmentForm({ customer }: { customer: Customer
           )}
         </button>
       </div>
+      <TermsModal
+        open={termsOpen}
+        onClose={() => setTermsOpen(false)}
+        onAgree={() => setAgreeTerms(true)}
+      />
     </form>
   );
 }

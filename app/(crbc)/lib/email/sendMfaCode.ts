@@ -2,27 +2,40 @@ import nodemailer from "nodemailer";
 
 let transporter: nodemailer.Transporter | null = null;
 
-function getTransporter() {
+/**
+ * Shared CRBC mail transporter (server-only).
+ * Credentials come exclusively from server-side environment variables:
+ */
+export function getTransporter(): nodemailer.Transporter {
   if (!transporter) {
-    const user = "crbc.airshipexpress@gmail.com";
-    const pass = "oetcyjmonkbxfeeq";
+    const user = process.env.EMAIL_CRBC_USER;
+    const pass = process.env.EMAIL_CRBC_APP_PASSWORD;
 
     if (!user || !pass) {
-      throw new Error("CRBC Email service is not configured (EMAIL_CRBC_USER, EMAIL_CRBC_APP_PASSWORD)");
+      throw new Error(
+        "CRBC Email service is not configured (missing: EMAIL_CRBC_USER, EMAIL_CRBC_APP_PASSWORD)"
+      );
     }
 
     transporter = nodemailer.createTransport({
       service: "gmail",
-      auth: {
-        user,
-        pass,
-      },
+      auth: { user, pass },
       connectionTimeout: 10000,
       greetingTimeout: 5000,
       socketTimeout: 10000,
     });
   }
   return transporter;
+}
+
+/** Verified sender address from configuration. Throws if unconfigured. */
+export function getEmailFrom(): string {
+  const user = process.env.EMAIL_CRBC_USER;
+  if (!user) {
+    throw new Error("CRBC Email service is not configured (missing: EMAIL_CRBC_USER)");
+  }
+  const name = process.env.EMAIL_CRBC_FROM_NAME || "Airship Express CRBC";
+  return `"${name}" <${user}>`;
 }
 
 export interface SendMfaCodeEmailOptions {
@@ -55,7 +68,7 @@ export async function sendMfaCodeEmail(
     }[purpose];
 
     const mailOptions = {
-      from: `"${process.env.EMAIL_CRBC_FROM_NAME || "Airship Express CRBC"}" <${process.env.EMAIL_CRBC_USER}>`,
+      from: getEmailFrom(),
       to,
       subject: `Your ${purposeText} Verification Code`,
       html: `

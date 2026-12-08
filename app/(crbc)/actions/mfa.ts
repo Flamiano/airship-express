@@ -1,10 +1,13 @@
 "use server";
 
 import { createClient } from "../library/supabase/server";
-import { sendMfaCodeEmail } from "../lib/email/sendMfaCode";
+import {
+  sendMfaCodeEmail,
+  getTransporter,
+  getEmailFrom,
+} from "../lib/email/sendMfaCode";
 import { generateOtp, hashOtp, verifyOtp } from "../lib/utils/otp";
 import { recordAudit } from "../services/audit.service";
-import { Const } from "three/src/nodes/core/VarNode.js";
 
 export interface MfaActionResult {
   success: boolean;
@@ -13,7 +16,6 @@ export interface MfaActionResult {
   backupCodes?: string[];
   retryAfterSeconds?: number;
 }
-
 
 const OTP_EXPIRY_MINUTES = 5;
 const MAX_OTP_SENDS_PER_WINDOW = 3;
@@ -239,25 +241,11 @@ export async function enableMfaWithPassword(
     description: "Multi-factor authentication enabled",
   });
 
-  // Send MFA enabled notification email
+  // Send MFA enabled notification email via the shared CRBC transporter
+  // (env-only credentials; see lib/email/sendMfaCode.ts).
   try {
-    //const transporter = (await import("../lib/email/sendMfaCode")).getTransporter?.();
-    // Use nodemailer directly for custom notification
-    const nodemailer = (await import("nodemailer")).default;
-    const mailTransporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: "crbc.airshipexpress@gmail.com",
-        pass: "oetcyjmonkbxfeeq",
-      },
-      connectionTimeout: 10000,
-      greetingTimeout: 5000,
-      socketTimeout: 10000,
-    });
-const EMAIL_CRBC_USER = "crbc.airshipexpress@gmail.com"
-const EMAIL_CRBC_FROM_NAME = "Airship Express CRBC"
-    await mailTransporter.sendMail({
-      from: `"${EMAIL_CRBC_FROM_NAME}" <${EMAIL_CRBC_USER}>`,
+    await getTransporter().sendMail({
+      from: getEmailFrom(),
       to: profile.email,
       subject: "Your MFA has been enabled",
       html: `
