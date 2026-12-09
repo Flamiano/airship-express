@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getChallengeById, resolveLoginChallenge } from '../../../../lib/services/concurrentLoginService';
+import { normalizeIp } from '../../../../lib/utils/clientIp';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || '';
 const serviceRoleKey = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_SERVICE_ROLE_KEY || 
@@ -86,6 +87,8 @@ export async function POST(request: Request) {
                 .eq('user_id', challenge.userId)
                 .eq('is_active', true);
 
+            const deviceIp = normalizeIp(challenge.newDeviceIp);
+
             // 3. Insert/Activate the NEW device session
             if (challenge.sessionPayload) {
                 const { sessionToken, expiresAt, rememberMe } = challenge.sessionPayload;
@@ -102,10 +105,13 @@ export async function POST(request: Request) {
                         in_queue: false,
                         remember_me: rememberMe,
                         user_agent: challenge.newDeviceUserAgent,
-                        ip_address: challenge.newDeviceIp,
+                        ip_address: deviceIp,
                         updated_at: new Date().toISOString(),
                     }, { onConflict: 'email' });
             }
+
+            const initialPage = challenge.sessionPayload?.redirectUrl;
+            const initialPageSuffix = initialPage ? ` • Initial page: ${initialPage}` : '';
 
             // Log activity
             await supabaseAdmin
@@ -114,8 +120,8 @@ export async function POST(request: Request) {
                     user_id: challenge.userId,
                     action: 'CONCURRENT_LOGIN_APPROVED',
                     module: 'Authentication',
-                    description: `Active session approved sign-in from new device (${challenge.newDeviceUserAgent}). Previous device session terminated.`,
-                    ip_address: challenge.newDeviceIp,
+                    description: `Active session approved sign-in from new device (${challenge.newDeviceUserAgent}). Previous device session terminated.${initialPageSuffix}`,
+                    ip_address: deviceIp,
                     user_agent: challenge.newDeviceUserAgent,
                 });
 
@@ -127,6 +133,7 @@ export async function POST(request: Request) {
         } else {
             // User declined the login request
             await resolveLoginChallenge(requestId, false);
+            const deviceIp = normalizeIp(challenge.newDeviceIp);
 
             // Log decline
             await supabaseAdmin
@@ -136,7 +143,7 @@ export async function POST(request: Request) {
                     action: 'CONCURRENT_LOGIN_DECLINED',
                     module: 'Authentication',
                     description: `Active user rejected login attempt from new device (${challenge.newDeviceUserAgent}, IP: ${challenge.newDeviceIp}).`,
-                    ip_address: challenge.newDeviceIp,
+                    ip_address: deviceIp,
                     user_agent: challenge.newDeviceUserAgent,
                 });
 

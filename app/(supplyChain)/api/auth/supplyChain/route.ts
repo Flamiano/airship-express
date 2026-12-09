@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { createHash, randomBytes } from 'crypto';
 import { sendOTPEmail } from '../../../lib/email/sendOTP';
 import { createLoginChallenge } from '../../../lib/services/concurrentLoginService';
+import { extractClientIp } from '../../../lib/utils/clientIp';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || '';
 const serviceRoleKey = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_SERVICE_ROLE_KEY || 
@@ -69,7 +70,8 @@ export async function POST(request: Request) {
         }
 
         const normalizedEmail = (email || '').trim().toLowerCase();
-        const ip = (request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown').split(',')[0].trim();
+        const clientIp = extractClientIp(request);
+        const ip = clientIp || 'unknown';
         const userAgent = request.headers.get('user-agent') || 'Unknown';
         const clientKey = `${ip}_${normalizedEmail}`;
         const now = Date.now();
@@ -233,7 +235,7 @@ export async function POST(request: Request) {
                     action: 'OTP_REQUESTED',
                     module: 'Authentication',
                     description: `Security verification code sent to ${userRecord.email} (${effectiveRole})`,
-                    ip_address: ip,
+                    ip_address: clientIp,
                     user_agent: userAgent,
                 });
 
@@ -267,6 +269,11 @@ export async function POST(request: Request) {
         );
 
         const targetRedirect = roleRedirects[effectiveRole] || (normRole.includes('purchase') ? '/purchase-orders' : '/warehousing');
+        const requestedInitialPage =
+            typeof body?.initialPage === 'string' && body.initialPage.startsWith('/') && body.initialPage !== '/scAuth'
+                ? body.initialPage.slice(0, 200)
+                : null;
+        const initialPage = requestedInitialPage || targetRedirect;
 
         if (currentActive) {
             // Another device is currently logged in! Create challenge and wait for active session approval
@@ -276,12 +283,12 @@ export async function POST(request: Request) {
                 displayName: userRecord.display_name || userRecord.name || 'User',
                 role: effectiveRole,
                 newDeviceUserAgent: userAgent,
-                newDeviceIp: ip,
+                newDeviceIp: clientIp || 'Unknown',
                 sessionPayload: {
                     sessionToken,
                     expiresAt: sessionExpiresAt,
                     rememberMe: isRememberAllowed,
-                    redirectUrl: targetRedirect,
+                    redirectUrl: initialPage,
                     accessToken: authSession?.access_token || null,
                     refreshToken: authSession?.refresh_token || null,
                 }
@@ -321,7 +328,7 @@ export async function POST(request: Request) {
                 in_queue: false,
                 remember_me: isRememberAllowed,
                 user_agent: userAgent,
-                ip_address: ip,
+                ip_address: clientIp,
                 updated_at: new Date().toISOString(),
             }, { onConflict: 'email' });
 
@@ -340,8 +347,8 @@ export async function POST(request: Request) {
                 user_id: userRecord.id,
                 action: 'LOGIN_SUCCESS',
                 module: 'Authentication',
-                description: `User ${userRecord.email} signed in with role ${effectiveRole} (${rememberMe ? 'Remembered 15d' : 'Session'})`,
-                ip_address: ip,
+                description: `User ${userRecord.email} signed in with role ${effectiveRole} (${rememberMe ? 'Remembered 15d' : 'Session'}) • Initial page: ${initialPage}`,
+                ip_address: clientIp,
                 user_agent: userAgent,
             });
 
@@ -356,7 +363,7 @@ export async function POST(request: Request) {
             session_token: sessionToken,
             remember_me: !!rememberMe,
             expires_at: sessionExpiresAt,
-            redirect_url: targetRedirect,
+            redirect_url: initialPage,
             access_token: authSession?.access_token || null,
             refresh_token: authSession?.refresh_token || null,
         });

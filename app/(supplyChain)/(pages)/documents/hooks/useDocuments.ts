@@ -11,6 +11,12 @@ import { Document, Supplier, DEFAULT_USER } from "../types";
 import { user } from "../../../lib/services/Class/user";
 import { revokeCachedFilePreviewUrl, clearAllCachedFilePreviewUrls } from "../components/modals/SelectedFilesGridModal";
 import { findSimilarExtractedDocument } from "../utils/textSimilarity";
+import {
+    getCandidateDocumentUrls,
+    getPreferredStorageBucket,
+    isPendingStoragePath,
+    resolveSignedFallbackUrl,
+} from "../utils/imageCache";
 
 const isValidUUID = (str: any): boolean => {
     return typeof str === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
@@ -146,7 +152,7 @@ export function useDocuments() {
 
             let query = supabase
                 .from('supplier_documents')
-                .select('*', { count: 'exact' })
+                .select('id, supplier_id, document_type, file_name, storage_path, extracted_text, uploaded_by, created_at, file_url, title, file_size, file_type, category, supplier, po_number, parcel_batch, notes, version, updated_at, role, user_id, session_id, purchase_id, force_inserted_by, document_verification_id, "Price", extracted', { count: 'exact' })
                 .order('created_at', { ascending: false });
 
             if (debouncedSearch) {
@@ -508,14 +514,28 @@ export function useDocuments() {
 
     // helper to get the public URL of a document (checks file_url, storage bucket routing)
     const getDocumentPublicUrl = useCallback((doc: { file_url?: string | null; storage_path?: string | null; supplier_id?: any; supplier?: any }): string => {
-        if (doc.file_url) return doc.file_url;
-        if (!doc.storage_path) return '';
-        const isSupplierDoc = doc.storage_path.startsWith('suppliers/') || Boolean(doc.supplier_id) || Boolean(doc.supplier);
-        const bucket = isSupplierDoc ? 'supplier_documents' : 'documents';
-        const { data: { publicUrl } } = supabase.storage
-            .from(bucket)
-            .getPublicUrl(doc.storage_path);
-        return publicUrl;
+        const candidates = getCandidateDocumentUrls(doc);
+        return candidates[0] || '';
+    }, []);
+
+    // probe candidate URLs and fall back to signed URL if public URLs return an error
+    const resolveWorkingDocumentUrl = useCallback(async (doc: { file_url?: string | null; storage_path?: string | null; supplier_id?: any; supplier?: any }): Promise<string> => {
+        const candidates = getCandidateDocumentUrls(doc);
+        for (const url of candidates) {
+            if (url.startsWith('data:') || url.startsWith('blob:')) return url;
+            try {
+                const res = await fetch(url, { method: 'HEAD' });
+                if (res.ok) return url;
+            } catch {
+                // try next candidate
+            }
+        }
+        if (!isPendingStoragePath(doc.storage_path)) {
+            const preferred = getPreferredStorageBucket(doc);
+            const signed = await resolveSignedFallbackUrl(doc.storage_path, preferred);
+            if (signed) return signed;
+        }
+        return candidates[0] || '';
     }, []);
 
     // download single file
@@ -683,7 +703,10 @@ export function useDocuments() {
                 try {
                     const deletedBy = userName || DEFAULT_USER.name;
 
-                    await supabase.storage.from('documents').remove([doc.storage_path]);
+                    if (!isPendingStoragePath(doc.storage_path)) {
+                        const bucket = getPreferredStorageBucket(doc);
+                        await supabase.storage.from(bucket).remove([doc.storage_path]);
+                    }
 
                     const { error } = await supabase
                         .from('supplier_documents')
@@ -1544,13 +1567,13 @@ export function useDocuments() {
         setPreviewUrl(null);
 
         try {
-            const publicUrl = getDocumentPublicUrl(doc);
-            if (!publicUrl) {
+            const resolvedUrl = await resolveWorkingDocumentUrl(doc);
+            if (!resolvedUrl) {
                 setPreviewLoading(false);
                 return;
             }
 
-            setPreviewUrl(publicUrl);
+            setPreviewUrl(resolvedUrl);
         } catch (error) {
             console.error('Error getting preview URL:', error);
             toast.error('Failed to load preview');
@@ -1567,13 +1590,13 @@ export function useDocuments() {
         setEditPreviewUrl(null);
 
         try {
-            const publicUrl = getDocumentPublicUrl(doc);
-            if (!publicUrl) {
+            const resolvedUrl = await resolveWorkingDocumentUrl(doc);
+            if (!resolvedUrl) {
                 setEditPreviewLoading(false);
                 return;
             }
 
-            setEditPreviewUrl(publicUrl);
+            setEditPreviewUrl(resolvedUrl);
         } catch (error) {
             console.error('Error getting preview URL:', error);
         } finally {

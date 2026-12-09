@@ -8,27 +8,17 @@ import { supabase } from "../../lib/services/client/supabase";
 import { toast } from "sonner";
 import { useDebounce } from "../../hooks/useDebounce";
 import { useConfirm } from "../../components/ui/ConfirmModal";
-import { CardsSkeleton, ChartSkeleton, TableSkeleton } from "../../components/ui/SkeletonLoader";
+import { ChartSkeleton, TableSkeleton } from "../../components/ui/SkeletonLoader";
 import { Pagination } from "../../components/global/pagination";
 import { SessionGuard } from "../../components/server/SessionGuard";
 import { TableContentLoader } from "../../components/global/Loader";
-import Cards from "../../components/global/Cards";
 import dynamic from "next/dynamic";
 import AiQuestions from "../../components/global/AiQuestions";
 import { user } from "../../lib/services/Class/user";
 import { createNotification } from "../../lib/services/notifications";
 import { buildEmailTemplate } from "../procurement/api/send-email/template";
-import {
-    VerificationJob,
-    ReceiptQueueItem,
-    getPoRateLimit,
-    setPoRateLimit,
-    clearPoRateLimit,
-    MAX_MISMATCH_ATTEMPTS,
-} from "../../components/modals/UploadReceiptModal";
-import { uploadReceiptAndVerifyAction } from "./server/actions/ocr-verify";
+import { updatePurchaseOrderPaymentStatusAction } from "./server/actions/ocr-verify";
 import { processDeliveredPurchaseOrdersAction } from "./server/actions/delivery-inventory";
-import { ReceiptProcessingIndicator } from "../../components/global/ReceiptProcessingIndicator";
 import { CrudActionButton } from "../../components/ui/CrudActionButton";
 import { AppButton } from "../../components/ui/AppButton";
 import { FileText, MoreHorizontal, Receipt, Eye, Calendar, X } from "lucide-react";
@@ -103,6 +93,7 @@ interface PurchaseOrder {
         id: string;
         title: string;
         file_name: string;
+        file_url?: string;
         storage_path: string;
         file_type: string;
         notes?: string;
@@ -123,6 +114,10 @@ interface Supplier {
 }
 // utilities
 const formatCurrency = (amount: number) => `₱${amount.toLocaleString()}`;
+const isPaymentEditableStatus = (status?: string | null) => {
+    const normalized = (status || '').trim().toLowerCase();
+    return normalized === 'issued' || normalized === 'confirmed' || normalized === 'delivered';
+};
 // empty state
 function EmptyState({ title, description, icon = "fas fa-file-invoice", actionText, onAction, onClearSearch, isFilterActive = false, badgeCount }: {
     title?: string;
@@ -139,7 +134,7 @@ function EmptyState({ title, description, icon = "fas fa-file-invoice", actionTe
         ? "Try adjusting your search terms or filter criteria to find what you're looking for."
         : "Create purchase requests or generate purchase orders to start managing your procurement.");
     return (<div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-        <div className="w-16 h-16 rounded-3xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] flex items-center justify-center mb-3.5 text-pink-500 dark:text-pink-400 transition-transform duration-300 hover:scale-105">
+        <div className="w-16 h-16 rounded-3xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] flex items-center justify-center mb-3.5 text-pink-500 dark:text-pink-400 transition-transform duration-300 hover:scale-105">
             <i className={`${icon} text-2xl`} />
         </div>
         <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1">
@@ -149,7 +144,7 @@ function EmptyState({ title, description, icon = "fas fa-file-invoice", actionTe
             {displayDescription}
         </p>
         <div className="flex items-center gap-3">
-            {actionText && onAction && (<button onClick={onAction} className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] rounded-2xl transition-all flex items-center gap-2 cursor-pointer active:scale-95">
+            {actionText && onAction && (<button onClick={onAction} className="px-4 py-2 text-xs font-bold text-white bg-pink-500 hover:bg-pink-600 border border-pink-400/70 shadow-[4px_4px_12px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.35)] rounded-2xl transition-all flex items-center gap-2 cursor-pointer active:scale-95">
                 <i className="fas fa-plus text-[10px]" />
                 <span>{actionText}</span>
                 {typeof badgeCount === 'number' && badgeCount > 0 && (
@@ -158,7 +153,7 @@ function EmptyState({ title, description, icon = "fas fa-file-invoice", actionTe
                     </span>
                 )}
             </button>)}
-            {isFilterActive && onClearSearch && (<button onClick={onClearSearch} className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-white dark:hover:bg-slate-800 border border-white/70 dark:border-[#2a2b38] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] rounded-2xl transition-all cursor-pointer active:scale-95">
+            {isFilterActive && onClearSearch && (<button onClick={onClearSearch} className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-[#f0f3f8] dark:bg-[#161722] hover:bg-white dark:hover:bg-[#1e2030] border border-white/80 dark:border-white/[0.08] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)] rounded-2xl transition-all cursor-pointer active:scale-95">
                 Clear Filters
             </button>)}
         </div>
@@ -235,130 +230,22 @@ export default function PurchaseOrders() {
     const [isGeneratingActionAI, setIsGeneratingActionAI] = useState(false);
     const [actionSupplierEmail, setActionSupplierEmail] = useState('');
     const [isSendingActionComm, setIsSendingActionComm] = useState(false);
-    // ocr states
+    // receipt & document modals
     const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
     const [receiptModalPO, setReceiptModalPO] = useState<PurchaseOrder | null>(null);
-    const [receiptVerificationId, setReceiptVerificationId] = useState<string | null>(null);
-    const [activeVerificationJob, setActiveVerificationJob] = useState<VerificationJob | null>(null);
     const [viewingDocData, setViewingDocData] = useState<ViewDocumentData | null>(null);
     const [isDocViewerOpen, setIsDocViewerOpen] = useState(false);
-    // tracking POs currently being verified for receipt matching
-    const [verifyingPoIds, setVerifyingPoIds] = useState<Set<string>>(new Set());
-    // OCR Verification Queue
-    const [receiptQueue, setReceiptQueue] = useState<ReceiptQueueItem[]>([]);
-    const isProcessingQueueRef = useRef(false);
-
-    const handleStartVerification = useCallback((poId: string) => {
-        setVerifyingPoIds((prev) => {
-            const next = new Set(prev);
-            next.add(poId);
-            return next;
-        });
-    }, []);
-
-    const handleEndVerification = useCallback((poId: string) => {
-        setVerifyingPoIds((prev) => {
-            const next = new Set(prev);
-            next.delete(poId);
-            return next;
-        });
-    }, []);
-
-    const handleEnqueueVerification = useCallback(({ po, file, base64Data }: { po: any; file: File; base64Data: string }) => {
-        const newItem: ReceiptQueueItem = {
-            id: `queue_${po.id}_${Date.now()}`,
-            poId: po.id,
-            poNumber: po.po_number,
-            supplierName: po.supplier_name,
-            totalAmount: po.total_amount,
-            file,
-            fileName: file.name,
-            fileBase64: base64Data,
-            fileType: file.type,
-            fileSize: file.size,
-            status: 'queued',
-            addedAt: Date.now(),
-        };
-
-        setReceiptQueue(prev => [...prev, newItem]);
-        setVerifyingPoIds(prev => new Set(prev).add(po.id));
-
-        const pendingCount = receiptQueue.filter(q => q.status === 'queued' || q.status === 'processing').length;
-        if (pendingCount > 0) {
-            toast.info(`Receipt for PO #${po.po_number} added to queue (${pendingCount + 1} waiting). You can upload other receipts!`);
-        } else {
-            toast.success(`Receipt for PO #${po.po_number} added to queue and started processing!`);
-        }
-    }, [receiptQueue]);
-
-    const handleOpenQueueItem = useCallback((poId?: string) => {
-        if (!poId) return;
-        const target = purchaseOrders.find(p => p.id === poId) || allOrders.find(p => p.id === poId);
-        if (!target) return;
-
-        const queueItem = receiptQueue.find(q => q.poId === poId);
-        if (queueItem?.status === 'matched' || target.paid || target.verification?.match_result === 'matched') {
-            setViewingDocData({
-                id: target.document?.id || target.verification?.id || queueItem?.verificationId,
-                title: target.document?.title || `Receipt - PO #${target.po_number}`,
-                fileName: target.document?.file_name || queueItem?.fileName || `receipt_${target.po_number}.png`,
-                fileUrl: target.verification?.uploaded_file_url,
-                storagePath: target.document?.storage_path,
-                fileType: target.document?.file_type,
-                poNumber: target.po_number,
-                supplierName: target.supplier_name,
-                verifiedStatus: 'matched',
-                totalAmount: target.total_amount,
-                notes: target.document?.notes || 'Verified via Gemini OCR (Matched)',
-                uploadedBy: target.document?.uploaded_by,
-            });
-            setIsDocViewerOpen(true);
-        } else {
-            setReceiptModalPO(target);
-            setReceiptVerificationId(target.verification?.id || queueItem?.verificationId || null);
-            setIsReceiptModalOpen(true);
-        }
-    }, [purchaseOrders, allOrders, receiptQueue]);
-    const ACTIVE_OCR_STORAGE_KEY = 'supplychain_active_verification_job';
-    // load job
-    useEffect(() => {
-        try {
-            const saved = localStorage.getItem(ACTIVE_OCR_STORAGE_KEY);
-            if (saved) {
-                const parsed = JSON.parse(saved);
-                setActiveVerificationJob(parsed);
-            }
-        }
-        catch (e) {
-            console.error('Failed to load saved verification job', e);
-        }
-    }, []);
-    const updateActiveVerificationJob = useCallback((job: VerificationJob | null) => {
-        setActiveVerificationJob(job);
-        try {
-            if (job) {
-                localStorage.setItem(ACTIVE_OCR_STORAGE_KEY, JSON.stringify(job));
-            }
-            else {
-                localStorage.removeItem(ACTIVE_OCR_STORAGE_KEY);
-            }
-        }
-        catch (e) {
-            console.error('Failed to persist verification job', e);
-        }
-    }, []);
     const handledDeepLinkRef = useRef<string | null>(null);
     // deep linking
     useEffect(() => {
         const poParam = searchParams.get('po_id');
         const poNumParam = searchParams.get('poNumber') || searchParams.get('po');
-        const verificationParam = searchParams.get('verification');
         const actionParam = searchParams.get('action');
 
-        if (!poParam && !poNumParam && !verificationParam)
+        if (!poParam && !poNumParam)
             return;
 
-        const deepLinkKey = `${poParam || ''}_${poNumParam || ''}_${verificationParam || ''}_${actionParam || ''}`;
+        const deepLinkKey = `${poParam || ''}_${poNumParam || ''}_${actionParam || ''}`;
         if (handledDeepLinkRef.current === deepLinkKey)
             return;
 
@@ -368,26 +255,12 @@ export default function PurchaseOrders() {
 
         handledDeepLinkRef.current = deepLinkKey;
 
-        // If verification param is present, handle OCR / receipt verification modal
-        if (verificationParam) {
-            setReceiptVerificationId(verificationParam);
-            const target = combinedList.find(p => p.verification?.id === verificationParam || (poParam && String(p.id) === String(poParam))) || combinedList[0];
-            if (target) {
-                setReceiptModalPO(target);
-            }
-            setIsReceiptModalOpen(true);
-            return;
-        }
-
-        // If poNumber or po_id is present without verification, open the PO manage/approval modal!
-        if (poNumParam || poParam) {
-            const target = combinedList.find(p => 
-                (poParam && String(p.id) === String(poParam)) ||
-                (poNumParam && (p.po_number === poNumParam || p.po_number?.toLowerCase() === poNumParam.toLowerCase()))
-            );
-            if (target) {
-                openOrderModal(target, actionParam === 'details' ? 'details' : 'manage');
-            }
+        const target = combinedList.find(p =>
+            (poParam && String(p.id) === String(poParam)) ||
+            (poNumParam && (p.po_number === poNumParam || p.po_number?.toLowerCase() === poNumParam.toLowerCase()))
+        );
+        if (target) {
+            openOrderModal(target, actionParam === 'details' ? 'details' : 'manage');
         }
     }, [searchParams, purchaseOrders, allOrders]);
     // fetch supplier and load cached AI message
@@ -492,79 +365,11 @@ export default function PurchaseOrders() {
                 .order('created_at', { ascending: false });
 
             if (!allOrdersError && allOrdersData) {
-                let enrichedAll = allOrdersData as PurchaseOrder[];
-                if (enrichedAll.length > 0) {
-                    try {
-                        const allIds = enrichedAll.map(o => o.id);
-                        // Only fetch verifications with matched/forced to verify paid state for stats
-                        const { data: allVerifs } = await supabase
-                            .from('document_verifications')
-                            .select('id, purchase_order_id, match_result')
-                            .in('purchase_order_id', allIds)
-                            .in('match_result', ['matched', 'forced']);
-
-                        const allVerifMap: Record<string, any> = {};
-                        (allVerifs || []).forEach((v: any) => {
-                            if (!allVerifMap[v.purchase_order_id]) {
-                                allVerifMap[v.purchase_order_id] = v;
-                            }
-                        });
-
-                        enrichedAll = enrichedAll.map(o => {
-                            const v = allVerifMap[o.id] || null;
-                            const isPaid = o.paid === true || v?.match_result === 'matched' || v?.match_result === 'forced';
-                            return {
-                                ...o,
-                                paid: isPaid,
-                                verification: v,
-                            };
-                        });
-                    }
-                    catch (e) {
-                        console.warn('Could not enrich allOrders with verification data:', e);
-                    }
-                }
+                const enrichedAll = (allOrdersData as PurchaseOrder[]).map(o => ({
+                    ...o,
+                    paid: Boolean(o.paid),
+                }));
                 setAllOrders(enrichedAll);
-
-                // auto-sync job
-                try {
-                    const saved = localStorage.getItem(ACTIVE_OCR_STORAGE_KEY);
-                    if (saved) {
-                        const parsed: VerificationJob = JSON.parse(saved);
-                        if (parsed && parsed.status === 'processing') {
-                            const matchedPO = enrichedAll.find(o => o.id === parsed.poId);
-                            if (matchedPO) {
-                                if (matchedPO.verification?.match_result === 'matched' || matchedPO.paid) {
-                                    updateActiveVerificationJob({
-                                        ...parsed,
-                                        status: 'matched',
-                                        verificationId: matchedPO.verification?.id || parsed.verificationId,
-                                    });
-                                }
-                                else if (matchedPO.verification?.match_result === 'mismatched') {
-                                    updateActiveVerificationJob({
-                                        ...parsed,
-                                        status: 'mismatched',
-                                        verificationId: matchedPO.verification?.id || parsed.verificationId,
-                                    });
-                                }
-                                else if (matchedPO.verification?.match_result === 'forced') {
-                                    updateActiveVerificationJob({
-                                        ...parsed,
-                                        status: 'forced',
-                                        verificationId: matchedPO.verification?.id || parsed.verificationId,
-                                    });
-                                }
-                                else if (parsed.timestamp && Date.now() - parsed.timestamp > 3 * 60 * 1000) {
-                                    updateActiveVerificationJob(null);
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (syncErr) {
-                    console.error('Error syncing active verification job:', syncErr);
-                }
             }
 
             // fetch active suppliers
@@ -640,9 +445,26 @@ export default function PurchaseOrders() {
                 if (enrichedOrders.length > 0) {
                     try {
                         const orderIds = enrichedOrders.map(o => o.id);
+                        const { data: linkedDocs } = await supabase
+                            .from('supplier_documents')
+                            .select('id, title, file_name, file_url, storage_path, file_type, document_type, notes, uploaded_by, purchase_id')
+                            .in('purchase_id', orderIds)
+                            .order('created_at', { ascending: false });
+
+                        const docMap: Record<string, any> = {};
+                        (linkedDocs || []).forEach((d: any) => {
+                            const isAutoDigitalReceipt =
+                                d.document_type === 'Digital Receipt' ||
+                                (typeof d.file_name === 'string' && d.file_name.startsWith('digital_receipt_'));
+                            if (d.purchase_id && !isAutoDigitalReceipt && !docMap[d.purchase_id]) {
+                                docMap[d.purchase_id] = d;
+                            }
+                        });
+
+                        // Legacy fallback only for viewing historically uploaded receipt URLs without affecting paid state
                         const { data: verifs } = await supabase
                             .from('document_verifications')
-                            .select('id, purchase_order_id, match_result, uploaded_file_url, compared_fields, extracted_json, created_at')
+                            .select('id, purchase_order_id, match_result, uploaded_file_url, created_at')
                             .in('purchase_order_id', orderIds)
                             .order('created_at', { ascending: false });
 
@@ -653,31 +475,14 @@ export default function PurchaseOrders() {
                             }
                         });
 
-                        const { data: linkedDocs } = await supabase
-                            .from('supplier_documents')
-                            .select('id, title, file_name, storage_path, file_type, notes, uploaded_by, purchase_id')
-                            .in('purchase_id', orderIds)
-                            .order('created_at', { ascending: false });
-
-                        const docMap: Record<string, any> = {};
-                        (linkedDocs || []).forEach((d: any) => {
-                            if (d.purchase_id && !docMap[d.purchase_id]) {
-                                docMap[d.purchase_id] = d;
-                            }
-                        });
-
-                        enrichedOrders = enrichedOrders.map(o => {
-                            const v = verifMap[o.id] || null;
-                            const isPaid = o.paid === true || v?.match_result === 'matched' || v?.match_result === 'forced';
-                            return {
-                                ...o,
-                                paid: isPaid,
-                                verification: v,
-                                document: docMap[o.id] || null,
-                            };
-                        });
+                        enrichedOrders = enrichedOrders.map(o => ({
+                            ...o,
+                            paid: Boolean(o.paid),
+                            verification: verifMap[o.id] || null,
+                            document: docMap[o.id] || null,
+                        }));
                     } catch (vErr) {
-                        console.warn('Could not load verifications or documents for orders:', vErr);
+                        console.warn('Could not load receipt documents for orders:', vErr);
                     }
                 }
                 setPurchaseOrders(enrichedOrders);
@@ -732,87 +537,6 @@ export default function PurchaseOrders() {
             realtimeChannel.unsubscribe();
         };
     }, [fetchApprovedRequestsCount]);
-
-    // Receipt OCR background queue processor
-    useEffect(() => {
-        const processQueue = async () => {
-            if (isProcessingQueueRef.current) return;
-
-            const nextItem = receiptQueue.find(item => item.status === 'queued');
-            if (!nextItem) return;
-
-            isProcessingQueueRef.current = true;
-
-            // Mark item as processing
-            setReceiptQueue(prev => prev.map(item => item.id === nextItem.id ? { ...item, status: 'processing' } : item));
-            setVerifyingPoIds(prev => new Set(prev).add(nextItem.poId));
-
-            try {
-                const res = await uploadReceiptAndVerifyAction({
-                    po_id: nextItem.poId,
-                    fileBase64: nextItem.fileBase64,
-                    fileName: nextItem.fileName,
-                    fileType: nextItem.fileType,
-                    fileSize: nextItem.fileSize,
-                    userId: user.getUserId() || undefined,
-                    userRole: user.getRole(),
-                    userName: user.getName() || 'Procurement Officer',
-                    userEmail: user.getEmail() || 'procurement@airshipexpress.com',
-                });
-
-                if (res.success) {
-                    const matchResult = res.matchResult as 'matched' | 'mismatched';
-                    setReceiptQueue(prev => prev.map(item => item.id === nextItem.id ? {
-                        ...item,
-                        status: matchResult,
-                        verificationId: res.verificationId,
-                        comparedFields: res.comparedFields,
-                        extractedJson: res.extractedJson,
-                    } : item));
-
-                    if (matchResult === 'matched') {
-                        clearPoRateLimit(nextItem.poId);
-                        toast.success(`PO #${nextItem.poNumber}: Receipt matched! Saved to Documents & marked Paid.`);
-                    } else {
-                        const rate = getPoRateLimit(nextItem.poId);
-                        const newCount = (rate.count || 0) + 1;
-                        if (newCount >= MAX_MISMATCH_ATTEMPTS) {
-                            setPoRateLimit(nextItem.poId, { count: newCount, lockedUntil: Date.now() + 120_000 });
-                            toast.error(`PO #${nextItem.poNumber}: 3 mismatches reached. Upload locked for 2 mins.`);
-                        } else {
-                            setPoRateLimit(nextItem.poId, { count: newCount, lockedUntil: null });
-                            toast.warning(`PO #${nextItem.poNumber}: Receipt mismatch (${newCount}/${MAX_MISMATCH_ATTEMPTS}). Review differences.`);
-                        }
-                    }
-                } else {
-                    setReceiptQueue(prev => prev.map(item => item.id === nextItem.id ? {
-                        ...item,
-                        status: 'error',
-                        error: res.error || 'Verification failed',
-                    } : item));
-                    toast.error(`PO #${nextItem.poNumber}: Verification failed - ${res.error || 'Error'}`);
-                }
-            } catch (err: any) {
-                console.error('Queue execution error:', err);
-                setReceiptQueue(prev => prev.map(item => item.id === nextItem.id ? {
-                    ...item,
-                    status: 'error',
-                    error: err?.message || 'Verification error',
-                } : item));
-                toast.error(`PO #${nextItem.poNumber}: Error - ${err?.message || 'Verification failed'}`);
-            } finally {
-                setVerifyingPoIds(prev => {
-                    const next = new Set(prev);
-                    next.delete(nextItem.poId);
-                    return next;
-                });
-                isProcessingQueueRef.current = false;
-                fetchDataRef.current({ silent: true, refreshAll: true });
-            }
-        };
-
-        processQueue();
-    }, [receiptQueue]);
     // crud operations
     const handleOrderCreated = useCallback(async (orderData: any) => {
         try {
@@ -1407,24 +1131,59 @@ export default function PurchaseOrders() {
         }
     };
 
-    const handleTogglePaid = async (id: string, currentPaid: boolean, poNumber?: string, status?: string) => {
-        if (currentPaid) {
-            toast.info(`Purchase order #${poNumber || id} is already paid & verified via receipt.`);
+    const handleTogglePaid = async (order: PurchaseOrder, targetPaid?: boolean) => {
+        if (!canUpdateStatus) {
+            toast.error("Permission denied: Only Purchase Officers, Executives, and Admins can update payment status.");
             return;
         }
-        if (status === 'Delivered') {
-            const target = purchaseOrders.find(p => p.id === id);
-            if (target) {
-                setReceiptModalPO(target);
-                setReceiptVerificationId(null);
-                setIsReceiptModalOpen(true);
-            }
-            else {
-                toast.error('Could not find order details');
-            }
+        if (!isPaymentEditableStatus(order.status)) {
+            toast.warning(`Payment status can only be changed when PO #${order.po_number} is Issued or Delivered (currently ${order.status || 'Pending'}).`);
+            return;
         }
-        else {
-            toast.warning(`Cannot verify payment for PO #${poNumber || id} until status is Delivered (currently ${status || 'Pending'}).`);
+
+        const nextPaid = targetPaid !== undefined ? targetPaid : !order.paid;
+        if (nextPaid === Boolean(order.paid)) return;
+
+        const hasReceipt = Boolean(
+            order.document?.storage_path ||
+            order.document?.file_url ||
+            order.verification?.uploaded_file_url
+        );
+
+        const confirmed = await confirm({
+            title: nextPaid ? "Mark Purchase Order as Paid" : "Mark Purchase Order as Unpaid",
+            message: nextPaid
+                ? `Are you sure you want to mark PO #${order.po_number} (${order.supplier_name}) as Paid?${!hasReceipt ? ' No receipt is uploaded yet — you can still upload one anytime.' : ''}`
+                : `Are you sure you want to change PO #${order.po_number} payment status back to Unpaid?`,
+            confirmText: nextPaid ? "Mark as Paid" : "Mark as Unpaid",
+            cancelText: "Cancel",
+            confirmVariant: nextPaid ? "info" : "danger",
+        });
+        if (!confirmed) return;
+
+        setPendingRowId(order.id);
+        try {
+            const res = await updatePurchaseOrderPaymentStatusAction({
+                po_id: order.id,
+                paid: nextPaid,
+                userId: user.getId() || undefined,
+                userEmail: user.getEmail() || undefined,
+                userName: user.getName() || undefined,
+            });
+            if (!res.success) {
+                throw new Error(res.error || 'Failed to update payment status');
+            }
+            setPurchaseOrders(prev => prev.map(po => po.id === order.id ? { ...po, paid: nextPaid } : po));
+            setAllOrders(prev => prev.map(po => po.id === order.id ? { ...po, paid: nextPaid } : po));
+            if (actionModalOrder && actionModalOrder.id === order.id) {
+                setActionModalOrder(prev => prev ? { ...prev, paid: nextPaid } : null);
+            }
+            toast.success(`PO #${order.po_number} marked as ${nextPaid ? 'Paid' : 'Unpaid'}.`);
+        } catch (err: any) {
+            console.error('Error updating payment status:', err);
+            toast.error(err?.message || 'Failed to update payment status');
+        } finally {
+            setPendingRowId(null);
         }
     };
     const getActionModalFullMessage = () => {
@@ -1846,12 +1605,13 @@ export default function PurchaseOrders() {
     };
 
     // saved/cache stats calculation in a single high-performance pass
-    const { totalOrders, pendingConfirmation, inTransit, completed, totalSpend } = useMemo(() => {
+    const { totalOrders, pendingConfirmation, inTransit, completed, totalSpend, paidOrdersCount } = useMemo(() => {
         const source = selectedMonth === 'all' ? (allOrders.length > 0 ? allOrders : purchaseOrders) : monthScopedOrders;
         let pending = 0;
         let transit = 0;
         let done = 0;
         let spend = 0;
+        let paidCount = 0;
 
         for (let i = 0; i < source.length; i++) {
             const o = source[i];
@@ -1862,6 +1622,7 @@ export default function PurchaseOrders() {
 
             if (o.paid === true) {
                 spend += Number(o.total_amount) || 0;
+                paidCount++;
             }
         }
 
@@ -1871,23 +1632,33 @@ export default function PurchaseOrders() {
             inTransit: transit,
             completed: done,
             totalSpend: spend,
+            paidOrdersCount: paidCount,
         };
     }, [allOrders, purchaseOrders, monthScopedOrders, selectedMonth]);
     return (<SessionGuard requiredRole={['Superadmin', 'Admin', 'Purchase Officer']}>
-        <div className="p-6 space-y-6 fade-in bgCard">
+        <div className="min-h-screen bg-[#ebf0f7] dark:bg-[#14151c] px-4 py-5 sm:px-6 sm:py-6 fade-in transition-colors">
+            <div className="max-w-[1440px] mx-auto space-y-5">
             {/* header */}
-            <div className="flex items-start justify-between gap-4 flex-wrap border-b border-slate-200/80 dark:border-white/10 pb-5 transition-colors">
-                <div className="flex items-start gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-[#ffe6f0] border border-pink-300/90 dark:bg-[#341427] dark:border-[#67224c] flex items-center justify-center text-pink-600 dark:text-pink-300 text-xl shadow-[inset_0_1px_0_#ffffff,0_2px_6px_rgba(244,63,94,0.14)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_6px_rgba(0,0,0,0.6)] shrink-0 mt-0.5 transition-colors">
+            <div className="rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_20px_rgba(166,175,195,0.35),-8px_-8px_20px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_22px_rgba(0,0,0,0.6),-4px_-4px_14px_rgba(255,255,255,0.03)] px-5 py-4 sm:px-6 sm:py-5 flex items-center justify-between gap-4 flex-wrap transition-colors">
+                <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] flex items-center justify-center text-pink-500 text-xl shrink-0">
                         <i className="fa-solid fa-file-invoice-dollar" />
                     </div>
 
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight transition-colors">
-                            Purchase Orders
-                        </h1>
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 transition-colors">
-                            Manage approved purchase orders, supplier orders, and delivery tracking.
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                                Purchase Orders
+                            </h1>
+                            {approvedRequestsCount > 0 && (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#ebf0f7] dark:bg-[#12131b] text-pink-600 dark:text-pink-400 border border-pink-200/80 dark:border-pink-900/40 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.25)]">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse" />
+                                    {approvedRequestsCount} ready for PO
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                            Manage approved purchase orders, supplier dispatch, payment status, and receipts.
                         </p>
                     </div>
                 </div>
@@ -1899,7 +1670,7 @@ export default function PurchaseOrders() {
                             setSelectedRequestForPO(null);
                             setIsPurchaseOrderModalOpen(true);
                         }}
-                        className="px-4 py-2.5 rounded-2xl text-xs font-bold text-white bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 border border-pink-400/80 shadow-[0_4px_14px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
+                        className="px-4 py-2.5 rounded-2xl text-xs font-bold text-white bg-pink-500 hover:bg-pink-600 border border-pink-400/70 shadow-[4px_4px_12px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.35)] flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
                     >
                         <i className="fas fa-plus text-[11px]" />
                         <span>Create Purchase Order</span>
@@ -1924,30 +1695,151 @@ export default function PurchaseOrders() {
             ]} />
 
             {/* stats */}
-            {loading ? (<CardsSkeleton count={4} className="grid-cols-2 lg:grid-cols-4" />) : (<div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <Cards frontIcon="fa-solid fa-file-invoice" header="Total POs" data={String(totalOrders)} arrow="fa-solid fa-arrow-up" description={selectedMonth !== 'all' ? selectedMonthLabel : "All orders"} backBg="bg-ink dark:bg-ink/90" backHeader="Overview" headerTextColor="text-muted dark:text-white/80" backDescription={`Total Purchase Orders: ${totalOrders}\nPending: ${pendingConfirmation}\nCompleted: ${completed}`} tooltip="View all POs" tooltipLink="/purchase-orders" frontTextColor="text-pink-500 dark:text-pink-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
+            {loading ? (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    {[1, 2, 3, 4].map((idx) => (
+                        <div
+                            key={idx}
+                            className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[6px_6px_16px_rgba(166,175,195,0.35),-6px_-6px_16px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_20px_rgba(0,0,0,0.65)] animate-pulse"
+                        >
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="space-y-2 flex-1">
+                                    <div className="h-3 w-20 rounded-lg bg-slate-200 dark:bg-slate-800" />
+                                    <div className="h-6 w-24 rounded-lg bg-slate-300/80 dark:bg-slate-700" />
+                                    <div className="h-2.5 w-28 rounded-lg bg-slate-200/80 dark:bg-slate-800/80" />
+                                </div>
+                                <div className="w-11 h-11 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b]" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setActiveStatusFilter('all');
+                            setCurrentPage(1);
+                        }}
+                        className={`text-left p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border transition-all cursor-pointer active:scale-[0.99] shadow-[6px_6px_16px_rgba(166,175,195,0.35),-6px_-6px_16px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_20px_rgba(0,0,0,0.65),-4px_-4px_12px_rgba(255,255,255,0.03)] hover:-translate-y-0.5 ${
+                            activeStatusFilter === 'all'
+                                ? 'border-pink-400/60 dark:border-pink-500/40'
+                                : 'border-white/80 dark:border-white/[0.06]'
+                        }`}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Total POs
+                                </p>
+                                <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+                                    {totalOrders}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+                                    {selectedMonth !== 'all' ? selectedMonthLabel : 'All months combined'}
+                                </p>
+                            </div>
+                            <div className="w-11 h-11 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.65)] text-pink-500 flex items-center justify-center shrink-0">
+                                <i className="fa-solid fa-file-invoice text-base" />
+                            </div>
+                        </div>
+                    </button>
 
-                <Cards frontIcon="fa-solid fa-clock" header="Pending" data={String(pendingConfirmation)} arrow="fa-solid fa-hourglass-half" description="Awaiting approval" backBg="bg-ink dark:bg-ink/90" backHeader="Pending Orders" headerTextColor="text-muted dark:text-white/80" backDescription={`Pending: ${pendingConfirmation}\n${pendingConfirmation > 0 ? 'Awaiting financial or administrative approval' : 'No pending orders'}`} tooltip="View pending orders" tooltipLink="/purchase-orders?status=Pending" badge={pendingConfirmation > 0 ? `${pendingConfirmation} waiting` : undefined} frontTextColor="text-amber-500 dark:text-amber-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setActiveStatusFilter('Pending');
+                            setCurrentPage(1);
+                        }}
+                        className={`text-left p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border transition-all cursor-pointer active:scale-[0.99] shadow-[6px_6px_16px_rgba(166,175,195,0.35),-6px_-6px_16px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_20px_rgba(0,0,0,0.65),-4px_-4px_12px_rgba(255,255,255,0.03)] hover:-translate-y-0.5 ${
+                            activeStatusFilter === 'Pending'
+                                ? 'border-amber-400/70 dark:border-amber-500/40'
+                                : 'border-white/80 dark:border-white/[0.06]'
+                        }`}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Pending
+                                </p>
+                                <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+                                    {pendingConfirmation}
+                                </p>
+                                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium mt-1 truncate">
+                                    {pendingConfirmation > 0 ? `${pendingConfirmation} awaiting approval` : 'No pending orders'}
+                                </p>
+                            </div>
+                            <div className="w-11 h-11 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.65)] text-amber-500 flex items-center justify-center shrink-0">
+                                <i className="fa-solid fa-clock text-base" />
+                            </div>
+                        </div>
+                    </button>
 
-                <Cards frontIcon="fa-solid fa-circle-check" header="Completed" data={String(completed)} arrow="fa-solid fa-check-double" description="Delivered" backBg="bg-ink dark:bg-ink/90" backHeader="Completed" headerTextColor="text-muted dark:text-white/80" backDescription={`Completed: ${completed}\n${completed > 0 ? 'Orders successfully delivered' : 'No completed orders'}`} tooltip="View completed orders" tooltipLink="/purchase-orders?status=Delivered" frontTextColor="text-emerald-500 dark:text-emerald-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setActiveStatusFilter('Delivered');
+                            setCurrentPage(1);
+                        }}
+                        className={`text-left p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border transition-all cursor-pointer active:scale-[0.99] shadow-[6px_6px_16px_rgba(166,175,195,0.35),-6px_-6px_16px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_20px_rgba(0,0,0,0.65),-4px_-4px_12px_rgba(255,255,255,0.03)] hover:-translate-y-0.5 ${
+                            activeStatusFilter === 'Delivered'
+                                ? 'border-emerald-400/70 dark:border-emerald-500/40'
+                                : 'border-white/80 dark:border-white/[0.06]'
+                        }`}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Delivered
+                                </p>
+                                <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+                                    {completed}
+                                </p>
+                                <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1 truncate">
+                                    {inTransit} issued in transit
+                                </p>
+                            </div>
+                            <div className="w-11 h-11 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.65)] text-emerald-500 flex items-center justify-center shrink-0">
+                                <i className="fa-solid fa-circle-check text-base" />
+                            </div>
+                        </div>
+                    </button>
 
-                <Cards frontIcon="fa-solid fa-coins" header="Total Spend" data={`₱${totalSpend.toLocaleString()}`} arrow="fa-solid fa-chart-line" description="Paid orders" backBg="bg-ink dark:bg-ink/90" backHeader="Financial Summary" headerTextColor="text-muted dark:text-white/80" backDescription={`Total Spend: ₱${totalSpend.toLocaleString()}\n${purchaseOrders.filter(o => o.paid).length} paid orders\n${totalSpend > 0 ? 'Tracking procurement costs' : 'No paid orders yet'}`} tooltip="View financial details" frontTextColor="text-blue-500 dark:text-blue-400" descriptionTextColor="text-slate-500 dark:text-slate-400" />
-            </div>)}
+                    <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[6px_6px_16px_rgba(166,175,195,0.35),-6px_-6px_16px_rgba(255,255,255,0.9)] dark:shadow-[8px_8px_20px_rgba(0,0,0,0.65),-4px_-4px_12px_rgba(255,255,255,0.03)]">
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Total Paid Spend
+                                </p>
+                                <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-1 font-mono tabular-nums truncate">
+                                    ₱{totalSpend.toLocaleString()}
+                                </p>
+                                <p className="text-[11px] text-blue-600 dark:text-blue-400 font-medium mt-1 truncate">
+                                    {paidOrdersCount} paid order{paidOrdersCount === 1 ? '' : 's'}
+                                </p>
+                            </div>
+                            <div className="w-11 h-11 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.65)] text-blue-500 flex items-center justify-center shrink-0">
+                                <i className="fa-solid fa-coins text-base" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* charts */}
             {loading ? (<div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <ChartSkeleton type="doughnut" badgeIcon="fas fa-chart-pie" title="PO Status Categories" subtitle="Distribution by order status" />
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between animate-pulse">
+                <div className="bg-[#f0f3f8] dark:bg-[#161722] rounded-3xl border border-white/80 dark:border-white/[0.06] p-5 sm:p-6 shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75)] flex flex-col justify-between animate-pulse">
                     <div className="flex items-center justify-between mb-3">
                         <div className="space-y-1">
                             <div className="h-4 w-36 bg-slate-200 dark:bg-slate-800 rounded" />
                             <div className="h-3 w-44 bg-slate-200/70 dark:bg-slate-800/70 rounded" />
                         </div>
-                        <div className="w-8 h-8 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-100 dark:border-pink-900/30" />
+                        <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b]" />
                     </div>
                     <div className="space-y-2.5">
-                        {[1, 2, 3].map((n) => (<div key={n} className="flex items-center gap-3 p-3 bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
-                            <div className="w-5 h-5 rounded-full bg-pink-100/60 dark:bg-pink-950/60" />
+                        {[1, 2, 3].map((n) => (<div key={n} className="flex items-center gap-3 p-3 bg-[#ebf0f7] dark:bg-[#12131b] rounded-2xl border border-white/70 dark:border-white/[0.05]">
+                            <div className="w-6 h-6 rounded-xl bg-slate-200 dark:bg-slate-800" />
                             <div className="flex-1 space-y-1.5">
                                 <div className="h-3.5 w-28 bg-slate-200 dark:bg-slate-800 rounded" />
                                 <div className="h-3 w-40 bg-slate-200/70 dark:bg-slate-800/70 rounded" />
@@ -1957,13 +1849,13 @@ export default function PurchaseOrders() {
                 </div>
             </div>) : (<div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {/* po status */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col justify-between transition-all">
+                <div className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col justify-between transition-all">
                     <div className="flex items-center justify-between mb-3">
                         <div>
                             <div className="flex items-center gap-2">
                                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">PO Status Categories</h3>
                                 <div className="relative group">
-                                    <button type="button" className="w-4 h-4 rounded-full bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold inline-flex items-center justify-center hover:text-pink-500 dark:hover:text-pink-400 transition-colors cursor-help shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)]" aria-label="Information">
+                                    <button type="button" className="w-4 h-4 rounded-full bg-[#ebf0f7] dark:bg-[#12131b] border border-slate-200/60 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold inline-flex items-center justify-center hover:text-pink-500 dark:hover:text-pink-400 transition-colors cursor-help shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)]" aria-label="Information">
                                         <i className="fas fa-info text-[9px]" />
                                     </button>
                                     <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-60 p-3.5 bg-slate-900 text-slate-200 text-xs rounded-2xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-20 pointer-events-none border border-slate-700/60">
@@ -1982,14 +1874,14 @@ export default function PurchaseOrders() {
                                 {selectedMonth !== 'all' ? `Distribution for ${selectedMonthLabel}` : 'Distribution by order status'}
                             </p>
                         </div>
-                        <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.65)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
                             <i className="fas fa-chart-pie text-xs" />
                         </div>
                     </div>
 
-                    <div className="h-60 relative w-full flex items-center justify-center">
+                    <div className="h-60 relative w-full flex items-center justify-center rounded-2xl bg-[#ebf0f7]/70 dark:bg-[#12131b]/70 border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.28),inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.6)] p-3">
                         {datasetOrders.length === 0 ? (<div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 p-6 text-center">
-                            <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] flex items-center justify-center text-pink-500 dark:text-pink-400 mb-3">
+                            <div className="w-12 h-12 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] flex items-center justify-center text-pink-500 dark:text-pink-400 mb-3">
                                 <i className="fas fa-chart-pie text-base" />
                             </div>
                             <span className="text-xs font-bold text-slate-700 dark:text-slate-200">No order data available</span>
@@ -2001,51 +1893,61 @@ export default function PurchaseOrders() {
                 </div>
 
                 {/* activity */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col transition-all">
+                <div className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col transition-all">
                     <div className="flex items-center justify-between mb-3">
                         <div>
                             <h3 className="font-bold text-sm text-slate-900 dark:text-white">Recent Activity</h3>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Latest purchase order actions</p>
                         </div>
-                        <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.65)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
                             <i className="fas fa-clock text-xs" />
                         </div>
                     </div>
 
                     <div className="space-y-2.5">
                         {[0, 1, 2].map((index) => {
-                            const order = allOrders[index];
+                            const recentSummaryOrder = allOrders[index];
+                            const fullOrder = recentSummaryOrder
+                                ? (purchaseOrders.find(p => p.id === recentSummaryOrder.id) || recentSummaryOrder)
+                                : null;
                             const slotNumber = index + 1;
-                            if (order) {
-                                return (<div key={order.id} className="flex items-start gap-3 p-3 bg-[#ebf0f7] dark:bg-[#14151c] rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)] transition-all">
-                                    <div className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-xl bg-gradient-to-b from-pink-500 to-pink-600 text-white text-[11px] font-bold mt-0.5 border border-pink-400/80 shadow-[0_2px_6px_rgba(236,72,153,0.3)]">
+                            if (fullOrder) {
+                                return (<button key={fullOrder.id} type="button" onClick={() => openOrderModal(fullOrder, 'details')} className="w-full text-left flex items-start gap-3 p-3 bg-[#ebf0f7] dark:bg-[#12131b] hover:bg-white/70 dark:hover:bg-[#181924] rounded-2xl border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_4px_rgba(0,0,0,0.6)] transition-all cursor-pointer">
+                                    <div className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-xl bg-pink-500 text-white text-[11px] font-bold mt-0.5 border border-pink-400/70 shadow-[2px_2px_6px_rgba(236,72,153,0.3)]">
                                         {slotNumber}
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex items-center gap-2 flex-wrap">
                                             <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                                                {order.po_number}
+                                                {fullOrder.po_number}
                                             </span>
-                                            <StatusBadge tone={getPOStatusTone(order.status)} dot size="xs">
-                                                {order.status}
+                                            <StatusBadge tone={getPOStatusTone(fullOrder.status)} dot size="xs">
+                                                {fullOrder.status}
                                             </StatusBadge>
+                                            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                                                fullOrder.paid
+                                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                            }`}>
+                                                {fullOrder.paid ? 'Paid' : 'Unpaid'}
+                                            </span>
                                             <span className="text-[10px] text-slate-400 dark:text-slate-500 ml-auto">
-                                                {order.delivery_date || 'No date'}
+                                                {fullOrder.delivery_date || 'No date'}
                                             </span>
                                         </div>
                                         <div className="flex items-center justify-between mt-1 text-xs">
                                             <span className="text-slate-600 dark:text-slate-400 truncate font-medium">
-                                                {order.supplier_name}
+                                                {fullOrder.supplier_name || 'Supplier'}
                                             </span>
-                                            <span className="font-bold text-slate-900 dark:text-white shrink-0 ml-2">
-                                                ₱{order.total_amount.toLocaleString()}
+                                            <span className="font-bold font-mono text-slate-900 dark:text-white shrink-0 ml-2">
+                                                ₱{Number(fullOrder.total_amount || 0).toLocaleString()}
                                             </span>
                                         </div>
                                     </div>
-                                </div>);
+                                </button>);
                             }
-                            return (<div key={`empty-slot-${index}`} className="flex items-center gap-3 p-3 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-[#ebf0f7]/40 dark:bg-[#14151c]/40 text-slate-400 dark:text-slate-500">
-                                <div className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] text-slate-400 dark:text-slate-500 text-[10px] font-bold border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
+                            return (<div key={`empty-slot-${index}`} className="flex items-center gap-3 p-3 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-[#ebf0f7]/40 dark:bg-[#12131b]/40 text-slate-400 dark:text-slate-500">
+                                <div className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] text-slate-400 dark:text-slate-500 text-[10px] font-bold border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
                                     {slotNumber}
                                 </div>
                                 <div className="flex items-center justify-between w-full text-xs">
@@ -2067,15 +1969,16 @@ export default function PurchaseOrders() {
                 { header: 'Delivery Date', type: 'date' },
                 { header: 'Status', type: 'badge' },
                 { header: 'Payment', type: 'badge' },
+                { header: 'Receipt', type: 'badge' },
                 { header: 'Actions', type: 'actions', align: 'right', width: 'w-[150px]' },
-            ]} />) : (<div ref={tableContainerRef} id="purchase-orders-table" className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] overflow-hidden relative flex flex-col">
+            ]} />) : (<div ref={tableContainerRef} id="purchase-orders-table" className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] overflow-hidden relative flex flex-col">
                 {isRefreshing && <TableContentLoader />}
 
                 {/* filter bar */}
                 <div className="flex-shrink-0 pb-4 mb-3 border-b border-slate-200/60 dark:border-slate-800/80 transition-all">
                     <div className="flex flex-wrap items-center gap-3">
                         <div className="font-bold text-slate-900 dark:text-white text-sm mr-2 flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.65)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
                                 <i className="fas fa-list text-xs" />
                             </div>
                             <span>Purchase Orders</span>
@@ -2084,11 +1987,21 @@ export default function PurchaseOrders() {
 
                         <div className="relative flex-1 min-w-[200px] max-w-xs">
                             <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 dark:text-slate-500 text-xs pointer-events-none" />
-                            <input className="w-full bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] rounded-2xl px-3.5 py-2 pl-9 pr-8 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-pink-500 transition-all" placeholder="Search by PO # or supplier..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                            <input className="w-full bg-[#ebf0f7] dark:bg-[#12131b] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] rounded-2xl px-3.5 py-2 pl-9 pr-8 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-pink-500 transition-all" placeholder="Search by PO # or supplier..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                            {searchTerm && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchTerm('')}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer p-0.5"
+                                    aria-label="Clear search"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
                         </div>
 
                         {/* month filter */}
-                        <div className="flex items-center gap-2 bg-[#ebf0f7] dark:bg-[#14151c] px-3 py-1.5 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] shrink-0">
+                        <div className="flex items-center gap-2 bg-[#ebf0f7] dark:bg-[#12131b] px-3 py-1.5 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] shrink-0">
                             <Calendar className="w-3.5 h-3.5 text-pink-500 shrink-0" />
                             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider hidden sm:inline">
                                 Month:
@@ -2132,7 +2045,7 @@ export default function PurchaseOrders() {
 
                         {/* status filter tabs */}
                         <div className="w-full xl:w-auto max-w-full overflow-x-auto pb-1 xl:pb-0 scroll-smooth touch-pan-x">
-                            <div className="inline-flex items-center gap-1 bg-[#ebf0f7] dark:bg-[#14151c] p-1 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] min-w-max">
+                            <div className="inline-flex items-center gap-1 bg-[#ebf0f7] dark:bg-[#12131b] p-1 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] min-w-max">
                                 {[
                                     { key: "all", label: "All", count: totalOrders },
                                     { key: "Pending", label: "Pending", count: monthScopedOrders.filter(o => ['pending', 'draft', 'sent'].includes((o.status || '').toLowerCase())).length },
@@ -2161,9 +2074,9 @@ export default function PurchaseOrders() {
                 </div>
 
                 {/* bulk toolbar */}
-                {selectedIds.size > 0 && (<div className="px-4 py-2.5 mb-3 bg-[#ebf0f7] dark:bg-[#14151c] rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)] flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1 duration-200">
+                {selectedIds.size > 0 && (<div className="px-4 py-2.5 mb-3 bg-[#ebf0f7] dark:bg-[#12131b] rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)] flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1 duration-200">
                     <div className="flex items-center gap-2.5">
-                        <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-xl bg-gradient-to-b from-pink-500 to-pink-600 text-white font-bold text-xs border border-pink-400/80 shadow-[0_2px_6px_rgba(236,72,153,0.3)]">
+                        <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-xl bg-pink-500 text-white font-bold text-xs border border-pink-400/70 shadow-[0_2px_6px_rgba(236,72,153,0.3)]">
                             {selectedIds.size}
                         </span>
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -2249,7 +2162,7 @@ export default function PurchaseOrders() {
                                         <th className="py-3 px-4 font-semibold text-slate-600 dark:text-slate-400">Delivery Date</th>
                                         <th className="py-3 px-4 font-semibold text-slate-600 dark:text-slate-400">Status</th>
                                         <th className="py-3 px-4 font-semibold text-slate-600 dark:text-slate-400">Payment</th>
-                                        <th className="py-3 px-4 font-semibold text-slate-600 dark:text-slate-400 text-center">OCR Result</th>
+                                        <th className="py-3 px-4 font-semibold text-slate-600 dark:text-slate-400 text-center">Receipt</th>
                                         <th className="py-3 px-4 font-semibold text-slate-600 dark:text-slate-400 text-right! w-[130px] min-w-[130px]">Actions</th>
                                     </tr>
                                 </thead>
@@ -2286,9 +2199,11 @@ export default function PurchaseOrders() {
                                             />
                                         </td>
                                     </tr>) : (filteredOrders.map((order: PurchaseOrder) => {
-                                        const isRowVerifying = verifyingPoIds.has(order.id);
-                                        const rowBusy = pendingRowId === order.id || isRowVerifying;
+                                        const rowBusy = pendingRowId === order.id;
                                         const isSelected = selectedIds.has(order.id);
+                                        const canChangePayment = isPaymentEditableStatus(order.status) && canUpdateStatus;
+                                        const receiptFileUrl = order.document?.file_url || order.verification?.uploaded_file_url;
+                                        const hasReceipt = Boolean(order.document?.storage_path || receiptFileUrl);
                                         return (<tr key={order.id} onClick={() => !rowBusy && openOrderModal(order, 'details')} className={`group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40 ${rowBusy ? "opacity-60 cursor-not-allowed" : "cursor-pointer"} ${isSelected ? "bg-pink-50/30 dark:bg-pink-950/20" : "bg-transparent"}`}>
                                             <td data-label="Select" className="py-3.5 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                                                 <input type="checkbox" disabled={rowBusy} className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-pink-600 focus:ring-pink-500/20 focus:ring-2 transition-all cursor-pointer accent-pink-600 disabled:opacity-50" checked={isSelected} onChange={() => handleSelectOne(order.id)} />
@@ -2318,89 +2233,92 @@ export default function PurchaseOrders() {
                                                 </StatusBadge>
                                             </td>
                                             <td data-label="Payment" className="py-3.5 px-4 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                {isRowVerifying ? (
-                                                    <StatusBadge tone="indigo" icon="fas fa-spinner fa-spin" size="xs" disabled title="Verifying receipt for this order...">
-                                                        Verifying...
-                                                    </StatusBadge>
-                                                ) : (order.paid || order.verification?.match_result === 'matched' || order.verification?.match_result === 'forced') ? (
-                                                    <StatusBadge tone="emerald" icon="fas fa-check-circle" size="xs" title="Payment verified via receipt" onClick={() => handleTogglePaid(order.id, true, order.po_number, order.status)} disabled={rowBusy}>
-                                                        Paid ✓
-                                                    </StatusBadge>
-                                                ) : order.status === 'Delivered' ? (
-                                                    <StatusBadge tone="pink" icon="fas fa-receipt" size="xs" interactive title="PO Delivered: Click to upload receipt & verify payment" onClick={() => handleTogglePaid(order.id, order.paid, order.po_number, order.status)} disabled={rowBusy}>
-                                                        Upload Receipt
-                                                    </StatusBadge>
+                                                {canChangePayment ? (
+                                                    order.paid ? (
+                                                        <StatusBadge
+                                                            tone="emerald"
+                                                            icon="fas fa-check-circle"
+                                                            size="xs"
+                                                            interactive
+                                                            title="Paid — click to mark as Unpaid"
+                                                            onClick={() => handleTogglePaid(order, false)}
+                                                            disabled={rowBusy}
+                                                        >
+                                                            Paid
+                                                        </StatusBadge>
+                                                    ) : (
+                                                        <StatusBadge
+                                                            tone="amber"
+                                                            icon="fas fa-clock"
+                                                            size="xs"
+                                                            interactive
+                                                            title="Unpaid — click to mark as Paid (no receipt required)"
+                                                            onClick={() => handleTogglePaid(order, true)}
+                                                            disabled={rowBusy}
+                                                        >
+                                                            Unpaid
+                                                        </StatusBadge>
+                                                    )
                                                 ) : (
-                                                    <StatusBadge tone="neutral" icon="fas fa-lock" size="xs" disabled title={`Locked: Order must be Delivered before receipt verification (currently ${order.status})`}>
-                                                        Unpaid
+                                                    <StatusBadge
+                                                        tone="neutral"
+                                                        icon="fas fa-lock"
+                                                        size="xs"
+                                                        disabled
+                                                        title={
+                                                            !canUpdateStatus
+                                                                ? "Permission denied: Only Purchase Officers, Executives, and Admins can change payment status"
+                                                                : `Payment status can only be changed when PO is Issued or Delivered (currently ${order.status || 'Pending'})`
+                                                        }
+                                                    >
+                                                        {order.paid ? 'Paid' : 'Unpaid'}
                                                     </StatusBadge>
                                                 )}
                                             </td>
-                                            <td data-label="OCR Result" className="py-3.5 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                {isRowVerifying ? (
-                                                    <StatusBadge tone="indigo" icon="fas fa-spinner fa-spin" size="xs" interactive title="Checking receipt match... Click to reopen modal" onClick={() => {
-                                                        setReceiptModalPO(order);
-                                                        setIsReceiptModalOpen(true);
-                                                    }}>
-                                                        Checking Match...
+                                            <td data-label="Receipt" className="py-3.5 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                {hasReceipt ? (
+                                                    <StatusBadge
+                                                        tone="emerald"
+                                                        icon="fas fa-file-invoice"
+                                                        size="xs"
+                                                        interactive
+                                                        title="Receipt uploaded. Click to view document."
+                                                        onClick={() => {
+                                                            setViewingDocData({
+                                                                id: order.document?.id || order.verification?.id,
+                                                                title: order.document?.title || `Receipt - PO #${order.po_number}`,
+                                                                fileName: order.document?.file_name || `receipt_${order.po_number}.png`,
+                                                                fileUrl: receiptFileUrl,
+                                                                storagePath: order.document?.storage_path,
+                                                                fileType: order.document?.file_type,
+                                                                poNumber: order.po_number,
+                                                                supplierName: order.supplier_name,
+                                                                totalAmount: order.total_amount,
+                                                                notes: order.document?.notes || 'Uploaded payment receipt',
+                                                                uploadedBy: order.document?.uploaded_by,
+                                                            });
+                                                            setIsDocViewerOpen(true);
+                                                        }}
+                                                    >
+                                                        View Receipt
                                                     </StatusBadge>
-                                                ) : order.verification?.match_result === 'matched' ? (<StatusBadge tone="emerald" icon="fas fa-check-circle" size="xs" interactive title="Receipt verified. Click to view document." onClick={() => {
-                                                    setViewingDocData({
-                                                        id: order.document?.id || order.verification?.id,
-                                                        title: order.document?.title || `Receipt - PO #${order.po_number}`,
-                                                        fileName: order.document?.file_name || `receipt_${order.po_number}.png`,
-                                                        fileUrl: order.verification?.uploaded_file_url,
-                                                        storagePath: order.document?.storage_path,
-                                                        fileType: order.document?.file_type,
-                                                        poNumber: order.po_number,
-                                                        supplierName: order.supplier_name,
-                                                        verifiedStatus: 'matched',
-                                                        totalAmount: order.total_amount,
-                                                        notes: order.document?.notes || 'Verified via Gemini OCR (Matched)',
-                                                        uploadedBy: order.document?.uploaded_by,
-                                                    });
-                                                    setIsDocViewerOpen(true);
-                                                }}>
-                                                    Matched ✓
-                                                </StatusBadge>) : order.verification?.match_result === 'mismatched' ? (<StatusBadge tone="amber" icon="fas fa-exclamation-triangle" size="xs" interactive title="Receipt mismatch detected. Click to review differences or force insert." onClick={() => {
-                                                    setReceiptModalPO(order);
-                                                    setReceiptVerificationId(order.verification?.id || null);
-                                                    setIsReceiptModalOpen(true);
-                                                }}>
-                                                    Mismatch ⚠
-                                                </StatusBadge>) : order.verification?.match_result === 'forced' ? (<StatusBadge tone="blue" icon="fas fa-shield-alt" size="xs" interactive title="Admin forced override. Click to view document." onClick={() => {
-                                                    setViewingDocData({
-                                                        id: order.document?.id || order.verification?.id,
-                                                        title: order.document?.title || `Receipt (Forced) - PO #${order.po_number}`,
-                                                        fileName: order.document?.file_name || `receipt_${order.po_number}.png`,
-                                                        fileUrl: order.verification?.uploaded_file_url,
-                                                        storagePath: order.document?.storage_path,
-                                                        fileType: order.document?.file_type,
-                                                        poNumber: order.po_number,
-                                                        supplierName: order.supplier_name,
-                                                        verifiedStatus: 'forced',
-                                                        totalAmount: order.total_amount,
-                                                        notes: order.document?.notes || 'Admin Forced Override',
-                                                        uploadedBy: order.document?.uploaded_by,
-                                                    });
-                                                    setIsDocViewerOpen(true);
-                                                }}>
-                                                    Forced ✓
-                                                </StatusBadge>) : order.verification?.match_result === 'pending' ? (<StatusBadge tone="indigo" icon="fas fa-spinner fa-spin" size="xs" interactive title="Receipt verification is processing..." onClick={() => {
-                                                    setReceiptModalPO(order);
-                                                    setReceiptVerificationId(order.verification?.id || null);
-                                                    setIsReceiptModalOpen(true);
-                                                }}>
-                                                    Processing...
-                                                </StatusBadge>) : order.paid ? (<StatusBadge tone="emerald" icon="fas fa-check" size="xs">
-                                                    Paid
-                                                </StatusBadge>) : order.status === 'Delivered' ? (<StatusBadge tone="pink" icon="fas fa-arrow-up-from-bracket" size="xs" interactive title="Click to upload receipt for OCR verification" onClick={() => {
-                                                    setReceiptModalPO(order);
-                                                    setReceiptVerificationId(null);
-                                                    setIsReceiptModalOpen(true);
-                                                }}>
-                                                    Upload
-                                                </StatusBadge>) : (<span className="text-slate-400 dark:text-slate-600 text-xs font-medium italic">—</span>)}
+                                                ) : isPaymentEditableStatus(order.status) ? (
+                                                    <StatusBadge
+                                                        tone="pink"
+                                                        icon="fas fa-arrow-up-from-bracket"
+                                                        size="xs"
+                                                        interactive
+                                                        title="Upload payment receipt (optional)"
+                                                        onClick={() => {
+                                                            setReceiptModalPO(order);
+                                                            setIsReceiptModalOpen(true);
+                                                        }}
+                                                    >
+                                                        Upload
+                                                    </StatusBadge>
+                                                ) : (
+                                                    <span className="text-slate-400 dark:text-slate-600 text-xs font-medium">—</span>
+                                                )}
                                             </td>
                                             <td data-label="Actions" className="py-3.5 px-4 text-right whitespace-nowrap w-[130px] min-w-[130px]" onClick={(e) => e.stopPropagation()}>
                                                 <div className="flex items-center justify-end gap-2.5">
@@ -2435,19 +2353,18 @@ export default function PurchaseOrders() {
                                                     />
 
                                                     {/* view doc */}
-                                                    {(order.verification?.uploaded_file_url || order.document?.storage_path) && (<CrudActionButton action="custom" label="Doc" icon={FileText} disabled={rowBusy} ariaLabel="View Receipt Document" title="View Receipt Document" onClick={() => {
+                                                    {hasReceipt && (<CrudActionButton action="custom" label="Doc" icon={FileText} disabled={rowBusy} ariaLabel="View Receipt Document" title="View Receipt Document" onClick={() => {
                                                         setViewingDocData({
                                                             id: order.document?.id || order.verification?.id,
                                                             title: order.document?.title || `Receipt - PO #${order.po_number}`,
                                                             fileName: order.document?.file_name || `receipt_${order.po_number}.png`,
-                                                            fileUrl: order.verification?.uploaded_file_url,
+                                                            fileUrl: receiptFileUrl,
                                                             storagePath: order.document?.storage_path,
                                                             fileType: order.document?.file_type,
                                                             poNumber: order.po_number,
                                                             supplierName: order.supplier_name,
-                                                            verifiedStatus: order.verification?.match_result,
                                                             totalAmount: order.total_amount,
-                                                            notes: order.document?.notes || (order.verification?.match_result === 'matched' ? 'OCR Verified Matched' : undefined),
+                                                            notes: order.document?.notes || 'Uploaded payment receipt',
                                                             uploadedBy: order.document?.uploaded_by,
                                                         });
                                                         setIsDocViewerOpen(true);
@@ -2623,8 +2540,8 @@ export default function PurchaseOrders() {
                                             </div>
                                             <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#13141c] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_4px_rgba(0,0,0,0.6)]">
                                                 <span className="text-[10px] uppercase font-extrabold text-slate-400 dark:text-slate-500 block tracking-wider mb-1">Payment</span>
-                                                {(actionModalOrder.paid || actionModalOrder.verification?.match_result === 'matched' || actionModalOrder.verification?.match_result === 'forced') ? (
-                                                    <StatusBadge tone="purple" icon="fas fa-check-circle" size="xs">
+                                                {actionModalOrder.paid ? (
+                                                    <StatusBadge tone="emerald" icon="fas fa-check-circle" size="xs">
                                                         Paid ✓
                                                     </StatusBadge>
                                                 ) : (
@@ -2906,7 +2823,7 @@ export default function PurchaseOrders() {
                                                 <span>View & Print Official Digital Receipt</span>
                                             </button>
 
-                                            {(actionModalOrder.verification?.uploaded_file_url || actionModalOrder.document?.storage_path) ? (
+                                            {(actionModalOrder.document?.storage_path || actionModalOrder.document?.file_url || actionModalOrder.verification?.uploaded_file_url) ? (
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -2914,14 +2831,13 @@ export default function PurchaseOrders() {
                                                             id: actionModalOrder.document?.id || actionModalOrder.verification?.id,
                                                             title: actionModalOrder.document?.title || `Receipt - PO #${actionModalOrder.po_number}`,
                                                             fileName: actionModalOrder.document?.file_name || `receipt_${actionModalOrder.po_number}.png`,
-                                                            fileUrl: actionModalOrder.verification?.uploaded_file_url,
+                                                            fileUrl: actionModalOrder.document?.file_url || actionModalOrder.verification?.uploaded_file_url,
                                                             storagePath: actionModalOrder.document?.storage_path,
                                                             fileType: actionModalOrder.document?.file_type,
                                                             poNumber: actionModalOrder.po_number,
                                                             supplierName: actionModalOrder.supplier_name,
-                                                            verifiedStatus: actionModalOrder.verification?.match_result,
                                                             totalAmount: actionModalOrder.total_amount,
-                                                            notes: actionModalOrder.document?.notes || (actionModalOrder.verification?.match_result === 'matched' ? 'OCR Verified Matched' : undefined),
+                                                            notes: actionModalOrder.document?.notes || 'Uploaded payment receipt',
                                                             uploadedBy: actionModalOrder.document?.uploaded_by,
                                                         });
                                                         setIsDocViewerOpen(true);
@@ -2929,21 +2845,19 @@ export default function PurchaseOrders() {
                                                     className="py-2.5 px-4 text-xs font-bold text-slate-700 dark:text-slate-200 bg-[#ebf0f7] dark:bg-[#1a1b26] hover:text-pink-600 dark:hover:text-pink-400 border border-white/80 dark:border-[#2a2b38] rounded-xl shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
                                                 >
                                                     <FileText className="h-4 w-4 text-pink-500" />
-                                                    <span>View Verified Receipt Doc</span>
+                                                    <span>View Uploaded Receipt</span>
                                                 </button>
-                                            ) : actionModalOrder.status === 'Delivered' && !(actionModalOrder.paid || actionModalOrder.verification?.match_result === 'matched') ? (
+                                            ) : isPaymentEditableStatus(actionModalOrder.status) ? (
                                                 <button
                                                     type="button"
                                                     onClick={() => {
                                                         setReceiptModalPO(actionModalOrder);
-                                                        setReceiptVerificationId(null);
                                                         setIsReceiptModalOpen(true);
-                                                        setActionModalOrder(null);
                                                     }}
                                                     className="py-2.5 px-4 text-xs font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 dark:hover:text-pink-300 bg-[#ebf0f7] dark:bg-[#1a1b26] border border-pink-200/80 dark:border-pink-900/40 rounded-xl shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
                                                 >
                                                     <i className="fas fa-upload text-pink-500" />
-                                                    <span>Upload Receipt & Verify (OCR)</span>
+                                                    <span>Upload Receipt</span>
                                                 </button>
                                             ) : (
                                                 <button
@@ -3094,7 +3008,7 @@ export default function PurchaseOrders() {
                                                         type="button"
                                                         disabled={pendingRowId === actionModalOrder.id}
                                                         onClick={() => handleFinancialApprovePO(actionModalOrder)}
-                                                        className="w-full py-2.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-600 hover:to-rose-700 border border-pink-400/80 rounded-xl shadow-[0_2px_8px_rgba(236,72,153,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                                                        className="w-full py-2.5 px-4 text-xs font-bold text-white bg-pink-500 hover:bg-pink-600 border border-pink-400/70 rounded-xl shadow-[3px_3px_10px_rgba(236,72,153,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                                                     >
                                                         {pendingRowId === actionModalOrder.id ? (
                                                             <i className="fas fa-spinner fa-spin text-xs" />
@@ -3134,7 +3048,7 @@ export default function PurchaseOrders() {
                                                         type="button"
                                                         disabled={pendingRowId === actionModalOrder.id || isSendingActionComm}
                                                         onClick={() => handleAdminApproveAndIssuePO(actionModalOrder)}
-                                                        className="w-full py-2.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-indigo-500 to-pink-600 hover:from-indigo-600 hover:to-pink-700 border border-indigo-400/80 rounded-xl shadow-[0_2px_8px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                                                        className="w-full py-2.5 px-4 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 border border-indigo-400/70 rounded-xl shadow-[3px_3px_10px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                                                     >
                                                         {isSendingActionComm ? (
                                                             <i className="fas fa-spinner fa-spin text-xs" />
@@ -3259,7 +3173,7 @@ export default function PurchaseOrders() {
                                                                 type="button"
                                                                 onClick={handleActionEmail}
                                                                 disabled={isSendingActionComm || !actionSupplierEmail}
-                                                                className="px-4 py-1.5 text-xs font-bold text-white bg-gradient-to-b from-pink-500 to-pink-600 hover:from-pink-400 hover:to-pink-500 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                                                                className="px-4 py-1.5 text-xs font-bold text-white bg-pink-500 hover:bg-pink-600 border border-pink-400/70 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                                                             >
                                                                 {isSendingActionComm ? <i className="fas fa-spinner fa-spin" /> : <i className="fas fa-paper-plane text-[11px]" />}
                                                                 <span>{isSendingActionComm ? 'Sending...' : 'Resend via Gmail'}</span>
@@ -3269,6 +3183,112 @@ export default function PurchaseOrders() {
                                                 </details>
                                             </div>
                                         )}
+
+                                        {/* Payment Status Section */}
+                                        {(() => {
+                                            const paymentEligible = isPaymentEditableStatus(actionModalOrder.status);
+                                            const canToggleHere = paymentEligible && canUpdateStatus && pendingRowId !== actionModalOrder.id && !isSendingActionComm;
+                                            const modalReceiptUrl = actionModalOrder.document?.file_url || actionModalOrder.verification?.uploaded_file_url;
+                                            const hasModalReceipt = Boolean(actionModalOrder.document?.storage_path || modalReceiptUrl);
+
+                                            return (
+                                                <div className="bg-[#ebf0f7] dark:bg-[#12131b] rounded-2xl p-4 border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.28),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_4px_rgba(0,0,0,0.65)] space-y-3">
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <div>
+                                                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                                                <i className="fas fa-wallet text-pink-500" />
+                                                                Payment Status
+                                                            </span>
+                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                                                {hasModalReceipt
+                                                                    ? 'Payment receipt uploaded'
+                                                                    : 'No receipt uploaded — payment status can still be changed when Issued or Delivered'}
+                                                            </p>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-2">
+                                                            {hasModalReceipt ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setViewingDocData({
+                                                                            id: actionModalOrder.document?.id || actionModalOrder.verification?.id,
+                                                                            title: actionModalOrder.document?.title || `Receipt - PO #${actionModalOrder.po_number}`,
+                                                                            fileName: actionModalOrder.document?.file_name || `receipt_${actionModalOrder.po_number}.png`,
+                                                                            fileUrl: modalReceiptUrl,
+                                                                            storagePath: actionModalOrder.document?.storage_path,
+                                                                            fileType: actionModalOrder.document?.file_type,
+                                                                            poNumber: actionModalOrder.po_number,
+                                                                            supplierName: actionModalOrder.supplier_name,
+                                                                            totalAmount: actionModalOrder.total_amount,
+                                                                            notes: actionModalOrder.document?.notes || 'Uploaded payment receipt',
+                                                                            uploadedBy: actionModalOrder.document?.uploaded_by,
+                                                                        });
+                                                                        setIsDocViewerOpen(true);
+                                                                    }}
+                                                                    className="px-3 py-1.5 rounded-xl text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-[#f0f3f8] dark:bg-[#191a24] border border-emerald-200/80 dark:border-emerald-900/40 shadow-[2px_2px_5px_rgba(166,175,195,0.3),-2px_-2px_5px_rgba(255,255,255,0.85)] cursor-pointer hover:text-emerald-600 transition-all flex items-center gap-1.5"
+                                                                >
+                                                                    <i className="fas fa-file-invoice text-[10px]" />
+                                                                    <span>View Receipt</span>
+                                                                </button>
+                                                            ) : paymentEligible ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setReceiptModalPO(actionModalOrder);
+                                                                        setIsReceiptModalOpen(true);
+                                                                    }}
+                                                                    className="px-3 py-1.5 rounded-xl text-[11px] font-bold text-pink-600 dark:text-pink-400 bg-[#f0f3f8] dark:bg-[#191a24] border border-pink-200/80 dark:border-pink-900/40 shadow-[2px_2px_5px_rgba(166,175,195,0.3),-2px_-2px_5px_rgba(255,255,255,0.85)] cursor-pointer hover:text-pink-500 transition-all flex items-center gap-1.5"
+                                                                >
+                                                                    <i className="fas fa-upload text-[10px]" />
+                                                                    <span>Upload Receipt</span>
+                                                                </button>
+                                                            ) : null}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#e3e9f2] dark:bg-[#0e0f15] border border-slate-200/60 dark:border-white/[0.05]">
+                                                        <button
+                                                            type="button"
+                                                            disabled={!canToggleHere || !actionModalOrder.paid}
+                                                            onClick={() => handleTogglePaid(actionModalOrder, false)}
+                                                            className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                                                !actionModalOrder.paid
+                                                                    ? 'bg-[#f0f3f8] dark:bg-[#1a1b26] text-amber-600 dark:text-amber-400 border border-white/80 dark:border-white/[0.08] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[2px_2px_6px_rgba(0,0,0,0.6)] cursor-default'
+                                                                    : canToggleHere
+                                                                        ? 'text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer'
+                                                                        : 'text-slate-400 dark:text-slate-600 opacity-60 cursor-not-allowed'
+                                                            }`}
+                                                        >
+                                                            <i className={`fas ${!paymentEligible ? 'fa-lock' : 'fa-clock'} text-[11px]`} />
+                                                            <span>Unpaid</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={!canToggleHere || Boolean(actionModalOrder.paid)}
+                                                            onClick={() => handleTogglePaid(actionModalOrder, true)}
+                                                            className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                                                actionModalOrder.paid
+                                                                    ? 'bg-[#f0f3f8] dark:bg-[#1a1b26] text-emerald-600 dark:text-emerald-400 border border-white/80 dark:border-white/[0.08] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[2px_2px_6px_rgba(0,0,0,0.6)] cursor-default'
+                                                                    : canToggleHere
+                                                                        ? 'text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer'
+                                                                        : 'text-slate-400 dark:text-slate-600 opacity-60 cursor-not-allowed'
+                                                            }`}
+                                                        >
+                                                            <i className={`fas ${!paymentEligible ? 'fa-lock' : 'fa-check-circle'} text-[11px]`} />
+                                                            <span>Paid</span>
+                                                        </button>
+                                                    </div>
+
+                                                    {!paymentEligible && (
+                                                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                                            <i className="fas fa-lock text-[10px] text-amber-500" />
+                                                            <span>Available once purchase order status is Issued or Delivered.</span>
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            );
+                                        })()}
 
                                         {/* Status transition section */}
                                         <div className={`space-y-2.5 transition-opacity duration-200 ${isSendingActionComm ? 'opacity-50 pointer-events-none' : ''}`}>
@@ -3434,54 +3454,53 @@ export default function PurchaseOrders() {
                 order={digitalReceiptPO}
             />
 
-            {/* ocr modal */}
+            {/* receipt upload modal */}
             {isReceiptModalOpen && receiptModalPO && (<UploadReceiptModal
                 isOpen={isReceiptModalOpen}
                 onClose={() => setIsReceiptModalOpen(false)}
                 po={receiptModalPO}
-                initialVerificationId={receiptVerificationId}
-                isQueuedOrVerifying={verifyingPoIds.has(receiptModalPO.id)}
-                onStartVerification={handleStartVerification}
-                onEndVerification={handleEndVerification}
-                onQueueVerification={handleEnqueueVerification}
-                onMinimize={(job) => {
-                    updateActiveVerificationJob(job);
-                    setIsReceiptModalOpen(false);
-                }}
-                onSuccess={() => {
-                    fetchData({ silent: true });
+                onSuccess={(result) => {
+                    const poId = receiptModalPO.id;
+                    const updatedPaid = result?.paid ?? true;
+                    setPurchaseOrders(prev => prev.map(po => po.id === poId ? {
+                        ...po,
+                        paid: updatedPaid,
+                        document: result?.storagePath ? {
+                            id: result.documentId || `doc_${poId}`,
+                            title: `Receipt - ${po.po_number}`,
+                            file_name: `receipt_${po.po_number}`,
+                            file_url: result.fileUrl,
+                            storage_path: result.storagePath,
+                            file_type: 'receipt',
+                            notes: 'Uploaded payment receipt',
+                        } : po.document,
+                    } : po));
+                    setAllOrders(prev => prev.map(po => po.id === poId ? { ...po, paid: updatedPaid } : po));
+                    if (actionModalOrder && actionModalOrder.id === poId) {
+                        setActionModalOrder(prev => prev ? {
+                            ...prev,
+                            paid: updatedPaid,
+                            document: result?.storagePath ? {
+                                id: result.documentId || `doc_${poId}`,
+                                title: `Receipt - ${prev.po_number}`,
+                                file_name: `receipt_${prev.po_number}`,
+                                file_url: result.fileUrl,
+                                storage_path: result.storagePath,
+                                file_type: 'receipt',
+                                notes: 'Uploaded payment receipt',
+                            } : prev.document,
+                        } : null);
+                    }
+                    fetchData({ silent: true, refreshAll: true });
                 }}
             />)}
-
-            {/* verification indicator */}
-            <ReceiptProcessingIndicator
-                job={activeVerificationJob}
-                queue={receiptQueue}
-                onClick={handleOpenQueueItem}
-                onDismiss={() => {
-                    setActiveVerificationJob(null);
-                    setReceiptQueue([]);
-                }}
-                onClearCompleted={() => {
-                    setReceiptQueue(prev => prev.filter(q => q.status === 'queued' || q.status === 'processing'));
-                }}
-            />
 
             {/* doc viewer */}
             <DocumentViewerModal isOpen={isDocViewerOpen} onClose={() => {
                 setIsDocViewerOpen(false);
                 setViewingDocData(null);
             }} data={viewingDocData} />
-
-            {/* chart detail modal */}
-            <ChartDetailModal
-                isOpen={chartDetailModal.isOpen}
-                onClose={() => setChartDetailModal(prev => ({ ...prev, isOpen: false }))}
-                month={chartDetailModal.month}
-                monthIndex={chartDetailModal.monthIndex}
-                orders={chartDetailModal.orders}
-                totalAmount={chartDetailModal.totalAmount}
-            />
+            </div>
         </div>
     </SessionGuard>);
 }

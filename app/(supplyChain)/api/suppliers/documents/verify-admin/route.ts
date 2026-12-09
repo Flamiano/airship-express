@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { extractClientIp } from '../../../../lib/utils/clientIp';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || '';
 const serviceRoleKey =
@@ -166,6 +167,8 @@ export async function POST(req: NextRequest) {
         }
 
         // 2. Parse password & contractId
+        const clientIp = extractClientIp(req, session.ip_address);
+        const clientUserAgent = req.headers.get('user-agent') || session.user_agent || null;
         const body = await req.json().catch(() => ({}));
         const rawPassword = body?.password;
         const contractId = body?.contractId ? String(body.contractId) : 'unknown';
@@ -247,6 +250,8 @@ export async function POST(req: NextRequest) {
                         action: 'SOW_ADMIN_UNLOCK_FAILED',
                         module: 'Suppliers',
                         description: `Failed Admin password attempt unlocking SOW contract ${contractId} (${failed.attemptsRemaining} attempts remaining).`,
+                        ip_address: clientIp,
+                        user_agent: clientUserAgent,
                         created_at: new Date().toISOString(),
                     });
                 } catch {
@@ -286,6 +291,8 @@ export async function POST(req: NextRequest) {
                     action: 'SOW_ADMIN_UNLOCK_SUCCESS',
                     module: 'Suppliers',
                     description: `Unlocked SOW PDF preview (${contractId}) via Admin authorization (${matchedAdmin.email}).`,
+                    ip_address: clientIp,
+                    user_agent: clientUserAgent,
                     created_at: new Date().toISOString(),
                 });
             } catch {

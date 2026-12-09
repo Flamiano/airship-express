@@ -96,13 +96,15 @@ Your tasks:
    - Check the file name ("${fileName}") for supplementary context (PO numbers, document type, dates).
 
 2. METADATA & FIELD EXTRACTION:
-   - "document_type": e.g. "Official Receipt", "Tax Invoice", "Purchase Order", "Delivery Note", "Warehouse Facility Photo", "Parcel Shipping Label", "Equipment Photo", "Fleet Vehicle Photo", "Merchandise / Item Photo"
+   - "document_type": e.g. "Official Receipt", "Tax Invoice", "Purchase Order", "Delivery Receipt", "Proof of Delivery", "Quality Inspection", "Warehouse Facility Photo", "Parcel Shipping Label", "Equipment Photo", "Fleet Vehicle Photo", "Merchandise / Item Photo"
    - "detected_category": e.g. "documents", "photos", "Procurement", "Warehousing", "Inventory", "Fleet"
    - "item_identification": Name or subject of the item/character/product/equipment/scene depicted
    - "vendor_name": Merchant, supplier, brand, logistics provider, or manufacturer name if visible (e.g. "Petron", "ABC Logistics", "Shell")
-   - "reference_number": Any clearly visible printed PO#, Invoice#, Tracking#, Serial#, Barcode, Model#, or Batch# from the document or image. CRITICAL: If no reference code or barcode is visibly printed on the image, you MUST return null. NEVER invent synthetic codes.
-   - "date": Date if visible (e.g. "2026-08-22")
-   - "total_amount": Numerical price/cost amount in PHP as a number (e.g. 1715) or null if not applicable
+   - "reference_number": Primary clearly visible PO#, Invoice#, OR#, DR#, SI#, Tracking#, Serial#, Barcode, Model#, or Batch# from the document or image. CRITICAL: If no reference code or barcode is visibly printed on the image, you MUST return null. NEVER invent synthetic codes.
+   - "reference_numbers": Array of ALL visible reference codes printed on the document (PO#, Invoice#, OR#, DR#, SI#, Tracking#, Batch#, TIN). Empty array if none.
+   - "line_items": Array of key product/item names or service descriptions visibly listed on the receipt/document (up to 12 items). Empty array if none.
+   - "date": Date if visible normalized as YYYY-MM-DD (e.g. "2026-08-22") or null
+   - "total_amount": Numerical grand total / net amount due in PHP as a number (e.g. 1715.50) or null if not applicable
    - "quantity_estimate": Estimated count or quantity of items visible
    - "condition_status": Visual or order status (e.g. "Good Condition", "Ready for Pickup", "Delivered", "Damaged", "In Storage", "New / Sealed")
    - "summary": A clear 2-3 sentence description explaining what is depicted in the picture or document
@@ -121,6 +123,8 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
   "item_identification": "Item, character, or product name",
   "vendor_name": "Supplier or Brand if any",
   "reference_number": "PO-641123 or TRK20260522000014 or null",
+  "reference_numbers": ["PO-641123", "INV-8821"],
+  "line_items": ["Steel Bearing 6204", "Industrial Lubricant 1L"],
   "date": "2026-08-22",
   "total_amount": 1715,
   "quantity_estimate": "1 pc",
@@ -205,7 +209,7 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
             };
         }
 
-        // Generic stop words to prevent broad noisy matches
+        // Generic stop words to prevent broad noisy matches (including English prompt filler words)
         const GENERIC_STOP_WORDS = new Set([
             "receipt", "receipts", "official", "invoice", "invoices", "image", "images",
             "photo", "photos", "picture", "pictures", "screenshot", "document", "documents",
@@ -217,7 +221,9 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
             "portrait", "graphic", "design", "digital", "high-contrast", "media",
             "student", "students", "school", "uniform", "uniforms", "people", "person", "man", "woman",
             "boy", "girl", "child", "children", "family", "face", "selfie", "clothes", "medals", "ribbons",
-            "grad", "graduation", "event", "party", "food", "animal", "pet", "dog", "cat", "friend", "friends"
+            "grad", "graduation", "event", "party", "food", "animal", "pet", "dog", "cat", "friend", "friends",
+            "search", "database", "with", "from", "this", "that", "find", "match", "using", "please",
+            "show", "look", "about", "record", "records", "here", "the", "and", "for", "are", "was", "total"
         ]);
 
         // Clean file name and strip Windows/browser duplicate suffixes like " (5)" or " - Copy"
@@ -228,22 +234,38 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
             .trim();
 
         const extractedPoPatterns = (
-            fileName.match(/\b(?:PO|PR|INV|TRK|BATCH|ORD)[-_ ]?[A-Za-z0-9]+\b/gi) || []
+            fileName.match(/\b(?:PO|PR|INV|OR|DR|SI|TRK|BATCH|ORD)[-_ ]?[A-Za-z0-9]+\b/gi) || []
         ).map((s: string) => s.trim());
         const extractedNumbers = (fileName.match(/\b\d{4,}\b/g) || []).map((s: string) => s.trim());
 
-        // Fill reference_number from file name if AI didn't catch it
+        const ocrRefMatches = parsedAnalysis.ocr_text
+            ? (String(parsedAnalysis.ocr_text).match(/\b(?:PO|PR|INV|OR|DR|SI|TRK|BATCH|ORD|TIN)[-_ #:]*[A-Za-z0-9-]{4,}\b/gi) || []).map((s: string) => s.trim())
+            : [];
+
+        // Fill reference_number from file name or OCR if AI didn't catch it
         if (!parsedAnalysis.reference_number && extractedPoPatterns.length > 0) {
             parsedAnalysis.reference_number = extractedPoPatterns[0];
         }
-
-        // Extract reference numbers from OCR text if any
-        if (!parsedAnalysis.reference_number && parsedAnalysis.ocr_text) {
-            const ocrPoMatch = parsedAnalysis.ocr_text.match(/\b(?:PO|PR|INV|TRK|BATCH|ORD)[-_ ]?[A-Za-z0-9]{4,}\b/i);
-            if (ocrPoMatch) {
-                parsedAnalysis.reference_number = ocrPoMatch[0].trim();
-            }
+        if (!parsedAnalysis.reference_number && ocrRefMatches.length > 0) {
+            parsedAnalysis.reference_number = ocrRefMatches[0];
         }
+
+        const aiRefList = Array.isArray(parsedAnalysis.reference_numbers)
+            ? parsedAnalysis.reference_numbers
+            : [];
+
+        const highPriorityRefTerms = Array.from(new Set([
+            parsedAnalysis.reference_number,
+            ...aiRefList,
+            ...extractedPoPatterns,
+            ...ocrRefMatches,
+            ...extractedNumbers
+        ])).filter((term): term is string => {
+            if (!term || typeof term !== "string") return false;
+            const clean = term.trim();
+            if (/^\d{1,3}$/.test(clean)) return false;
+            return clean.length >= 4 && !GENERIC_STOP_WORDS.has(clean.toLowerCase());
+        });
 
         // Tokenize filename, ignoring short pure numbers < 4 digits and generic stop words
         const nameTokens = normalizedBaseName
@@ -254,24 +276,15 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
                 return t.length >= 3 && !GENERIC_STOP_WORDS.has(t.toLowerCase());
             });
 
-        const highPriorityRefTerms = Array.from(new Set([
-            parsedAnalysis.reference_number,
-            ...extractedPoPatterns,
-            ...extractedNumbers
-        ])).filter((term): term is string => {
-            if (!term || typeof term !== "string") return false;
-            const clean = term.trim();
-            if (/^\d{1,3}$/.test(clean)) return false;
-            return clean.length >= 3 && !GENERIC_STOP_WORDS.has(clean.toLowerCase());
-        });
-
-        // Extract sub-tokens from item_identification
-        const itemTokens = (parsedAnalysis.item_identification || "")
-            .split(/[-_\s.,+()]+/)
-            .map((t: string) => t.trim())
+        // Extract sub-tokens from item_identification and line_items
+        const rawLineItems = Array.isArray(parsedAnalysis.line_items) ? parsedAnalysis.line_items : [];
+        const lineItemTokens = [parsedAnalysis.item_identification || "", ...rawLineItems]
+            .join(" ")
+            .split(/[-_\s.,+()/]+/)
+            .map((t: string) => t.trim().toLowerCase())
             .filter((t: string) => {
                 if (/^\d{1,3}$/.test(t)) return false;
-                return t.length >= 4 && !GENERIC_STOP_WORDS.has(t.toLowerCase());
+                return t.length >= 3 && !GENERIC_STOP_WORDS.has(t);
             });
 
         // Extract sub-tokens from visual_objects (Google Lens visual object tags)
@@ -302,32 +315,17 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
             }
         });
 
-        // Add user prompt tokens if user entered text search alongside or instead
-        const promptTokens: string[] = [];
-        if (userPrompt && typeof userPrompt === "string") {
-            userPrompt.split(/[-_\s.,+()]+/).forEach((pt: string) => {
+        // Add user prompt tokens ONLY if user entered explicit custom notes
+        const explicitPromptTokens: string[] = [];
+        const trimmedUserPrompt = typeof userPrompt === "string" ? userPrompt.trim() : "";
+        if (trimmedUserPrompt) {
+            trimmedUserPrompt.split(/[-_\s.,+()]+/).forEach((pt: string) => {
                 const cleanPt = pt.trim();
                 if (cleanPt.length >= 3 && !GENERIC_STOP_WORDS.has(cleanPt.toLowerCase()) && !/^\d{1,3}$/.test(cleanPt)) {
-                    promptTokens.push(cleanPt);
+                    explicitPromptTokens.push(cleanPt);
                 }
             });
         }
-
-        const searchTerms = Array.from(new Set([
-            ...highPriorityRefTerms,
-            parsedAnalysis.vendor_name,
-            ...nameTokens,
-            ...itemTokens,
-            ...visualObjectTokens,
-            ...keywordTokens,
-            ...promptTokens,
-        ])).filter((term): term is string => {
-            if (!term || typeof term !== "string") return false;
-            const clean = term.trim();
-            const lower = clean.toLowerCase();
-            if (/^\d{1,3}$/.test(clean)) return false;
-            return clean.length >= 3 && !GENERIC_STOP_WORDS.has(lower) && !lower.startsWith("image-removebg");
-        });
 
         const isGenericBaseName = GENERIC_STOP_WORDS.has(normalizedBaseName.toLowerCase()) || 
             normalizedBaseName.toLowerCase().startsWith("image-removebg") ||
@@ -339,10 +337,18 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
         let matchedDocumentsList: any[] = [];
         const seenCandidateDocs = new Map<string, any>();
 
-        const getDocPublicUrl = (storagePath?: string | null) => {
-            if (!storagePath) return "";
+        const getDocPublicUrl = (doc: { file_url?: string | null; storage_path?: string | null; supplier_id?: any; supplier?: any }) => {
+            if (doc.file_url && /^(https?:\/\/|data:|blob:)/i.test(doc.file_url.trim())) {
+                return doc.file_url.trim();
+            }
+            const storagePath = (doc.storage_path || "").trim();
+            if (!storagePath || storagePath.toLowerCase() === "pending" || storagePath.toLowerCase().startsWith("pending/")) {
+                return "";
+            }
             try {
-                const { data } = supabaseAdmin.storage.from("documents").getPublicUrl(storagePath);
+                const isSupplierDoc = storagePath.startsWith("suppliers/") || Boolean(doc.supplier_id) || Boolean(doc.supplier);
+                const bucket = isSupplierDoc ? "supplier_documents" : "documents";
+                const { data } = supabaseAdmin.storage.from(bucket).getPublicUrl(storagePath);
                 return data?.publicUrl || "";
             } catch {
                 return "";
@@ -388,300 +394,445 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
         };
 
         // GOOGLE LENS DOCUMENT SEARCH:
-        // Search public.supplier_documents across ALL matching columns including:
-        // file_name, title, document_type, category, supplier, po_number, parcel_batch, uploaded_by, notes, "Price", and "extracted" (jsonb)
+        // Fetch candidate pool in parallel + targeted reference lookup, then run normalized multi-signal scoring
         if (isSearchDocMode) {
             try {
-                // Pass 1: High Priority Reference / PO / Tracking Numbers
-                if (highPriorityRefTerms.length > 0) {
-                    for (const poRef of highPriorityRefTerms) {
-                        const cleanPo = poRef.trim();
-                        if (cleanPo.length < 3 || /^\d{1,3}$/.test(cleanPo)) continue;
+                const sanitizedRefs = highPriorityRefTerms
+                    .map((t) => t.replace(/[,()"%]/g, "").trim())
+                    .filter((t) => t.length >= 4)
+                    .slice(0, 6);
 
-                        const orQuery = [
-                            `po_number.ilike.%${cleanPo}%`,
-                            `file_name.ilike.%${cleanPo}%`,
-                            `title.ilike.%${cleanPo}%`,
-                            `parcel_batch.ilike.%${cleanPo}%`,
-                            `notes.ilike.%${cleanPo}%`,
-                            `extracted->>po_number.ilike.%${cleanPo}%`,
-                            `extracted->>text.ilike.%${cleanPo}%`
-                        ].join(",");
+                const sanitizedKeywords = Array.from(
+                    new Set(
+                        [
+                            parsedAnalysis.vendor_name,
+                            ...keywordTokens,
+                            ...visualObjectTokens,
+                            ...explicitPromptTokens,
+                        ]
+                            .filter((t): t is string => typeof t === "string")
+                            .map((t) => t.replace(/[,()"%]/g, "").trim())
+                            .filter((t) => t.length >= 4 && !GENERIC_STOP_WORDS.has(t.toLowerCase()))
+                    )
+                ).slice(0, 5);
 
-                        const { data: refDocs } = await supabaseAdmin
+                const refPromise = sanitizedRefs.length > 0
+                    ? (() => {
+                        const refClauses: string[] = [];
+                        for (const ref of sanitizedRefs) {
+                            refClauses.push(`po_number.ilike.%${ref}%`);
+                            refClauses.push(`file_name.ilike.%${ref}%`);
+                            refClauses.push(`title.ilike.%${ref}%`);
+                            refClauses.push(`extracted_text.ilike.%${ref}%`);
+                        }
+                        return supabaseAdmin
                             .from("supplier_documents")
                             .select("*")
-                            .or(orQuery)
+                            .or(refClauses.join(","))
                             .order("created_at", { ascending: false })
-                            .limit(5);
+                            .limit(25);
+                    })()
+                    : Promise.resolve({ data: [] as any[] });
 
-                        if (refDocs && refDocs.length > 0) {
-                            refDocs.forEach(addCandidateDoc);
+                const keywordFallbackPromise = sanitizedKeywords.length > 0
+                    ? (() => {
+                        const kwClauses: string[] = [];
+                        for (const kw of sanitizedKeywords) {
+                            kwClauses.push(`supplier.ilike.%${kw}%`);
+                            kwClauses.push(`title.ilike.%${kw}%`);
+                            kwClauses.push(`file_name.ilike.%${kw}%`);
+                            kwClauses.push(`extracted_text.ilike.%${kw}%`);
                         }
-                    }
-                }
-
-                // Pass 2: Extracted OCR Text & Description Search (Google Lens Content & Visual search)
-                const contentSearchTerms = Array.from(new Set([
-                    ...keywordTokens,
-                    ...visualObjectTokens,
-                    ...promptTokens,
-                ])).slice(0, 6);
-
-                for (const cTerm of contentSearchTerms) {
-                    const cleanTerm = cTerm.trim();
-                    if (cleanTerm.length < 3 || GENERIC_STOP_WORDS.has(cleanTerm.toLowerCase())) continue;
-
-                    const orQuery = [
-                        `extracted->>text.ilike.%${cleanTerm}%`,
-                        `extracted->>description.ilike.%${cleanTerm}%`,
-                        `extracted->>summary.ilike.%${cleanTerm}%`,
-                        `title.ilike.%${cleanTerm}%`,
-                        `file_name.ilike.%${cleanTerm}%`,
-                        `notes.ilike.%${cleanTerm}%`,
-                        `supplier.ilike.%${cleanTerm}%`
-                    ].join(",");
-
-                    const { data: contentDocs } = await supabaseAdmin
-                        .from("supplier_documents")
-                        .select("*")
-                        .or(orQuery)
-                        .order("created_at", { ascending: false })
-                        .limit(5);
-
-                    if (contentDocs && contentDocs.length > 0) {
-                        contentDocs.forEach(addCandidateDoc);
-                    }
-                }
-
-                // Pass 3: Supplier / Vendor Name Search
-                if (parsedAnalysis.vendor_name) {
-                    const cleanVendor = parsedAnalysis.vendor_name.trim();
-                    if (cleanVendor.length >= 3 && !GENERIC_STOP_WORDS.has(cleanVendor.toLowerCase())) {
-                        const orQuery = [
-                            `supplier.ilike.%${cleanVendor}%`,
-                            `extracted->>vendor_name.ilike.%${cleanVendor}%`,
-                            `title.ilike.%${cleanVendor}%`,
-                            `file_name.ilike.%${cleanVendor}%`
-                        ].join(",");
-
-                        const { data: vendorDocs } = await supabaseAdmin
+                        return supabaseAdmin
                             .from("supplier_documents")
                             .select("*")
-                            .or(orQuery)
+                            .or(kwClauses.join(","))
                             .order("created_at", { ascending: false })
-                            .limit(4);
+                            .limit(25);
+                    })()
+                    : Promise.resolve({ data: [] as any[] });
 
-                        if (vendorDocs && vendorDocs.length > 0) {
-                            vendorDocs.forEach(addCandidateDoc);
+                const [recentDocsRes, suppliersRes, extraRefRes, extraKwRes] = await Promise.all([
+                    supabaseAdmin
+                        .from("supplier_documents")
+                        .select("*")
+                        .order("created_at", { ascending: false })
+                        .limit(300),
+                    supabaseAdmin.from("suppliers").select("id, name"),
+                    refPromise,
+                    keywordFallbackPromise,
+                ]);
+
+                (recentDocsRes.data || []).forEach(addCandidateDoc);
+                (extraRefRes.data || []).forEach(addCandidateDoc);
+                (extraKwRes.data || []).forEach(addCandidateDoc);
+
+                // Resolve linked supplier names & scoped purchase_orders only for referenced purchase_id values
+                const supplierNameById = new Map<number, string>();
+                (suppliersRes.data || []).forEach((s: any) => {
+                    if (s.id && s.name) supplierNameById.set(Number(s.id), String(s.name));
+                });
+
+                const referencedPurchaseIds = Array.from(
+                    new Set(
+                        Array.from(seenCandidateDocs.values())
+                            .map((d: any) => d.purchase_id)
+                            .filter((id: any): id is string => typeof id === "string" && id.trim().length > 0)
+                    )
+                );
+
+                const poInfoById = new Map<string, { po_number?: string; supplier_name?: string }>();
+                if (referencedPurchaseIds.length > 0) {
+                    const { data: posData } = await supabaseAdmin
+                        .from("purchase_orders")
+                        .select("id, po_number, supplier_name")
+                        .in("id", referencedPurchaseIds);
+                    (posData || []).forEach((p: any) => {
+                        if (p.id) poInfoById.set(String(p.id), p);
+                    });
+                }
+
+                // Helpers for accurate normalized matching
+                const normalizeAlnum = (val?: string | null) =>
+                    String(val || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+                const flattenExtractedData = (obj: any): string => {
+                    if (!obj) return "";
+                    if (typeof obj === "string") return obj;
+                    if (Array.isArray(obj)) return obj.map(flattenExtractedData).join(" ");
+                    if (typeof obj === "object") {
+                        return Object.values(obj).map(flattenExtractedData).join(" ");
+                    }
+                    return String(obj);
+                };
+
+                const isNearTokenMatch = (a: string, b: string): boolean => {
+                    if (a === b) return true;
+                    if (a.length < 6 || b.length < 6 || Math.abs(a.length - b.length) > 1) return false;
+                    // Bounded 1-edit tolerance (substitution, insertion, deletion) for long OCR tokens
+                    let i = 0;
+                    let j = 0;
+                    let edits = 0;
+                    while (i < a.length && j < b.length) {
+                        if (a[i] === b[j]) {
+                            i++;
+                            j++;
+                        } else {
+                            edits++;
+                            if (edits > 1) return false;
+                            if (a.length > b.length) i++;
+                            else if (b.length > a.length) j++;
+                            else {
+                                i++;
+                                j++;
+                            }
                         }
                     }
-                }
+                    return edits + (a.length - i) + (b.length - j) <= 1;
+                };
 
-                // Pass 4: File Name Match (with duplicate-awareness)
-                if (normalizedBaseName.length >= 4 && !isGenericBaseName && !/^\d+$/.test(normalizedBaseName)) {
-                    const { data: fileNameMatches } = await supabaseAdmin
-                        .from("supplier_documents")
-                        .select("*")
-                        .or(`file_name.ilike.%${fileName}%,file_name.ilike.%${rawBaseName}%,title.ilike.%${rawBaseName}%`)
-                        .order("created_at", { ascending: false })
-                        .limit(5);
+                const parseNumericAmounts = (val: any): number[] => {
+                    if (val === null || val === undefined) return [];
+                    const matches = String(val).replace(/,/g, "").match(/\d+(?:\.\d+)?/g) || [];
+                    return matches
+                        .map((m) => parseFloat(m))
+                        .filter((n) => !Number.isNaN(n) && n > 0);
+                };
 
-                    if (fileNameMatches && fileNameMatches.length > 0) {
-                        fileNameMatches.forEach(addCandidateDoc);
-                    }
-                }
+                const targetRefsAlnum = Array.from(
+                    new Set(highPriorityRefTerms.map((r) => normalizeAlnum(r)).filter((r) => r.length >= 4))
+                );
 
-                // Pass 5: Broad Multi-Column Search across all search terms
-                for (const term of searchTerms.slice(0, 8)) {
-                    const cleanTerm = term.trim();
-                    const lowerTerm = cleanTerm.toLowerCase();
-                    if (
-                        cleanTerm.length < 4 ||
-                        /^\d+$/.test(cleanTerm) ||
-                        GENERIC_STOP_WORDS.has(lowerTerm) ||
-                        lowerTerm.startsWith("image-removebg") ||
-                        lowerTerm.startsWith("screenshot")
-                    ) continue;
+                const uploadedOcrTokens = Array.from(
+                    new Set(
+                        [
+                            ...(String(parsedAnalysis.ocr_text || "")
+                                .toLowerCase()
+                                .split(/[^a-z0-9]+/)
+                                .filter((w) => w.length >= 3 && !GENERIC_STOP_WORDS.has(w))),
+                            ...lineItemTokens,
+                        ]
+                    )
+                );
 
-                    const hyphenTerm = cleanTerm.replace(/\s+/g, "-");
-                    const orQuery = [
-                        `file_name.ilike.%${cleanTerm}%`,
-                        `title.ilike.%${cleanTerm}%`,
-                        `supplier.ilike.%${cleanTerm}%`,
-                        `parcel_batch.ilike.%${cleanTerm}%`,
-                        `notes.ilike.%${cleanTerm}%`,
-                        `Price.ilike.%${cleanTerm}%`,
-                        `extracted->>text.ilike.%${cleanTerm}%`,
-                        `extracted->>description.ilike.%${cleanTerm}%`,
-                        `extracted->>summary.ilike.%${cleanTerm}%`
-                    ].join(",");
+                const targetAmountNum =
+                    parsedAnalysis.total_amount !== undefined && parsedAnalysis.total_amount !== null
+                        ? parseFloat(String(parsedAnalysis.total_amount).replace(/[^0-9.]/g, ""))
+                        : NaN;
 
-                    const { data: docMatches } = await supabaseAdmin
-                        .from("supplier_documents")
-                        .select("*")
-                        .or(orQuery)
-                        .order("created_at", { ascending: false })
-                        .limit(4);
+                const targetDateIso =
+                    typeof parsedAnalysis.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(parsedAnalysis.date.trim())
+                        ? parsedAnalysis.date.trim().slice(0, 10)
+                        : null;
 
-                    if (docMatches && docMatches.length > 0) {
-                        docMatches.forEach(addCandidateDoc);
-                    }
-                }
+                const targetDocType = String(parsedAnalysis.document_type || "").toLowerCase().trim();
+                const hasMinimalOcr = String(parsedAnalysis.ocr_text || "").trim().length < 25;
 
-                // INTELLIGENT GOOGLE LENS SCORING & DISAMBIGUATION:
-                // Evaluates each candidate document against OCR text, visual description, PO, supplier, price, and filename.
-                // Breaks ties and prevents false matches when documents have identical filenames!
+                const visualQueryTokens = Array.from(
+                    new Set(
+                        [
+                            ...visualObjectTokens,
+                            ...String(parsedAnalysis.item_identification || "")
+                                .toLowerCase()
+                                .split(/[^a-z0-9]+/)
+                                .filter((w) => w.length >= 3 && !GENERIC_STOP_WORDS.has(w)),
+                            ...String(parsedAnalysis.visual_description || "")
+                                .toLowerCase()
+                                .split(/[^a-z0-9]+/)
+                                .filter((w) => w.length >= 4 && !GENERIC_STOP_WORDS.has(w)),
+                            ...keywordTokens.map((k) => k.toLowerCase()),
+                        ]
+                    )
+                );
+
                 const scoredDocs: any[] = [];
 
                 for (const doc of Array.from(seenCandidateDocs.values())) {
                     if (!canUserAccessDoc(doc)) continue;
+
                     let score = 0;
                     const matchedCriteria: { label: string; inserted_value: string; matched_value: string }[] = [];
                     const matchReasons: string[] = [];
 
                     const docExtracted = doc.extracted || {};
-                    const docText = (docExtracted.text || "").toLowerCase();
-                    const docDesc = (docExtracted.description || docExtracted.summary || "").toLowerCase();
-                    const docObjects = Array.isArray(docExtracted.visual_objects) ? docExtracted.visual_objects.map((o: any) => String(o).toLowerCase()) : [];
-                    const docPo = (doc.po_number || docExtracted.po_number || "").toLowerCase();
-                    const docSupplier = (doc.supplier || docExtracted.vendor_name || "").toLowerCase();
-                    const docFileName = (doc.file_name || "").toLowerCase();
-                    const docTitle = (doc.title || "").toLowerCase();
-                    const docPrice = doc.Price || docExtracted.price || null;
-                    const docNotes = (doc.notes || "").toLowerCase();
+                    const linkedPo = doc.purchase_id ? poInfoById.get(String(doc.purchase_id)) : undefined;
+                    const resolvedSupplierName =
+                        doc.supplier ||
+                        (doc.supplier_id ? supplierNameById.get(Number(doc.supplier_id)) : undefined) ||
+                        linkedPo?.supplier_name ||
+                        docExtracted.vendor_name ||
+                        "";
+                    const resolvedPoNumber = doc.po_number || linkedPo?.po_number || docExtracted.po_number || "";
 
-                    // 1. PO / Reference Number Match (+35 pts)
-                    if (parsedAnalysis.reference_number) {
-                        const targetRef = parsedAnalysis.reference_number.toLowerCase();
-                        if (docPo && (docPo.includes(targetRef) || targetRef.includes(docPo))) {
-                            score += 35;
+                    const combinedDocText = [
+                        docExtracted.text,
+                        doc.extracted_text,
+                        flattenExtractedData(doc.extracted_data),
+                        docExtracted.description,
+                        docExtracted.summary,
+                        doc.notes,
+                        doc.title,
+                        doc.file_name,
+                        resolvedPoNumber,
+                        resolvedSupplierName,
+                    ]
+                        .filter(Boolean)
+                        .join(" ")
+                        .toLowerCase();
+
+                    const combinedDocAlnum = normalizeAlnum(combinedDocText);
+                    const docTitleLower = String(doc.title || "").toLowerCase();
+                    const docFileNameLower = String(doc.file_name || "").toLowerCase();
+                    const docDescLower = String(docExtracted.description || docExtracted.summary || "").toLowerCase();
+                    const docObjectsLower = Array.isArray(docExtracted.visual_objects)
+                        ? docExtracted.visual_objects.map((o: any) => String(o).toLowerCase())
+                        : [];
+
+                    // 1. Alphanumeric-normalized reference / PO matching (up to 45 pts)
+                    if (targetRefsAlnum.length > 0) {
+                        const docPoAlnum = normalizeAlnum(resolvedPoNumber);
+                        const docFileAlnum = normalizeAlnum(doc.file_name);
+                        let bestRefPts = 0;
+                        let matchedRefDisplay = "";
+
+                        for (const refAlnum of targetRefsAlnum) {
+                            if (docPoAlnum && (docPoAlnum === refAlnum || docPoAlnum.includes(refAlnum) || refAlnum.includes(docPoAlnum))) {
+                                bestRefPts = Math.max(bestRefPts, 45);
+                                matchedRefDisplay = resolvedPoNumber;
+                            } else if (docFileAlnum && docFileAlnum.includes(refAlnum)) {
+                                bestRefPts = Math.max(bestRefPts, 38);
+                                matchedRefDisplay = doc.file_name;
+                            } else if (combinedDocAlnum.includes(refAlnum)) {
+                                bestRefPts = Math.max(bestRefPts, 34);
+                                matchedRefDisplay = parsedAnalysis.reference_number || refAlnum;
+                            }
+                        }
+
+                        if (bestRefPts > 0) {
+                            score += bestRefPts;
                             matchedCriteria.push({
-                                label: "PO / Reference Number",
-                                inserted_value: parsedAnalysis.reference_number,
-                                matched_value: doc.po_number || docExtracted.po_number,
+                                label: "PO / Reference Code",
+                                inserted_value: parsedAnalysis.reference_number || highPriorityRefTerms[0],
+                                matched_value: matchedRefDisplay,
                             });
-                            matchReasons.push(`PO #${doc.po_number || docExtracted.po_number}`);
-                        } else if (docText.includes(targetRef) || docFileName.includes(targetRef)) {
-                            score += 25;
+                            matchReasons.push(`Ref #${matchedRefDisplay}`);
+                        }
+                    }
+
+                    // 2. Deduplicated OCR + line-item token overlap (up to 30 pts)
+                    if (uploadedOcrTokens.length > 0 && combinedDocText) {
+                        const docWordSet = new Set(
+                            combinedDocText.split(/[^a-z0-9]+/).filter((w) => w.length >= 3)
+                        );
+                        const docWordsArray = Array.from(docWordSet);
+                        const matchedOcr: string[] = [];
+
+                        for (const tok of uploadedOcrTokens) {
+                            if (docWordSet.has(tok) || (tok.length >= 6 && docWordsArray.some((dw) => isNearTokenMatch(tok, dw)))) {
+                                matchedOcr.push(tok);
+                            }
+                        }
+
+                        if (matchedOcr.length > 0) {
+                            const overlapRatio = matchedOcr.length / Math.max(1, Math.min(uploadedOcrTokens.length, 15));
+                            const ocrPts = Math.min(30, Math.round(overlapRatio * 24) + Math.min(6, matchedOcr.length * 2));
+                            score += ocrPts;
                             matchedCriteria.push({
-                                label: "Reference in Text/File",
-                                inserted_value: parsedAnalysis.reference_number,
+                                label: "OCR & Line-Item Text",
+                                inserted_value: matchedOcr.slice(0, 4).join(", "),
+                                matched_value: `${matchedOcr.length} matching token${matchedOcr.length > 1 ? "s" : ""}`,
+                            });
+                            matchReasons.push(`OCR match (${matchedOcr.slice(0, 2).join(", ")})`);
+                        }
+                    }
+
+                    // 3. Supplier / Vendor match (up to 20 pts)
+                    if (parsedAnalysis.vendor_name) {
+                        const targetVendor = String(parsedAnalysis.vendor_name).toLowerCase().trim();
+                        const docSupplierLower = resolvedSupplierName.toLowerCase().trim();
+                        if (targetVendor.length >= 3) {
+                            if (docSupplierLower && (docSupplierLower === targetVendor || docSupplierLower.includes(targetVendor) || targetVendor.includes(docSupplierLower))) {
+                                score += 20;
+                                matchedCriteria.push({
+                                    label: "Supplier / Vendor",
+                                    inserted_value: parsedAnalysis.vendor_name,
+                                    matched_value: resolvedSupplierName,
+                                });
+                                matchReasons.push(`Supplier "${resolvedSupplierName}"`);
+                            } else if (combinedDocText.includes(targetVendor)) {
+                                score += 14;
+                                matchedCriteria.push({
+                                    label: "Vendor Mentioned",
+                                    inserted_value: parsedAnalysis.vendor_name,
+                                    matched_value: "Found in document text",
+                                });
+                                matchReasons.push(`Vendor in text: ${parsedAnalysis.vendor_name}`);
+                            }
+                        }
+                    }
+
+                    // 4. Exact numeric price / amount match (15 pts, prevents substring traps like 50 vs 1500)
+                    if (!Number.isNaN(targetAmountNum) && targetAmountNum > 0) {
+                        const candidateAmounts = [
+                            ...parseNumericAmounts(doc.Price),
+                            ...parseNumericAmounts(docExtracted.price),
+                            ...parseNumericAmounts(docExtracted.total_amount),
+                        ];
+                        const tolerance = Math.max(1, targetAmountNum * 0.005);
+                        const matchedAmt = candidateAmounts.find((amt) => Math.abs(amt - targetAmountNum) <= tolerance);
+                        if (matchedAmt !== undefined) {
+                            score += 15;
+                            matchedCriteria.push({
+                                label: "Total Amount",
+                                inserted_value: `₱${targetAmountNum.toLocaleString()}`,
+                                matched_value: `₱${matchedAmt.toLocaleString()}`,
+                            });
+                            matchReasons.push(`Amount ₱${matchedAmt.toLocaleString()}`);
+                        }
+                    }
+
+                    // 5. Date match (8 pts)
+                    if (targetDateIso) {
+                        const docCreatedDate = doc.created_at ? String(doc.created_at).slice(0, 10) : "";
+                        if (docCreatedDate === targetDateIso || combinedDocText.includes(targetDateIso)) {
+                            score += 8;
+                            matchedCriteria.push({
+                                label: "Document Date",
+                                inserted_value: targetDateIso,
+                                matched_value: docCreatedDate === targetDateIso ? docCreatedDate : "Found in text",
+                            });
+                            matchReasons.push(`Date ${targetDateIso}`);
+                        }
+                    }
+
+                    // 6. Document type match (6 pts)
+                    if (targetDocType && doc.document_type) {
+                        const docTypeLower = String(doc.document_type).toLowerCase();
+                        const typeWords = targetDocType.split(/\s+/).filter((w) => w.length >= 4 && !GENERIC_STOP_WORDS.has(w));
+                        if (docTypeLower.includes(targetDocType) || targetDocType.includes(docTypeLower) || typeWords.some((tw) => docTypeLower.includes(tw))) {
+                            score += 6;
+                        }
+                    }
+
+                    // 7. Visual object & description overlap (up to 30 pts if minimal/no OCR, else up to 15 pts)
+                    let matchedVisually = false;
+                    if (visualQueryTokens.length > 0) {
+                        const matchedVis = visualQueryTokens.filter(
+                            (vt) =>
+                                docDescLower.includes(vt) ||
+                                docTitleLower.includes(vt) ||
+                                docObjectsLower.some((o: string) => o.includes(vt))
+                        );
+                        if (matchedVis.length > 0) {
+                            matchedVisually = true;
+                            const maxVisPts = hasMinimalOcr ? 30 : 15;
+                            const stepVis = hasMinimalOcr ? 10 : 5;
+                            const visPts = Math.min(maxVisPts, matchedVis.length * stepVis);
+                            score += visPts;
+                            matchedCriteria.push({
+                                label: "Visual Content",
+                                inserted_value: matchedVis.slice(0, 3).join(", "),
+                                matched_value: "Visual & title match",
+                            });
+                            matchReasons.push(`Visual: ${matchedVis.slice(0, 2).join(", ")}`);
+                        }
+                    }
+
+                    // 8. Non-generic filename match (12 pts, strictly skipped when filename is generic)
+                    if (!isGenericBaseName && normalizedBaseName.length >= 4) {
+                        const cleanBase = normalizedBaseName.toLowerCase();
+                        const docBaseName = docFileNameLower.replace(/\.[^/.]+$/, "");
+                        if (docFileNameLower.includes(cleanBase) || (docBaseName.length >= 4 && cleanBase.includes(docBaseName)) || docTitleLower.includes(cleanBase)) {
+                            score += 12;
+                            matchedCriteria.push({
+                                label: "File Name",
+                                inserted_value: fileName,
                                 matched_value: doc.file_name,
                             });
-                            matchReasons.push(`Ref #${parsedAnalysis.reference_number}`);
+                            matchReasons.push(`Filename "${doc.file_name}"`);
                         }
                     }
 
-                    // 2. Extracted OCR Text Match (+35 pts)
-                    if (parsedAnalysis.ocr_text && docText) {
-                        const ocrWords = parsedAnalysis.ocr_text
-                            .toLowerCase()
-                            .split(/\s+/)
-                            .filter((w: string) => w.length >= 4 && !GENERIC_STOP_WORDS.has(w));
-                        const matchedOcrWords = ocrWords.filter((w: string) => docText.includes(w));
-                        if (matchedOcrWords.length > 0) {
-                            const bonus = Math.min(35, matchedOcrWords.length * 8);
-                            score += bonus;
+                    // 9. Explicit user hint tokens (up to 15 pts)
+                    if (explicitPromptTokens.length > 0) {
+                        const matchedPrompt = explicitPromptTokens.filter((pt) => combinedDocText.includes(pt.toLowerCase()));
+                        if (matchedPrompt.length > 0) {
+                            score += Math.min(15, matchedPrompt.length * 6);
                             matchedCriteria.push({
-                                label: "Extracted OCR Text",
-                                inserted_value: matchedOcrWords.slice(0, 3).join(", "),
-                                matched_value: "Found in document text",
-                            });
-                            matchReasons.push(`OCR text match: "${matchedOcrWords.slice(0, 2).join(' ')}"`);
-                        }
-                    }
-
-                    // 3. Visual Description & Object Match (+30 pts - Google Lens Photo Match)
-                    const visualTerms = [...visualObjectTokens, ...(parsedAnalysis.item_identification ? [parsedAnalysis.item_identification.toLowerCase()] : [])];
-                    const matchedVisual = visualTerms.filter(vt => 
-                        docDesc.includes(vt) || docObjects.some((o: string) => o.includes(vt)) || docTitle.includes(vt)
-                    );
-                    if (matchedVisual.length > 0) {
-                        const bonus = Math.min(30, matchedVisual.length * 10);
-                        score += bonus;
-                        matchedCriteria.push({
-                            label: "Visual Content Match",
-                            inserted_value: matchedVisual.slice(0, 3).join(", "),
-                            matched_value: "Visual match in document photo",
-                        });
-                        matchReasons.push(`Visual match: ${matchedVisual.slice(0, 2).join(', ')}`);
-                    }
-
-                    // 4. Supplier / Vendor Match (+25 pts)
-                    if (parsedAnalysis.vendor_name) {
-                        const targetVendor = parsedAnalysis.vendor_name.toLowerCase();
-                        if (docSupplier && (docSupplier.includes(targetVendor) || targetVendor.includes(docSupplier))) {
-                            score += 25;
-                            matchedCriteria.push({
-                                label: "Supplier / Vendor",
-                                inserted_value: parsedAnalysis.vendor_name,
-                                matched_value: doc.supplier || docExtracted.vendor_name,
-                            });
-                            matchReasons.push(`Supplier "${doc.supplier || docExtracted.vendor_name}"`);
-                        } else if (docText.includes(targetVendor)) {
-                            score += 15;
-                            matchedCriteria.push({
-                                label: "Supplier in Document",
-                                inserted_value: parsedAnalysis.vendor_name,
-                                matched_value: "Found in extracted text",
+                                label: "Search Hint",
+                                inserted_value: matchedPrompt.slice(0, 3).join(", "),
+                                matched_value: "Matched database fields",
                             });
                         }
                     }
 
-                    // 5. Price / Total Match (+15 pts)
-                    if (parsedAnalysis.total_amount && docPrice) {
-                        const numStr = String(parsedAnalysis.total_amount);
-                        const cleanDocPrice = String(docPrice).replace(/[^0-9.]/g, "");
-                        if (cleanDocPrice.includes(numStr) || numStr.includes(cleanDocPrice)) {
-                            score += 15;
-                            matchedCriteria.push({
-                                label: "Price / Total Amount",
-                                inserted_value: `₱${parsedAnalysis.total_amount}`,
-                                matched_value: `₱${docPrice}`,
-                            });
-                            matchReasons.push(`Price match: ₱${docPrice}`);
-                        }
-                    }
+                    const clampedScore = Math.min(99, Math.round(score));
+                    const minRequiredScore = hasMinimalOcr && matchedVisually ? 20 : 25;
 
-                    // 6. File Name & Title Match (+20 pts)
-                    // Note: If ONLY filename matches but content/text DOES NOT match, score remains 20 (allowing content to break ties between duplicate filenames!)
-                    if (
-                        docFileName.includes(normalizedBaseName.toLowerCase()) ||
-                        normalizedBaseName.toLowerCase().includes(docFileName.replace(/\.[^/.]+$/, "")) ||
-                        docTitle.includes(normalizedBaseName.toLowerCase())
-                    ) {
-                        score += 20;
-                        matchedCriteria.push({
-                            label: "File Name",
-                            inserted_value: fileName,
-                            matched_value: doc.file_name,
-                        });
-                        matchReasons.push(`File name "${doc.file_name}"`);
-                    }
+                    const pubUrl = getDocPublicUrl({
+                        file_url: doc.file_url,
+                        storage_path: doc.storage_path,
+                        supplier_id: doc.supplier_id,
+                        supplier: resolvedSupplierName,
+                    });
+                    const finalReason =
+                        matchReasons.length > 0
+                            ? `Google Lens Match: ${matchReasons.join(" • ")}`
+                            : (matchedCriteria.length > 0 ? `Matched on ${matchedCriteria.map((c) => c.label).join(", ")}` : null);
 
-                    // 7. General Keywords / Metadata Match (+10 pts)
-                    for (const kw of keywordTokens.slice(0, 4)) {
-                        const lkw = kw.toLowerCase();
-                        if (docNotes.includes(lkw) || docTitle.includes(lkw) || (doc.category && doc.category.toLowerCase().includes(lkw))) {
-                            score += 5;
-                        }
-                    }
+                    if (clampedScore >= minRequiredScore && matchedCriteria.length > 0 && finalReason) {
+                        const matchTier: "exact" | "high" | "partial" =
+                            clampedScore >= 75 ? "exact" : clampedScore >= 45 ? "high" : "partial";
 
-                    const pubUrl = getDocPublicUrl(doc.storage_path);
-                    const finalReason = matchReasons.length > 0 
-                        ? `Google Lens Match: ${matchReasons.join(" • ")}` 
-                        : null;
-
-                    // STRICT FILTER: Only accept candidate document if it achieved a score >= 20 AND matched at least one genuine criterion!
-                    // This prevents false matches when documents have no real connection (e.g. personal photos, unrelated images)
-                    if (score >= 20 && matchedCriteria.length > 0 && finalReason) {
                         scoredDocs.push({
                             ...doc,
+                            supplier: resolvedSupplierName || doc.supplier,
+                            po_number: resolvedPoNumber || doc.po_number,
                             public_url: pubUrl,
                             file_url: pubUrl,
                             source_type: doc.category === "photos" ? "gallery" : "document",
-                            match_score: score,
+                            match_score: clampedScore,
+                            match_tier: matchTier,
                             match_reason: finalReason,
                             matched_criteria: matchedCriteria,
                         });
@@ -785,7 +936,7 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
                 targetLabel = "Media & Documents Gallery";
             }
 
-            const publicUrl = rawDoc.public_url || getDocPublicUrl(rawDoc.storage_path);
+            const resolvedUrl = getDocPublicUrl(rawDoc);
 
             return {
                 id: String(rawDoc.id),
@@ -799,8 +950,8 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
                 uploaded_by: rawDoc.uploaded_by || "System",
                 created_at: rawDoc.created_at || new Date().toISOString(),
                 storage_path: rawDoc.storage_path || null,
-                public_url: publicUrl || null,
-                file_url: publicUrl || null,
+                public_url: resolvedUrl || null,
+                file_url: resolvedUrl || null,
                 file_type: rawDoc.file_type || (isImage ? "image/jpeg" : "application/pdf"),
                 file_size: rawDoc.file_size || null,
                 notes: rawDoc.notes || null,
@@ -811,6 +962,7 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
                 is_gallery: Boolean(isImage || rawDoc.category === "photos"),
                 view_link: viewLink,
                 match_score: rawDoc.match_score || 0,
+                match_tier: rawDoc.match_tier || "partial",
                 match_reason: rawDoc.match_reason || "Google Lens Document Match",
                 matched_criteria: rawDoc.matched_criteria || [],
             };
@@ -820,7 +972,7 @@ Return ONLY a valid JSON object without markdown formatting, backticks, or fence
         let matchedDocumentsPayload: any[] = [];
 
         if (isSearchDocMode && matchedDocumentsList.length > 0) {
-            matchedDocumentsPayload = matchedDocumentsList.slice(0, 5).map(formatMatchedPayload).filter(Boolean);
+            matchedDocumentsPayload = matchedDocumentsList.slice(0, 8).map(formatMatchedPayload).filter(Boolean);
             matchPayload = matchedDocumentsPayload[0] || null;
 
             if (matchPayload) {

@@ -31,11 +31,11 @@ export function RecentPurchaseHistoryTable({
     onViewPurchaseOrder,
 }: RecentPurchaseHistoryTableProps) {
     return (
-        <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col">
+        <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_18px_rgba(166,175,195,0.34),-8px_-8px_18px_rgba(255,255,255,0.92)] dark:shadow-[8px_8px_18px_rgba(0,0,0,0.55),-5px_-5px_14px_rgba(255,255,255,0.03)] flex flex-col">
             <div className="flex-shrink-0 pb-4 mb-3 border-b border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between">
                 <div>
                     <div className="flex items-center gap-2.5 mb-1">
-                        <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
+                        <div className="w-9 h-9 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)] text-pink-500 flex items-center justify-center">
                             <i className="fas fa-history text-xs" />
                         </div>
                         <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -47,7 +47,7 @@ export function RecentPurchaseHistoryTable({
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-pink-600 dark:text-pink-300 bg-pink-50 dark:bg-pink-950/60 px-3 py-1 rounded-2xl border border-pink-200/80 dark:border-pink-900/40 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
+                    <span className="text-xs font-bold font-mono text-pink-600 dark:text-pink-400 bg-[#ebf0f7] dark:bg-[#12131b] px-3 py-1 rounded-full border border-white/60 dark:border-white/[0.04] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.3),inset_-2px_-2px_4px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.55)]">
                         {purchaseOrders?.length || 0} Total
                     </span>
                 </div>
@@ -55,9 +55,11 @@ export function RecentPurchaseHistoryTable({
 
             <div className="flex-1 overflow-y-auto md:max-h-[300px]">
                 {isLoading ? (
-                    <PurchaseHistorySkeleton rows={5} />
+                    <div className="rounded-2xl border border-white/60 dark:border-white/[0.04] bg-[#ebf0f7]/70 dark:bg-[#12131b]/70 shadow-[inset_3px_3px_7px_rgba(166,175,195,0.32),inset_-3px_-3px_7px_rgba(255,255,255,0.85)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)]">
+                        <PurchaseHistorySkeleton rows={5} />
+                    </div>
                 ) : (
-                    <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-[#ebf0f7]/40 dark:bg-[#14151c]/40 shadow-[inset_1.5px_1.5px_4px_rgba(166,175,195,0.25)]">
+                    <div className="overflow-x-auto rounded-2xl border border-white/60 dark:border-white/[0.04] bg-[#ebf0f7]/70 dark:bg-[#12131b]/70 shadow-[inset_3px_3px_7px_rgba(166,175,195,0.32),inset_-3px_-3px_7px_rgba(255,255,255,0.85)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)]">
                         <table className="table-pro w-full text-left text-xs border-collapse p-1" id="purchaseOrderTableId">
                             <thead className="bg-[#e4ebf5] dark:bg-[#14151c] border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] sticky top-0 z-10">
                                 <tr>
@@ -102,7 +104,7 @@ export function RecentPurchaseHistoryTable({
                                             </td>
                                             <td data-label="Total" className="py-3.5 px-4">
                                                 <div className="text-right sm:text-left font-semibold text-slate-900 dark:text-slate-100 font-mono">
-                                                    {order.total_amount?.toLocaleString(undefined, {
+                                                    ₱{order.total_amount?.toLocaleString(undefined, {
                                                         minimumFractionDigits: 2,
                                                         maximumFractionDigits: 2,
                                                     }) || '0.00'}
@@ -145,7 +147,7 @@ export function RecentPurchaseHistoryTable({
                 )}
             </div>
 
-            <div className="flex-shrink-0 pagination-container-class flex flex-col sm:flex-row items-center justify-between gap-4 py-3 px-1 border-t border-slate-100 dark:border-slate-900">
+            <div className="flex-shrink-0 pagination-container-class flex flex-col sm:flex-row items-center justify-between gap-4 py-3 mt-3 px-1 border-t border-slate-200/60 dark:border-slate-800/80">
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs">
                     <span className="text-slate-500 dark:text-slate-400 font-medium">
                         Showing <span className="font-semibold text-slate-800 dark:text-white">

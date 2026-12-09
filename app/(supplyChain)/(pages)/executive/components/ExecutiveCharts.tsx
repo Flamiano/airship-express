@@ -42,9 +42,11 @@ export const TABS: { readonly key: TabType; readonly label: string; readonly ico
 
 interface ExecutiveChartsProps {
     data: ExecutiveDataPayload;
+    activeDateRange?: { from: string; to: string } | null;
+    isParentLoading?: boolean;
 }
 
-export default function ExecutiveCharts({ data }: ExecutiveChartsProps) {
+export default function ExecutiveCharts({ data, activeDateRange, isParentLoading }: ExecutiveChartsProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
     const [activeTab, setActiveTab] = useState<TabType>('overview');
@@ -137,7 +139,12 @@ export default function ExecutiveCharts({ data }: ExecutiveChartsProps) {
             )}
 
             {activeTab === 'reports' && (
-                <ReportsTab data={data} onOpenModal={openReportModal} />
+                <ReportsTab
+                    data={data}
+                    onOpenModal={openReportModal}
+                    activeDateRange={activeDateRange}
+                    isParentLoading={isParentLoading}
+                />
             )}
 
             {/* Chart Detail / Manifest Modal */}

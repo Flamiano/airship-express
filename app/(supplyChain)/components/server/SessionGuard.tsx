@@ -236,6 +236,11 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
     const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const backupIntervalRef = useRef<NodeJS.Timeout | null>(null);
     const isRestoringRef = useRef<boolean>(false);
+    const requiredRoleRef = useRef(requiredRole);
+    requiredRoleRef.current = requiredRole;
+    const requiredRoleKey = requiredRole ? [...requiredRole].sort().join(',') : '';
+    const [retryTrigger, setRetryTrigger] = useState(0);
+    const consecutiveFetchErrorsRef = useRef(0);
 
     // Concurrent device login approval state
     const [loginApprovalPrompt, setLoginApprovalPrompt] = useState<{
@@ -736,12 +741,33 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
     }, []);
     // main session check
     useEffect(() => {
-        const checkSession = async () => {
-            const isPublicRoute = 
-                pathname === '/scAuth' || 
-                pathname?.startsWith('/supplier-portal') || 
-                pathname?.startsWith('/suppliers_page');
+        const isPublicRoute =
+            pathname === '/scAuth' ||
+            pathname?.startsWith('/supplier-portal') ||
+            pathname?.startsWith('/suppliers_page');
 
+        if (isNestedSessionGuard) {
+            if (isPublicRoute) {
+                setGuardState('authorized');
+                return;
+            }
+            const currentRole = user.getRole();
+            if (currentRole && VALID_ROLES.includes(currentRole)) {
+                setGuardState(
+                    settingsService.canAccessPage(currentRole, pathname, requiredRoleRef.current)
+                        ? 'authorized'
+                        : 'denied'
+                );
+            } else {
+                // Allow rendering while outer SessionGuard resolves role, then enforce via role/settings effects
+                setGuardState('authorized');
+            }
+            return;
+        }
+
+        const abortController = new AbortController();
+
+        const checkSession = async () => {
             if (isPublicRoute) {
                 setGuardState('authorized');
                 return;
@@ -758,11 +784,12 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
             if (shouldSkipCheck()) {
                 const currentRole = user.getRole();
                 if (currentRole && VALID_ROLES.includes(currentRole)) {
-                    if (!settingsService.canAccessPage(currentRole, pathname, requiredRole)) {
-                        setGuardState('denied');
-                    } else if (guardState === 'denied') {
-                        setGuardState('authorized');
-                    }
+                    setGuardState(prev => {
+                        if (!settingsService.canAccessPage(currentRole, pathname, requiredRoleRef.current)) {
+                            return 'denied';
+                        }
+                        return prev === 'denied' ? 'authorized' : prev;
+                    });
                 }
                 return;
             }
@@ -779,8 +806,10 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
                 const res = await fetch('/api/supplyChain/validate-session', {
                     credentials: 'include',
                     headers,
+                    signal: abortController.signal,
                 });
                 lastCheckRef.current = Date.now();
+                consecutiveFetchErrorsRef.current = 0;
                 if (!res.ok) {
                     const data: AuthResponse = await res.json().catch(() => ({}));
                     if (data.session_cleared) {
@@ -827,43 +856,65 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
                         allowedDays: userData.allowed_days,
                     });
                 }
-                if (!settingsService.canAccessPage(userRole, pathname, requiredRole)) {
+                if (!settingsService.canAccessPage(userRole, pathname, requiredRoleRef.current)) {
                     setGuardState('denied');
                     return;
                 }
                 setGuardState('authorized');
             }
-            catch (error) {
-                console.error('Session check error:', error);
+            catch (error: any) {
+                if (error?.name === 'AbortError' || !isMountedRef.current) {
+                    return;
+                }
                 if (!navigator.onLine) {
                     setGuardState('offline');
+                    return;
                 }
-                else {
-                    if (isMountedRef.current) {
-                        toast.error('Network error. Retrying...', {
-                            duration: 3000,
-                            position: 'top-right',
-                        });
-                        setGuardState('authorized');
-                        if (retryTimeoutRef.current) {
-                            clearTimeout(retryTimeoutRef.current);
+
+                consecutiveFetchErrorsRef.current += 1;
+                if (retryTimeoutRef.current) {
+                    clearTimeout(retryTimeoutRef.current);
+                }
+
+                if (consecutiveFetchErrorsRef.current <= 1) {
+                    // First transient failure (e.g. dev recompile / navigation race): silent quick retry
+                    setGuardState(prev => (prev === 'loading' ? 'authorized' : prev));
+                    retryTimeoutRef.current = setTimeout(() => {
+                        lastCheckRef.current = 0;
+                        isCheckingRef.current = false;
+                        if (isMountedRef.current) {
+                            setRetryTrigger(n => n + 1);
                         }
-                        retryTimeoutRef.current = setTimeout(() => {
-                            lastCheckRef.current = 0;
-                            isCheckingRef.current = false;
-                            if (isMountedRef.current) {
-                                setGuardState('loading');
-                            }
-                        }, OFFLINE_RETRY_DELAY);
-                    }
+                    }, 1500);
+                    return;
                 }
+
+                console.warn('Session check retry after transient error:', error?.message || error);
+                toast.error('Network error. Retrying...', {
+                    id: 'session-network-error',
+                    duration: 3000,
+                    position: 'top-right',
+                });
+                setGuardState(prev => (prev === 'loading' ? 'authorized' : prev));
+                retryTimeoutRef.current = setTimeout(() => {
+                    lastCheckRef.current = 0;
+                    isCheckingRef.current = false;
+                    if (isMountedRef.current) {
+                        setRetryTrigger(n => n + 1);
+                    }
+                }, OFFLINE_RETRY_DELAY);
             }
             finally {
                 isCheckingRef.current = false;
             }
         };
         checkSession();
-    }, [router, requiredRole, pathname, hasValidLocalStorage, shouldSkipCheck, handleInvalidSession, clearSessionData, getSessionToken, handleDeviceBlocked, guardState]);
+
+        return () => {
+            abortController.abort();
+            isCheckingRef.current = false;
+        };
+    }, [router, requiredRoleKey, pathname, isNestedSessionGuard, retryTrigger, hasValidLocalStorage, shouldSkipCheck, handleInvalidSession, clearSessionData, getSessionToken, handleDeviceBlocked]);
 
     // Synchronous immediate permission pre-check whenever route/role changes
     useEffect(() => {
@@ -878,13 +929,14 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
 
         const currentRole = user.getRole();
         if (currentRole && VALID_ROLES.includes(currentRole)) {
-            if (!settingsService.canAccessPage(currentRole, pathname, requiredRole)) {
-                setGuardState('denied');
-            } else if (guardState === 'denied') {
-                setGuardState('authorized');
-            }
+            setGuardState(prev => {
+                if (!settingsService.canAccessPage(currentRole, pathname, requiredRoleRef.current)) {
+                    return 'denied';
+                }
+                return prev === 'denied' ? 'authorized' : prev;
+            });
         }
-    }, [pathname, requiredRole, guardState]);
+    }, [pathname, requiredRoleKey]);
 
     // Live settings subscriber to instantly re-check permissions when altered
     useEffect(() => {
@@ -897,15 +949,16 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
         const unsubscribe = settingsService.subscribe(() => {
             const currentUserRole = user.getRole();
             if (currentUserRole && VALID_ROLES.includes(currentUserRole)) {
-                if (!settingsService.canAccessPage(currentUserRole, pathname, requiredRole)) {
-                    setGuardState('denied');
-                } else if (guardState === 'denied') {
-                    setGuardState('authorized');
-                }
+                setGuardState(prev => {
+                    if (!settingsService.canAccessPage(currentUserRole, pathname, requiredRoleRef.current)) {
+                        return 'denied';
+                    }
+                    return prev === 'denied' ? 'authorized' : prev;
+                });
             }
         });
         return () => unsubscribe();
-    }, [pathname, requiredRole, guardState]);
+    }, [pathname, requiredRoleKey]);
 
     useEffect(() => {
         hasShownSessionClearedToastRef.current = false;
@@ -914,6 +967,7 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
 
     // Realtime Supabase listener: Instant device block & session termination
     useEffect(() => {
+        if (isNestedSessionGuard) return;
         if (guardState !== 'authorized') return;
 
         const currentSessionToken = getSessionToken();
@@ -985,12 +1039,22 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
     }, [guardState, getSessionToken, handleDeviceBlocked, handleInvalidSession]);
     // tamper polling
     useEffect(() => {
+        if (isNestedSessionGuard) return;
+
         const revalidate = async () => {
             if (isBlockedRef.current || isLoggingOutRef.current || guardState !== 'authorized')
                 return;
+            if (typeof navigator !== 'undefined' && !navigator.onLine)
+                return;
+            if (isCheckingRef.current || (Date.now() - lastCheckRef.current) < 15_000)
+                return;
+
+            lastCheckRef.current = Date.now();
             try {
+                const token = getSessionToken();
                 const res = await fetch('/api/supplyChain/validate-session', {
                     credentials: 'include',
+                    headers: token ? { 'x-session-token': token } : undefined,
                 });
                 if (!res.ok) {
                     if (pathname !== '/scAuth') {
@@ -1013,7 +1077,7 @@ export function SessionGuard({ children, requiredRole }: SessionGuardProps) {
             document.removeEventListener('visibilitychange', onVisibility);
             window.removeEventListener('focus', revalidate);
         };
-    }, [guardState, getSessionToken, handleInvalidSession, pathname]);
+    }, [isNestedSessionGuard, guardState, getSessionToken, handleInvalidSession, pathname]);
 
     // Concurrent device login approval polling (only run on outer-most SessionGuard)
     useEffect(() => {

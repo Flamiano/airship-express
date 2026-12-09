@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useUserActivity } from './hooks/useUserActivity';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -180,7 +180,10 @@ export default function UserActivityContentWrapper() {
     } = useUserActivity();
 
     // unique action types for activity log filter
-    const uniqueActions = Array.from(new Set(activities.map(a => a.action)));
+    const uniqueActions = useMemo(
+        () => Array.from(new Set(activities.map(a => a.action).filter(Boolean))).sort(),
+        [activities]
+    );
 
     const handleTabChange = (tab: ActivityTab) => {
         setActiveTab(tab);
@@ -344,14 +347,14 @@ export default function UserActivityContentWrapper() {
         }
     };
 
-    const paginatedActiveUsers = getPaginatedData(filteredActiveUsers, activeUserPage);
-    const paginatedSessions = getPaginatedData(filteredSessions, sessionPage);
-    const paginatedAccessControl = getPaginatedData(filteredAccessControl, accessControlPage);
-    const paginatedBlockedDevices = getPaginatedData(filteredBlockedDevices, blockedPage);
-    const paginatedAppeals = getPaginatedData(filteredAppeals, appealPage);
-    const paginatedActivities = getPaginatedData(filteredActivities, activityPage);
+    const paginatedActiveUsers = useMemo(() => getPaginatedData(filteredActiveUsers, activeUserPage), [getPaginatedData, filteredActiveUsers, activeUserPage]);
+    const paginatedSessions = useMemo(() => getPaginatedData(filteredSessions, sessionPage), [getPaginatedData, filteredSessions, sessionPage]);
+    const paginatedAccessControl = useMemo(() => getPaginatedData(filteredAccessControl, accessControlPage), [getPaginatedData, filteredAccessControl, accessControlPage]);
+    const paginatedBlockedDevices = useMemo(() => getPaginatedData(filteredBlockedDevices, blockedPage), [getPaginatedData, filteredBlockedDevices, blockedPage]);
+    const paginatedAppeals = useMemo(() => getPaginatedData(filteredAppeals, appealPage), [getPaginatedData, filteredAppeals, appealPage]);
+    const paginatedActivities = useMemo(() => getPaginatedData(filteredActivities, activityPage), [getPaginatedData, filteredActivities, activityPage]);
 
-    const pendingAuthCount = accessControlList.filter(s => s.auth_requested).length;
+    const pendingAuthCount = useMemo(() => accessControlList.filter(s => s.auth_requested).length, [accessControlList]);
 
     if (userRole && !['Admin', 'Executive'].includes(userRole)) {
         return (

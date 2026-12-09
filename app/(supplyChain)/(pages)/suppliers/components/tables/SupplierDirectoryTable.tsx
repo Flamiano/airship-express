@@ -73,17 +73,29 @@ export function SupplierDirectoryTable({
         }));
     }, [categories]);
 
+    const hasActiveFilters = Boolean(searchTerm.trim() || categoryFilter);
+
     return (
-        <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col">
+        <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_18px_rgba(166,175,195,0.34),-8px_-8px_18px_rgba(255,255,255,0.92)] dark:shadow-[8px_8px_18px_rgba(0,0,0,0.55),-5px_-5px_14px_rgba(255,255,255,0.03)] flex flex-col">
             {/* filter bar */}
             <div className="flex-shrink-0 pb-4 mb-3 border-b border-slate-200/60 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.35),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.9)] text-pink-500 dark:text-pink-400 flex items-center justify-center">
+                <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)] text-pink-500 flex items-center justify-center shrink-0">
                         <i className="fas fa-building text-xs" />
                     </div>
-                    <h2 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">
-                        Supplier Directory
-                    </h2>
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <h2 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">
+                                Supplier Directory
+                            </h2>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3)] text-pink-600 dark:text-pink-400">
+                                {filteredSuppliers.length} Vendors
+                            </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Click any supplier row to inspect contracts, contacts, and order history.
+                        </p>
+                    </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -94,8 +106,18 @@ export function SupplierDirectoryTable({
                             placeholder="Search suppliers..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full py-2 pl-8 pr-3 bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] rounded-2xl text-xs font-medium text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-pink-500 transition-all"
+                            className="w-full py-2 pl-8 pr-8 bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.05] shadow-[inset_2.5px_2.5px_6px_rgba(166,175,195,0.36),inset_-2.5px_-2.5px_6px_rgba(255,255,255,0.9)] dark:shadow-[inset_2.5px_2.5px_6px_rgba(0,0,0,0.6)] rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-pink-500/70 transition-all"
                         />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm("")}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                aria-label="Clear supplier search"
+                            >
+                                <i className="fas fa-times text-xs" />
+                            </button>
+                        )}
                     </div>
 
                     <SearchableDropdown
@@ -109,6 +131,21 @@ export function SupplierDirectoryTable({
                         className="w-full sm:w-44"
                         title="Filter by category"
                     />
+
+                    {hasActiveFilters && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSearchTerm("");
+                                setCategoryFilter("");
+                                setCurrentPage(1);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-bold text-pink-600 dark:text-pink-400 bg-[#f0f3f8] dark:bg-[#1b1c28] border border-white/80 dark:border-white/[0.06] rounded-xl shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5)] cursor-pointer active:scale-[0.98] transition-all shrink-0"
+                        >
+                            <i className="fas fa-rotate-left text-[10px]" />
+                            <span>Reset</span>
+                        </button>
+                    )}
 
                     {canEditDelete && selectedSuppliers.size > 0 && (
                         <button
@@ -158,13 +195,39 @@ export function SupplierDirectoryTable({
             {/* scrollable table */}
             <div className="flex-1 overflow-y-auto md:max-h-[500px] relative">
                 {isLoading ? (
-                    <SupplierDirectorySkeleton rows={itemsPerPage} />
+                    <div className="rounded-2xl border border-white/60 dark:border-white/[0.04] bg-[#ebf0f7]/70 dark:bg-[#12131b]/70 shadow-[inset_3px_3px_7px_rgba(166,175,195,0.32),inset_-3px_-3px_7px_rgba(255,255,255,0.85)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)]">
+                        <SupplierDirectorySkeleton rows={itemsPerPage} />
+                    </div>
                 ) : filteredSuppliers.length === 0 ? (
-                    <div className="text-center py-12 text-slate-500 dark:text-slate-400">
-                        No suppliers found
+                    <div className="text-center py-12 px-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_3px_3px_7px_rgba(166,175,195,0.36),inset_-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)] space-y-3">
+                        <div className="w-12 h-12 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] flex items-center justify-center mx-auto text-slate-400">
+                            <i className="fas fa-building text-lg" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                            No suppliers found
+                        </h3>
+                        <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                            {hasActiveFilters
+                                ? "No registered vendors match your active search or category filter."
+                                : "Approved suppliers will appear here once registered."}
+                        </p>
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSearchTerm("");
+                                    setCategoryFilter("");
+                                    setCurrentPage(1);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-pink-600 dark:text-pink-400 border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] text-xs font-bold cursor-pointer active:scale-[0.98] transition-all"
+                            >
+                                <i className="fas fa-rotate-left text-[10px]" />
+                                <span>Reset Filters</span>
+                            </button>
+                        )}
                     </div>
                 ) : (
-                    <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-[#ebf0f7]/40 dark:bg-[#14151c]/40 shadow-[inset_1.5px_1.5px_4px_rgba(166,175,195,0.25)]">
+                    <div className="overflow-x-auto rounded-2xl border border-white/60 dark:border-white/[0.04] bg-[#ebf0f7]/70 dark:bg-[#12131b]/70 shadow-[inset_3px_3px_7px_rgba(166,175,195,0.32),inset_-3px_-3px_7px_rgba(255,255,255,0.85)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)]">
                         <table className="table-pro w-full text-left text-xs border-collapse p-1" id="supplierTableId">
                             <thead className="bg-[#e4ebf5] dark:bg-[#14151c] border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
                                 <tr>
@@ -219,21 +282,28 @@ export function SupplierDirectoryTable({
                                                 SUP-{String(supplier.id).padStart(3, '0')}
                                             </td>
                                             <td data-label="Supplier Name" className="py-3 px-4">
-                                                <div className="text-right sm:text-left min-w-0 max-w-[220px] sm:max-w-none ml-auto sm:ml-0">
-                                                    <div className="flex items-center gap-1.5 justify-end sm:justify-start">
-                                                        <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">{supplier.name}</span>
-                                                        {unreadCount > 0 && (
-                                                            <span className="px-1.5 py-0.2 rounded-md bg-pink-500/10 text-pink-600 dark:text-pink-400 font-bold text-[9px] border border-pink-500/20 shrink-0 inline-flex items-center gap-1">
-                                                                <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse" />
-                                                                {unreadCount} unread
-                                                            </span>
-                                                        )}
+                                                <div className="flex items-center justify-end sm:justify-start gap-2.5">
+                                                    <div className="hidden sm:flex w-8 h-8 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[3px_3px_6px_rgba(166,175,195,0.3),-3px_-3px_6px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_6px_rgba(0,0,0,0.5)] text-pink-600 dark:text-pink-400 items-center justify-center font-black text-[11px] shrink-0 uppercase">
+                                                        {supplier.name.substring(0, 2)}
                                                     </div>
-                                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{supplier.email}</div>
+                                                    <div className="text-right sm:text-left min-w-0 max-w-[220px] sm:max-w-none">
+                                                        <div className="flex items-center gap-1.5 justify-end sm:justify-start">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">{supplier.name}</span>
+                                                            {unreadCount > 0 && (
+                                                                <span className="px-1.5 py-0.2 rounded-md bg-pink-500/10 text-pink-600 dark:text-pink-400 font-bold text-[9px] border border-pink-500/20 shrink-0 inline-flex items-center gap-1">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse" />
+                                                                    {unreadCount} unread
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{supplier.email}</div>
+                                                    </div>
                                                 </div>
                                             </td>
                                             <td data-label="Category" className="py-3 px-4 text-slate-700 dark:text-slate-300 font-medium text-right sm:text-left">
-                                                {supplier.category}
+                                                <span className="inline-block px-2 py-0.5 rounded-lg bg-[#f0f3f8] dark:bg-[#161722] border border-white/70 dark:border-white/[0.06] text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                                    {supplier.category || "General"}
+                                                </span>
                                             </td>
                                             <td data-label="Contact" className="py-3 px-4">
                                                 <div className="text-right sm:text-left min-w-0 max-w-[220px] sm:max-w-none ml-auto sm:ml-0">

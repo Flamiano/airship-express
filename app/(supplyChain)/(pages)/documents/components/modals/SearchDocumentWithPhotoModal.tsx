@@ -1,30 +1,33 @@
 // interactive modal for Google Lens style photo/document search across system database
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Camera,
     Upload,
     X,
     FileText,
-    Image as ImageIcon,
     Search,
     CheckCircle2,
     AlertCircle,
     Download,
     Eye,
     Building2,
-    Receipt,
     Sparkles,
     ChevronDown,
     ChevronUp,
     RefreshCw,
-    ExternalLink
 } from 'lucide-react';
 import { user } from '../../../../lib/services/Class/user';
 import { Document } from '../../types';
 import { formatFileSize } from '../../utils/formatters';
+import {
+    getCandidateDocumentUrls,
+    getPreferredStorageBucket,
+    isPendingStoragePath,
+    resolveSignedFallbackUrl,
+} from '../../utils/imageCache';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { AppButton } from '../../../../components/ui/AppButton';
 import Portal from '../../../../components/client/Portal';
@@ -52,6 +55,7 @@ export interface MatchedDocumentResult {
     view_link?: string;
     price?: string | null;
     match_score?: number;
+    match_tier?: 'exact' | 'high' | 'partial';
     match_reason?: string;
     matched_criteria?: {
         label: string;
@@ -69,6 +73,70 @@ export interface MatchedDocumentResult {
         category?: string | null;
         [key: string]: any;
     } | null;
+}
+
+function MatchedResultThumbnail({ doc }: { doc: MatchedDocumentResult }) {
+    const candidates = React.useMemo(
+        () =>
+            getCandidateDocumentUrls({
+                storage_path: doc.storage_path,
+                file_url: doc.public_url || doc.file_url,
+                supplier: doc.supplier,
+            }),
+        [doc.storage_path, doc.public_url, doc.file_url, doc.supplier]
+    );
+    const [urlIndex, setUrlIndex] = useState(0);
+    const [signedUrl, setSignedUrl] = useState<string | null>(null);
+    const [triedSigned, setTriedSigned] = useState(false);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        setUrlIndex(0);
+        setSignedUrl(null);
+        setTriedSigned(false);
+        setFailed(false);
+    }, [doc.id, doc.storage_path, doc.public_url, doc.file_url]);
+
+    const activeUrl = signedUrl || candidates[urlIndex] || '';
+    const isImage = Boolean(doc.is_gallery || doc.file_type?.startsWith('image/'));
+
+    const handleErr = async () => {
+        if (!signedUrl && urlIndex + 1 < candidates.length) {
+            setUrlIndex((i) => i + 1);
+            return;
+        }
+        if (!triedSigned && !isPendingStoragePath(doc.storage_path)) {
+            setTriedSigned(true);
+            const preferred = getPreferredStorageBucket({
+                storage_path: doc.storage_path,
+                supplier: doc.supplier,
+            });
+            const resolved = await resolveSignedFallbackUrl(doc.storage_path, preferred);
+            if (resolved) {
+                setSignedUrl(resolved);
+                return;
+            }
+        }
+        setFailed(true);
+    };
+
+    if (isImage && activeUrl && !failed) {
+        return (
+            <img
+                key={activeUrl}
+                src={activeUrl}
+                alt={doc.title}
+                onError={handleErr}
+                className="w-12 h-12 rounded-xl object-cover border border-white/70 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.08)] shrink-0"
+            />
+        );
+    }
+
+    return (
+        <div className="w-12 h-12 rounded-xl bg-[#e2e8f0]/60 dark:bg-[#101118] text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-white/70 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.06)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.5)]">
+            <FileText className="w-6 h-6" />
+        </div>
+    );
 }
 
 interface SearchDocumentWithPhotoModalProps {
@@ -180,6 +248,27 @@ export function SearchDocumentWithPhotoModal({
         }
     };
 
+    // Ctrl+V clipboard image paste support while modal is open
+    useEffect(() => {
+        if (!isOpen) return;
+        const handlePaste = (e: ClipboardEvent) => {
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (const item of Array.from(items)) {
+                if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file) {
+                        e.preventDefault();
+                        handleFile(file);
+                        break;
+                    }
+                }
+            }
+        };
+        window.addEventListener('paste', handlePaste);
+        return () => window.removeEventListener('paste', handlePaste);
+    }, [isOpen, handleFile]);
+
     // run photo search
     const executePhotoSearch = async () => {
         if (!selectedFile) return;
@@ -216,7 +305,7 @@ export function SearchDocumentWithPhotoModal({
                         base64: base64Data,
                     },
                     mode: 'search_document',
-                    userPrompt: userNotes.trim() || `Search document in database with photo: ${selectedFile.name}`,
+                    userPrompt: userNotes.trim(),
                     userId: currentUserId,
                     role: currentRole,
                     userName: currentUserName,
@@ -386,7 +475,7 @@ export function SearchDocumentWithPhotoModal({
                                             Click to select or drag and drop photo
                                         </p>
                                         <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-medium">
-                                            Supports JPG, PNG, WEBP, or PDF (Max 10MB)
+                                            Supports JPG, PNG, WEBP, or PDF (Max 10MB) · Paste with Ctrl+V
                                         </p>
                                     </div>
                                 </div>
@@ -479,6 +568,48 @@ export function SearchDocumentWithPhotoModal({
                             {/* Match Results View */}
                             {hasSearched && (
                                 <div className="space-y-4">
+                                    {/* AI Vision Summary Strip */}
+                                    {analysisResult && (
+                                        <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151e] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.55)] space-y-2">
+                                            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-pink-600 dark:text-pink-400">
+                                                <Sparkles className="w-3 h-3" />
+                                                <span>Extracted Query Signals</span>
+                                            </div>
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                                                {analysisResult.document_type && (
+                                                    <div>
+                                                        <span className="text-[10px] text-slate-400 block">Detected Type</span>
+                                                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate block">{analysisResult.document_type}</span>
+                                                    </div>
+                                                )}
+                                                {analysisResult.vendor_name && (
+                                                    <div>
+                                                        <span className="text-[10px] text-slate-400 block">Vendor / Brand</span>
+                                                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate block">{analysisResult.vendor_name}</span>
+                                                    </div>
+                                                )}
+                                                {analysisResult.reference_number && (
+                                                    <div>
+                                                        <span className="text-[10px] text-slate-400 block">Reference #</span>
+                                                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200 truncate block">{analysisResult.reference_number}</span>
+                                                    </div>
+                                                )}
+                                                {analysisResult.total_amount !== null && analysisResult.total_amount !== undefined && (
+                                                    <div>
+                                                        <span className="text-[10px] text-slate-400 block">Total Amount</span>
+                                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₱{Number(analysisResult.total_amount).toLocaleString()}</span>
+                                                    </div>
+                                                )}
+                                                {analysisResult.date && (
+                                                    <div>
+                                                        <span className="text-[10px] text-slate-400 block">Date</span>
+                                                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">{analysisResult.date}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <div className="flex items-center justify-between">
                                         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
                                             <span>Search Results</span>
@@ -511,25 +642,21 @@ export function SearchDocumentWithPhotoModal({
                                                     {/* Header info */}
                                                     <div className="flex items-start justify-between gap-3">
                                                         <div className="flex items-start gap-3 min-w-0">
-                                                            {(doc.public_url || doc.file_url) && (doc.is_gallery || doc.file_type?.startsWith('image/')) ? (
-                                                                <img
-                                                                    src={doc.public_url || doc.file_url!}
-                                                                    alt={doc.title}
-                                                                    className="w-12 h-12 rounded-xl object-cover border border-slate-300 dark:border-slate-700 shadow-inner shrink-0"
-                                                                />
-                                                            ) : (
-                                                                <div className="w-12 h-12 rounded-xl bg-[#e2e8f0]/60 dark:bg-[#101118] text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-slate-200/60 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(0,0,0,0.06)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.5)]">
-                                                                    <FileText className="w-6 h-6" />
-                                                                </div>
-                                                            )}
+                                                            <MatchedResultThumbnail doc={doc} />
                                                             <div className="min-w-0">
                                                                 <div className="flex items-center gap-2 flex-wrap">
                                                                     <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                                                                         {doc.title || doc.file_name}
                                                                     </h4>
                                                                     {doc.match_score ? (
-                                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                                                            {Math.min(99, Math.max(65, doc.match_score))}% Match
+                                                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                                                            doc.match_tier === 'exact'
+                                                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                                                                : doc.match_tier === 'high'
+                                                                                ? 'bg-pink-500/10 text-pink-600 dark:text-pink-300 border-pink-500/25'
+                                                                                : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                                                                        }`}>
+                                                                            {Math.min(99, doc.match_score)}% {doc.match_tier === 'exact' ? 'Exact' : doc.match_tier === 'high' ? 'High' : 'Partial'} Match
                                                                         </span>
                                                                     ) : null}
                                                                 </div>
@@ -627,7 +754,7 @@ export function SearchDocumentWithPhotoModal({
                                                         <button
                                                             type="button"
                                                             onClick={() => handleViewMatched(doc)}
-                                                            className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-600 hover:to-rose-700 shadow-[2px_2px_6px_rgba(236,72,153,0.35)] active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                                                            className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-pink-500 hover:bg-pink-600 border border-pink-400/50 shadow-[4px_4px_10px_rgba(236,72,153,0.28),-2px_-2px_6px_rgba(255,255,255,0.7)] active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
                                                         >
                                                             <Eye className="w-3.5 h-3.5" />
                                                             <span>View Document</span>
@@ -675,16 +802,38 @@ export function SearchDocumentWithPhotoModal({
                                                             <span className="text-slate-800 dark:text-white font-semibold">{analysisResult.document_type}</span>
                                                         </div>
                                                     )}
-                                                    {analysisResult.supplier && (
+                                                    {(analysisResult.vendor_name || analysisResult.supplier) && (
                                                         <div>
                                                             <span className="font-bold text-slate-500 dark:text-slate-400">Supplier Detected: </span>
-                                                            <span className="text-slate-800 dark:text-white font-semibold">{analysisResult.supplier}</span>
+                                                            <span className="text-slate-800 dark:text-white font-semibold">{analysisResult.vendor_name || analysisResult.supplier}</span>
                                                         </div>
                                                     )}
-                                                    {analysisResult.po_number && (
+                                                    {(analysisResult.reference_number || analysisResult.po_number || (Array.isArray(analysisResult.reference_numbers) && analysisResult.reference_numbers.length > 0)) && (
                                                         <div>
                                                             <span className="font-bold text-slate-500 dark:text-slate-400">Reference / PO #: </span>
-                                                            <span className="text-slate-800 dark:text-white font-mono">{analysisResult.po_number}</span>
+                                                            <span className="text-slate-800 dark:text-white font-mono">
+                                                                {Array.isArray(analysisResult.reference_numbers) && analysisResult.reference_numbers.length > 0
+                                                                    ? analysisResult.reference_numbers.join(', ')
+                                                                    : (analysisResult.reference_number || analysisResult.po_number)}
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {analysisResult.total_amount !== null && analysisResult.total_amount !== undefined && (
+                                                        <div>
+                                                            <span className="font-bold text-slate-500 dark:text-slate-400">Detected Total: </span>
+                                                            <span className="text-emerald-600 dark:text-emerald-400 font-mono font-semibold">₱{Number(analysisResult.total_amount).toLocaleString()}</span>
+                                                        </div>
+                                                    )}
+                                                    {analysisResult.date && (
+                                                        <div>
+                                                            <span className="font-bold text-slate-500 dark:text-slate-400">Detected Date: </span>
+                                                            <span className="text-slate-800 dark:text-white font-mono">{analysisResult.date}</span>
+                                                        </div>
+                                                    )}
+                                                    {Array.isArray(analysisResult.line_items) && analysisResult.line_items.length > 0 && (
+                                                        <div>
+                                                            <span className="font-bold text-slate-500 dark:text-slate-400">Line Items Detected: </span>
+                                                            <span className="text-slate-700 dark:text-slate-300">{analysisResult.line_items.join(', ')}</span>
                                                         </div>
                                                     )}
                                                     {analysisResult.ocr_text && (

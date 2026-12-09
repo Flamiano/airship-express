@@ -1,10 +1,15 @@
 // list view item component for supplier documents gallery
 'use client';
 
-import React, { memo } from 'react';
-import { Eye, Download, Edit, Trash2, Calendar, HardDrive, FileText } from 'lucide-react';
+import React, { memo, useState, useEffect, useMemo } from 'react';
+import { Eye, Download, Edit, Trash2, Calendar, HardDrive } from 'lucide-react';
 import { Document } from '../../types';
-import { getCachedPublicUrl } from '../../utils/imageCache';
+import {
+    getCandidateDocumentUrls,
+    getPreferredStorageBucket,
+    isPendingStoragePath,
+    resolveSignedFallbackUrl,
+} from '../../utils/imageCache';
 import { formatFileSize } from '../../utils/formatters';
 import { AppButton } from '../../../../components/ui/AppButton';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
@@ -25,8 +30,51 @@ export const SupplierDocumentListItem = memo(function SupplierDocumentListItem({
     onEdit,
     onDelete,
 }: SupplierDocumentListItemProps) {
-    const publicUrl = getCachedPublicUrl(doc.storage_path, doc.file_url);
-    const typeInfo = getFileTypeInfo(doc.file_type, doc.title, doc.storage_path, publicUrl);
+    const candidateUrls = useMemo(
+        () =>
+            getCandidateDocumentUrls({
+                storage_path: doc.storage_path,
+                file_url: doc.file_url,
+                supplier_id: doc.supplier_id,
+                supplier: doc.supplier,
+            }),
+        [doc.storage_path, doc.file_url, doc.supplier_id, doc.supplier]
+    );
+    const [urlIndex, setUrlIndex] = useState(0);
+    const [signedUrl, setSignedUrl] = useState<string | null>(null);
+    const [triedSigned, setTriedSigned] = useState(false);
+    const [hasError, setHasError] = useState(false);
+
+    useEffect(() => {
+        setUrlIndex(0);
+        setSignedUrl(null);
+        setTriedSigned(false);
+        setHasError(false);
+    }, [doc.id, doc.storage_path, doc.file_url]);
+
+    const activeUrl = signedUrl || candidateUrls[urlIndex] || '';
+    const typeInfo = getFileTypeInfo(doc.file_type, doc.title, doc.storage_path, activeUrl || doc.file_name);
+
+    const handleThumbError = async () => {
+        if (!signedUrl && urlIndex + 1 < candidateUrls.length) {
+            setUrlIndex((prev) => prev + 1);
+            return;
+        }
+        if (!triedSigned && !isPendingStoragePath(doc.storage_path)) {
+            setTriedSigned(true);
+            const preferred = getPreferredStorageBucket({
+                storage_path: doc.storage_path,
+                supplier_id: doc.supplier_id,
+                supplier: doc.supplier,
+            });
+            const resolved = await resolveSignedFallbackUrl(doc.storage_path, preferred);
+            if (resolved) {
+                setSignedUrl(resolved);
+                return;
+            }
+        }
+        setHasError(true);
+    };
 
     const formattedDate = doc.created_at
         ? new Date(doc.created_at).toLocaleDateString('en-US', {
@@ -38,19 +86,21 @@ export const SupplierDocumentListItem = memo(function SupplierDocumentListItem({
 
     return (
         <div
-            className="group p-3 sm:p-4 rounded-2xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[4px_4px_12px_rgba(166,175,195,0.3),-4px_-4px_12px_rgba(255,255,255,0.9)] dark:shadow-[6px_6px_18px_rgba(0,0,0,0.7)] hover:border-pink-300 dark:hover:border-pink-800 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 cursor-pointer"
+            className="group p-3 sm:p-4 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[6px_6px_14px_rgba(166,175,195,0.32),-6px_-6px_14px_rgba(255,255,255,0.92)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.52),-4px_-4px_10px_rgba(255,255,255,0.025)] hover:border-pink-300/70 dark:hover:border-pink-800/70 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 cursor-pointer"
             onClick={() => onPreview(doc)}
         >
             {/* thumbnail & main info */}
             <div className="flex items-center gap-3.5 min-w-0 flex-1">
                 {/* thumbnail / icon */}
-                <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shrink-0 flex items-center justify-center relative shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
-                    {typeInfo.isImage && publicUrl ? (
+                <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shrink-0 flex items-center justify-center relative shadow-[inset_2px_2px_5px_rgba(166,175,195,0.32),inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)]">
+                    {typeInfo.isImage && activeUrl && !hasError ? (
                         <img
-                            src={publicUrl}
+                            key={activeUrl}
+                            src={activeUrl}
                             alt={doc.title}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                             loading="lazy"
+                            onError={handleThumbError}
                         />
                     ) : (
                         <div className={`w-full h-full flex items-center justify-center ${typeInfo.colorClasses.bg}`}>

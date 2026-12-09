@@ -263,31 +263,49 @@ export function verifyExecutiveVerificationToken(
 /**
  * Timezone helper: Returns UTC bounds and formatted strings for Asia/Manila (UTC+8)
  */
+const MANILA_MONTH_NAMES = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+];
+
+const MANILA_SHORT_MONTHS = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+];
+
+function getCurrentManilaYearMonth(): { year: number; month: number } {
+    const manilaNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    return {
+        year: manilaNow.getUTCFullYear(),
+        month: manilaNow.getUTCMonth() + 1,
+    };
+}
+
 export function getManilaMonthRange(year: number, month: number) {
-    const safeYear = Math.max(2020, Math.min(2035, Number(year) || new Date().getFullYear()));
-    const safeMonth = Math.max(1, Math.min(12, Number(month) || (new Date().getMonth() + 1)));
+    const fallback = getCurrentManilaYearMonth();
+    const safeYear = Math.max(2020, Math.min(2035, Number(year) || fallback.year));
+    const safeMonth = Math.max(1, Math.min(12, Number(month) || fallback.month));
 
     const lastDay = new Date(safeYear, safeMonth, 0).getDate();
     const mm = String(safeMonth).padStart(2, '0');
 
-    // 00:00:00.000 in Manila (UTC+8) -> YYYY-MM-01T00:00:00+08:00
-    const startStr = `${safeYear}-${mm}-01T00:00:00+08:00`;
-    // 23:59:59.999 in Manila (UTC+8) -> YYYY-MM-DD-T23:59:59.999+08:00
+    // 00:00:00.000 in Manila (UTC+8) -> YYYY-MM-01T00:00:00.000+08:00
+    const startStr = `${safeYear}-${mm}-01T00:00:00.000+08:00`;
+    // 23:59:59.999 in Manila (UTC+8) -> YYYY-MM-DDT23:59:59.999+08:00
     const endStr = `${safeYear}-${mm}-${String(lastDay).padStart(2, '0')}T23:59:59.999+08:00`;
 
     const startUtc = new Date(startStr).toISOString();
     const endUtc = new Date(endStr).toISOString();
 
-    const monthNames = [
-        "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December"
-    ];
-    const monthName = monthNames[safeMonth - 1];
+    const monthName = MANILA_MONTH_NAMES[safeMonth - 1];
+    const shortMonth = MANILA_SHORT_MONTHS[safeMonth - 1];
 
     return {
+        key: `${safeYear}-${mm}`,
         year: safeYear,
         month: safeMonth,
         monthName,
+        shortLabel: `${shortMonth} ${safeYear}`,
         lastDay,
         startStr,
         endStr,
@@ -297,4 +315,141 @@ export function getManilaMonthRange(year: number, month: number) {
         periodLabel: `${monthName} 1, ${safeYear} – ${monthName} ${lastDay}, ${safeYear} (Asia/Manila)`,
         cutoffLabel: `Cutoff: ${monthName} ${lastDay}, ${safeYear}`,
     };
+}
+
+export interface ManilaMonthSpanItem {
+    key: string;
+    year: number;
+    month: number;
+    monthName: string;
+    shortLabel: string;
+    periodLabel: string;
+    cutoffLabel: string;
+}
+
+export interface ManilaMonthSpanRange {
+    startYear: number;
+    startMonth: number;
+    endYear: number;
+    endMonth: number;
+    isSingleMonth: boolean;
+    monthCount: number;
+    startUtc: string;
+    endUtc: string;
+    fileSuffix: string;
+    months: ManilaMonthSpanItem[];
+    periodLabel: string;
+    cutoffLabel: string;
+}
+
+/**
+ * Returns Asia/Manila UTC bounds and itemized month metadata for a single month or a multi-month/year span.
+ */
+export function getManilaMonthSpanRange(
+    startYear: number,
+    startMonth: number,
+    endYear: number,
+    endMonth: number
+): ManilaMonthSpanRange {
+    const fallback = getCurrentManilaYearMonth();
+    const clampYear = (y: number) => Math.max(2020, Math.min(2035, Number(y) || fallback.year));
+    const clampMonth = (m: number) => Math.max(1, Math.min(12, Number(m) || fallback.month));
+
+    let sYear = clampYear(startYear);
+    let sMonth = clampMonth(startMonth);
+    let eYear = clampYear(endYear);
+    let eMonth = clampMonth(endMonth);
+
+    // Auto-swap if start > end
+    if (sYear > eYear || (sYear === eYear && sMonth > eMonth)) {
+        [sYear, eYear] = [eYear, sYear];
+        [sMonth, eMonth] = [eMonth, sMonth];
+    }
+
+    const months: ManilaMonthSpanItem[] = [];
+    let cursorYear = sYear;
+    let cursorMonth = sMonth;
+    const MAX_MONTHS = 120;
+
+    while (
+        months.length < MAX_MONTHS &&
+        (cursorYear < eYear || (cursorYear === eYear && cursorMonth <= eMonth))
+    ) {
+        const single = getManilaMonthRange(cursorYear, cursorMonth);
+        months.push({
+            key: single.key,
+            year: single.year,
+            month: single.month,
+            monthName: single.monthName,
+            shortLabel: single.shortLabel,
+            periodLabel: single.periodLabel,
+            cutoffLabel: single.cutoffLabel,
+        });
+
+        cursorMonth++;
+        if (cursorMonth > 12) {
+            cursorMonth = 1;
+            cursorYear++;
+        }
+    }
+
+    // Ensure at least 1 month if capped/edge case
+    const firstMonth = months[0];
+    const lastMonthObj = months[months.length - 1];
+    eYear = lastMonthObj.year;
+    eMonth = lastMonthObj.month;
+
+    const startRange = getManilaMonthRange(sYear, sMonth);
+    const endRange = getManilaMonthRange(eYear, eMonth);
+    const monthCount = months.length;
+    const isSingleMonth = monthCount === 1;
+
+    const sMM = String(sMonth).padStart(2, '0');
+    const eMM = String(eMonth).padStart(2, '0');
+    const fileSuffix = isSingleMonth ? `${sYear}_${sMM}` : `${sYear}_${sMM}_to_${eYear}_${eMM}`;
+
+    const periodLabel = isSingleMonth
+        ? `${startRange.monthName} 1, ${sYear} – ${startRange.monthName} ${startRange.lastDay}, ${sYear} (Monthly · Asia/Manila)`
+        : `${firstMonth.monthName} 1, ${sYear} – ${lastMonthObj.monthName} ${endRange.lastDay}, ${eYear} (${monthCount} Months · Asia/Manila)`;
+
+    const cutoffLabel = `Cutoff: ${lastMonthObj.monthName} ${endRange.lastDay}, ${eYear}`;
+
+    return {
+        startYear: sYear,
+        startMonth: sMonth,
+        endYear: eYear,
+        endMonth: eMonth,
+        isSingleMonth,
+        monthCount,
+        startUtc: startRange.startUtc,
+        endUtc: endRange.endUtc,
+        fileSuffix,
+        months,
+        periodLabel,
+        cutoffLabel,
+    };
+}
+
+/**
+ * Parses startYear/startMonth/endYear/endMonth or legacy year/month params from URLSearchParams.
+ */
+export function parseReportPeriodParams(searchParams: URLSearchParams): ManilaMonthSpanRange {
+    const fallback = getCurrentManilaYearMonth();
+
+    const rawYear = searchParams.get('year');
+    const rawMonth = searchParams.get('month');
+    const baseYear = rawYear ? parseInt(rawYear, 10) : fallback.year;
+    const baseMonth = rawMonth ? parseInt(rawMonth, 10) : fallback.month;
+
+    const rawStartYear = searchParams.get('startYear');
+    const rawStartMonth = searchParams.get('startMonth');
+    const rawEndYear = searchParams.get('endYear');
+    const rawEndMonth = searchParams.get('endMonth');
+
+    const startYear = rawStartYear ? parseInt(rawStartYear, 10) : baseYear;
+    const startMonth = rawStartMonth ? parseInt(rawStartMonth, 10) : baseMonth;
+    const endYear = rawEndYear ? parseInt(rawEndYear, 10) : (rawStartYear ? startYear : baseYear);
+    const endMonth = rawEndMonth ? parseInt(rawEndMonth, 10) : (rawStartMonth ? startMonth : baseMonth);
+
+    return getManilaMonthSpanRange(startYear, startMonth, endYear, endMonth);
 }

@@ -1,10 +1,16 @@
 // gallery card component for supplier documents and media with image preview, badges, and action buttons
 'use client';
 
-import React, { useState, memo } from 'react';
-import { Eye, Download, Image as ImageIcon, RefreshCw, Calendar, Edit, Trash2, Tag, DollarSign } from 'lucide-react';
+import React, { useState, useEffect, useMemo, memo } from 'react';
+import { Eye, Download, Image as ImageIcon, RefreshCw, Calendar, Edit, Trash2, Clock } from 'lucide-react';
 import { Document } from '../../types';
-import { imageCache, getCachedPublicUrl } from '../../utils/imageCache';
+import {
+    imageCache,
+    getCandidateDocumentUrls,
+    getPreferredStorageBucket,
+    isPendingStoragePath,
+    resolveSignedFallbackUrl,
+} from '../../utils/imageCache';
 import { formatFileSize } from '../../utils/formatters';
 import { AppButton } from '../../../../components/ui/AppButton';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
@@ -25,18 +31,67 @@ export const SupplierDocumentCard = memo(function SupplierDocumentCard({
     onEdit,
     onDelete,
 }: SupplierDocumentCardProps) {
-    const publicUrl = getCachedPublicUrl(doc.storage_path, doc.file_url);
+    const candidateUrls = useMemo(
+        () =>
+            getCandidateDocumentUrls({
+                storage_path: doc.storage_path,
+                file_url: doc.file_url,
+                supplier_id: doc.supplier_id,
+                supplier: doc.supplier,
+            }),
+        [doc.storage_path, doc.file_url, doc.supplier_id, doc.supplier]
+    );
+    const hasPendingAttachment = isPendingStoragePath(doc.storage_path) && candidateUrls.length === 0;
+
     const cached = imageCache.get(doc.id);
     const [loaded, setLoaded] = useState<boolean>(cached?.loaded ?? false);
     const [hasError, setHasError] = useState<boolean>(false);
+    const [urlIndex, setUrlIndex] = useState<number>(0);
+    const [signedUrl, setSignedUrl] = useState<string | null>(null);
+    const [triedSigned, setTriedSigned] = useState<boolean>(false);
 
-    const typeInfo = getFileTypeInfo(doc.file_type, doc.title, doc.storage_path, publicUrl);
+    useEffect(() => {
+        const entry = imageCache.get(doc.id);
+        setLoaded(entry?.loaded ?? false);
+        setHasError(false);
+        setUrlIndex(0);
+        setSignedUrl(null);
+        setTriedSigned(false);
+    }, [doc.id, doc.storage_path, doc.file_url]);
+
+    const activeUrl = signedUrl || candidateUrls[urlIndex] || '';
+    const typeInfo = getFileTypeInfo(doc.file_type, doc.title, doc.storage_path, activeUrl || doc.file_name);
+
+    const handleImageError = async () => {
+        if (!signedUrl && urlIndex + 1 < candidateUrls.length) {
+            setUrlIndex((prev) => prev + 1);
+            return;
+        }
+        if (!triedSigned && !isPendingStoragePath(doc.storage_path)) {
+            setTriedSigned(true);
+            const preferredBucket = getPreferredStorageBucket({
+                storage_path: doc.storage_path,
+                supplier_id: doc.supplier_id,
+                supplier: doc.supplier,
+            });
+            const resolved = await resolveSignedFallbackUrl(doc.storage_path, preferredBucket);
+            if (resolved) {
+                setSignedUrl(resolved);
+                return;
+            }
+        }
+        setHasError(true);
+        imageCache.markError(doc.id);
+    };
 
     const handleRetry = (e: React.MouseEvent) => {
         e.stopPropagation();
+        setUrlIndex(0);
+        setSignedUrl(null);
+        setTriedSigned(false);
         setHasError(false);
         setLoaded(false);
-        imageCache.set(doc.id, publicUrl);
+        imageCache.set(doc.id, candidateUrls[0] || '');
     };
 
     const formattedDate = doc.created_at
@@ -49,20 +104,33 @@ export const SupplierDocumentCard = memo(function SupplierDocumentCard({
 
     return (
         <div
-            className="group p-2 sm:p-2.5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75)] hover:-translate-y-1.5 transition-all duration-300 flex flex-col cursor-pointer"
+            className="group p-2 sm:p-2.5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[6px_6px_14px_rgba(166,175,195,0.32),-6px_-6px_14px_rgba(255,255,255,0.92)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.52),-4px_-4px_10px_rgba(255,255,255,0.025)] hover:-translate-y-1 transition-all duration-300 flex flex-col cursor-pointer"
             onClick={() => onPreview(doc)}
         >
             {/* thumbnail container */}
-            <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.25)]">
-                {typeInfo.isImage ? (
+            <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.32),inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)]">
+                {hasPendingAttachment ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 gap-2 p-4 text-center">
+                        <div className="w-12 h-12 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[3px_3px_7px_rgba(166,175,195,0.3),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)] flex items-center justify-center text-amber-500">
+                            <Clock className="w-5 h-5" />
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                            Pending Attachment
+                        </span>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                            File upload awaiting completion
+                        </span>
+                    </div>
+                ) : typeInfo.isImage && activeUrl ? (
                     <>
                         {!loaded && !hasError && (
-                            <div className="absolute inset-0 animate-pulse bg-linear-to-r from-slate-200 dark:from-slate-800 via-slate-100 dark:via-slate-700 to-slate-200 dark:to-slate-800" />
+                            <div className="absolute inset-0 animate-pulse bg-slate-200/80 dark:bg-slate-800/80" />
                         )}
 
                         {!hasError ? (
                             <img
-                                src={publicUrl}
+                                key={activeUrl}
+                                src={activeUrl}
                                 alt={doc.title}
                                 className={`w-full h-full object-cover group-hover:scale-105 transition-all duration-300 ease-out ${
                                     loaded ? 'opacity-100' : 'opacity-0'
@@ -72,26 +140,23 @@ export const SupplierDocumentCard = memo(function SupplierDocumentCard({
                                     setLoaded(true);
                                     imageCache.markLoaded(doc.id);
                                 }}
-                                onError={() => {
-                                    setHasError(true);
-                                    imageCache.markError(doc.id);
-                                }}
+                                onError={handleImageError}
                             />
                         ) : (
                             <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 gap-2 p-4 text-center">
-                                <ImageIcon className="w-9 h-9 opacity-50 text-slate-400" />
-                                <span className="text-[11px] font-medium text-slate-400">Failed to load</span>
-                                {imageCache.canRetry(doc.id) && (
-                                    <AppButton
-                                        type="button"
-                                        variant="pink"
-                                        size="xs"
-                                        onClick={handleRetry}
-                                    >
-                                        <RefreshCw className="w-3 h-3" />
-                                        <span>Retry</span>
-                                    </AppButton>
-                                )}
+                                <div className="w-11 h-11 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[3px_3px_7px_rgba(166,175,195,0.3),-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55)] flex items-center justify-center">
+                                    <ImageIcon className="w-5 h-5 text-slate-400" />
+                                </div>
+                                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Preview Unavailable</span>
+                                <AppButton
+                                    type="button"
+                                    variant="pink"
+                                    size="xs"
+                                    onClick={handleRetry}
+                                >
+                                    <RefreshCw className="w-3 h-3" />
+                                    <span>Retry</span>
+                                </AppButton>
                             </div>
                         )}
                     </>

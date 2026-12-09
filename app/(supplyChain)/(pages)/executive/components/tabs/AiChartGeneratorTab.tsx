@@ -9,11 +9,13 @@ import { AIChartResult } from "../../../../api/supplyChain/executive/ai-query/ro
 import Portal from "../../../../components/client/Portal";
 import {
     NEU_SURFACE,
+    NEU_SUBCARD,
     NEU_WELL,
     NEU_INPUT,
     NEU_BTN,
     NEU_BTN_PRIMARY,
     NEU_ICON_WELL,
+    NEU_MODAL_SHELL,
 } from "../../lib/executiveNeuStyles";
 
 interface AiChartGeneratorTabProps {
@@ -21,11 +23,13 @@ interface AiChartGeneratorTabProps {
     onOpenModal?: (reportType: string, extraData?: any) => void;
 }
 
-const STORAGE_KEY = "AIRSHIP_EXECUTIVE_AI_CHARTS_CACHE_V3";
+const STORAGE_KEY = "AIRSHIP_EXECUTIVE_AI_CHARTS_CACHE_V4";
 
 const QUICK_SUGGESTIONS = [
     { label: "Cross-Table Record Synthesis", prompt: "Show data in different tables in 1 chart or summary: compare inventory_items, suppliers, purchase_orders, user_activity, and documents.", mode: "both" as const, domain: "all" },
     { label: "Inventory Stock by Category", prompt: "Show inventory stock unit distribution and low stock items across categories.", mode: "both" as const, domain: "inventory" },
+    { label: "Low-Stock & Out-of-Stock Alerts", prompt: "Show all low stock and out of stock inventory items vs minimum thresholds.", mode: "both" as const, domain: "inventory" },
+    { label: "Defective Items & Returns", prompt: "Analyze warehouse damage incidents, defective units, and supplier return requests.", mode: "both" as const, domain: "defects" },
     { label: "User Activity & Security Logs", prompt: "Analyze recent user activity logs and system security events.", mode: "both" as const, domain: "user-activity" },
     { label: "Compliance Documents Audit", prompt: "Audit all active and archived compliance documents by type and supplier.", mode: "both" as const, domain: "documents" },
     { label: "Purchase Orders & PO Spend", prompt: "Compare purchase orders by status, supplier, and total amount.", mode: "chart" as const, domain: "procurement" },
@@ -36,7 +40,7 @@ const QUICK_SUGGESTIONS = [
 export default function AiChartGeneratorTab({ data: executiveData }: AiChartGeneratorTabProps) {
     const [prompt, setPrompt] = useState("");
     const [displayMode, setDisplayMode] = useState<'chart' | 'text' | 'both'>('both');
-    const [domainFilter, setDomainFilter] = useState<'all' | 'inventory' | 'procurement' | 'suppliers' | 'documents' | 'user-activity' | 'trash'>('all');
+    const [domainFilter, setDomainFilter] = useState<'all' | 'inventory' | 'procurement' | 'suppliers' | 'documents' | 'defects' | 'user-activity' | 'trash'>('all');
     const [isLoading, setIsLoading] = useState(false);
     const [loadingStep, setLoadingStep] = useState<string>("");
     const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
@@ -55,37 +59,20 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
     const modalCanvasRef = useRef<HTMLCanvasElement>(null);
     const modalChartInstanceRef = useRef<Chart | null>(null);
 
-    // 1. Load cached queries from localStorage on mount (purging stale caches)
+    // 1. Load cached queries from localStorage on mount (purging legacy caches)
     useEffect(() => {
         try {
-            // Clean up old V1 and V2 caches if present
             localStorage.removeItem("AIRSHIP_EXECUTIVE_AI_CHARTS_CACHE_V1");
             localStorage.removeItem("AIRSHIP_EXECUTIVE_AI_CHARTS_CACHE_V2");
+            localStorage.removeItem("AIRSHIP_EXECUTIVE_AI_CHARTS_CACHE_V3");
 
             const cached = localStorage.getItem(STORAGE_KEY);
             if (cached) {
                 const parsed: AIChartResult[] = JSON.parse(cached);
                 if (Array.isArray(parsed) && parsed.length > 0) {
-                    // Filter out stale queries that reported 0 documents or truncated 300/500 parcels
-                    const valid = parsed.filter(q => {
-                        const hasStaleDocs = q.metrics?.some(m => 
-                            (m.label?.toLowerCase().includes('document') && (m.value === 0 || m.value === '0' || m.change === '0.0%')) ||
-                            (m.label?.toLowerCase().includes('compliance') && m.value === 'Pending')
-                        );
-                        const hasTruncatedParcels = q.metrics?.some(m =>
-                            m.label?.toLowerCase().includes('parcel') &&
-                            (m.value === 300 || m.value === '300' || m.value === '300 Parcels' || m.value === 500 || m.value === '500' || m.value === '500 Parcels')
-                        );
-                        return !hasStaleDocs && !hasTruncatedParcels;
-                    });
-
-                    if (valid.length > 0) {
-                        const limited = valid.length > 4 ? valid.slice(valid.length - 4) : valid;
-                        setSavedQueries(limited);
-                        setActiveQueryId(limited[limited.length - 1]?.id || limited[0].id);
-                    } else {
-                        localStorage.removeItem(STORAGE_KEY);
-                    }
+                    const limited = parsed.length > 4 ? parsed.slice(parsed.length - 4) : parsed;
+                    setSavedQueries(limited);
+                    setActiveQueryId(limited[limited.length - 1]?.id || limited[0].id);
                 }
             }
         } catch (e) {
@@ -104,6 +91,12 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
     // Active chart result object
     const activeResult = savedQueries.find(q => q.id === activeQueryId) || (savedQueries.length > 0 ? savedQueries[savedQueries.length - 1] : null);
+    const hasChartData = Boolean(
+        activeResult &&
+        activeResult.hasData !== false &&
+        activeResult.chart?.labels?.length > 0 &&
+        activeResult.chart?.datasets?.some((ds) => Array.isArray(ds.data) && ds.data.length > 0)
+    );
 
     // 2b. Recalculate scroll boundaries when active result or mode changes
     useEffect(() => {
@@ -115,7 +108,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
     // 3. Render Chart.js when activeResult or theme changes
     useEffect(() => {
-        if (!activeResult || activeResult.displayMode === 'text' || !canvasRef.current) {
+        if (!activeResult || activeResult.displayMode === 'text' || !hasChartData || !canvasRef.current) {
             if (chartInstanceRef.current) {
                 chartInstanceRef.current.destroy();
                 chartInstanceRef.current = null;
@@ -287,11 +280,11 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                 chartInstanceRef.current = null;
             }
         };
-    }, [activeResult, chartTypeOverride]);
+    }, [activeResult, hasChartData, chartTypeOverride]);
 
     // 4. Render Chart inside Expanded Chart Modal
     useEffect(() => {
-        if (!isChartModalOpen || !activeResult) {
+        if (!isChartModalOpen || !activeResult || !hasChartData) {
             if (modalChartInstanceRef.current) {
                 modalChartInstanceRef.current.destroy();
                 modalChartInstanceRef.current = null;
@@ -484,7 +477,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                 modalChartInstanceRef.current = null;
             }
         };
-    }, [isChartModalOpen, activeResult, chartTypeOverride]);
+    }, [isChartModalOpen, activeResult, hasChartData, chartTypeOverride]);
 
     // Handle Query Submission
     const handleGenerate = async (
@@ -674,7 +667,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                     {/* Domain Filter Chips */}
                     <div className={`${NEU_WELL} inline-flex items-center gap-1 p-1 rounded-2xl overflow-x-auto no-scrollbar max-w-full`}>
                         <span className="text-[11px] text-slate-400 px-2 font-medium shrink-0">Domain:</span>
-                        {(['all', 'inventory', 'procurement', 'suppliers', 'documents', 'user-activity', 'trash'] as const).map(d => (
+                        {(['all', 'inventory', 'procurement', 'suppliers', 'documents', 'defects', 'user-activity', 'trash'] as const).map(d => (
                             <button
                                 key={d}
                                 type="button"
@@ -685,7 +678,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
-                                {d === 'user-activity' ? 'Activity Logs' : d === 'documents' ? 'Documents' : d === 'trash' ? 'Trash' : d}
+                                {d === 'user-activity' ? 'Activity Logs' : d === 'documents' ? 'Documents' : d === 'defects' ? 'Defects & Returns' : d === 'trash' ? 'Trash' : d}
                             </button>
                         ))}
                     </div>
@@ -741,7 +734,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                     handleGenerate(item.prompt, item.mode, item.domain);
                                 }}
                                 disabled={isLoading}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-700 hover:text-pink-700 dark:text-slate-200 dark:hover:text-pink-300 border border-white/70 dark:border-[#2a2b38] hover:border-pink-300 dark:hover:border-pink-500/50 shadow-[2px_2px_5px_rgba(166,175,195,0.3),-2px_-2px_5px_rgba(255,255,255,0.8)] dark:shadow-[2px_2px_6px_rgba(0,0,0,0.5),-1px_-1px_4px_rgba(255,255,255,0.04)] transition-all cursor-pointer active:scale-95"
+                                className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                             >
                                 <i className="fas fa-sparkles text-[10px] text-pink-500" />
                                 <span>{item.label}</span>
@@ -856,10 +849,10 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                 </div>
             </div>
 
-            {/* Loading Indicator with Stage Progression (Neumorphic Card) */}
+            {/* Loading Indicator */}
             {isLoading && (
-                <div className="p-8 sm:p-10 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] text-center space-y-4 animate-in fade-in duration-300">
-                    <div className="relative w-16 h-16 mx-auto flex items-center justify-center rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)]">
+                <div className={`${NEU_SURFACE} p-8 sm:p-10 text-center space-y-4 animate-in fade-in duration-300`}>
+                    <div className={`${NEU_ICON_WELL} relative w-16 h-16 mx-auto rounded-2xl`}>
                         <div className="absolute inset-1 rounded-xl border-2 border-pink-500/20 border-t-pink-500 animate-spin" />
                         <i className="fa-solid fa-wand-magic-sparkles text-pink-500 text-xl animate-pulse" />
                     </div>
@@ -924,11 +917,10 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                 </div>
             )}
 
-            {/* EMPTY STATE: Shown when no queries have been generated yet (Neumorphic Card) */}
+            {/* EMPTY STATE */}
             {!activeResult && !isLoading && (
-                <div className="p-8 sm:p-12 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] text-center space-y-4 animate-in fade-in duration-300">
-                    {/* Neumorphic Inset Icon Pill */}
-                    <div className="w-16 h-16 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)] mx-auto flex items-center justify-center text-pink-600 dark:text-pink-400 text-2xl">
+                <div className={`${NEU_SURFACE} p-8 sm:p-12 text-center space-y-4 animate-in fade-in duration-300`}>
+                    <div className={`${NEU_ICON_WELL} w-16 h-16 rounded-2xl mx-auto text-pink-600 dark:text-pink-400 text-2xl`}>
                         <i className="fa-solid fa-chart-line" />
                     </div>
 
@@ -937,7 +929,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                             Ready for Executive Intelligence
                         </h3>
                         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
-                            No custom charts have been generated yet. Type any question above or choose a suggested template to generate your first custom visualization.
+                            No custom charts have been generated yet. Type any question above or choose a suggested template to query your live database.
                         </p>
                     </div>
                 </div>
@@ -947,19 +939,17 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
             {activeResult && !isLoading && (
                 <div className="space-y-6 animate-in fade-in duration-300">
                     {activeResult.isOutOfScope ? (
-                        /* Premium Out of Scope Card: Neumorphic Soft UI 3D Container */
-                        <div className="p-6 sm:p-7 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] space-y-5">
+                        /* Out of Scope Card */
+                        <div className={`${NEU_SURFACE} p-6 sm:p-7 space-y-5`}>
                             {/* Top Bar: Alert Pill, Timestamp, and Actions */}
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/60 dark:border-slate-800/80">
                                 <div className="flex items-center gap-3.5">
-                                    {/* Alert Icon Pill (Debossed Inset Well) */}
-                                    <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)] text-amber-500 dark:text-amber-400 flex items-center justify-center text-lg shrink-0">
+                                    <div className={`${NEU_ICON_WELL} w-12 h-12 rounded-2xl text-amber-500 dark:text-amber-400 text-lg shrink-0`}>
                                         <i className="fas fa-triangle-exclamation" />
                                     </div>
 
                                     <div>
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            {/* Out of Scope Pill Badge with Hover/Click Tooltip */}
                                             <div className="relative inline-block">
                                                 <button
                                                     type="button"
@@ -968,18 +958,14 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                     onMouseLeave={() => setShowScopeDetails(false)}
                                                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500 text-white text-xs font-bold shadow-sm hover:bg-amber-600 transition-all cursor-pointer active:scale-95"
                                                 >
-                                                    <span className="w-3.5 h-3.5 rounded-full bg-white text-amber-600 flex items-center justify-center text-[10px] font-black leading-none">
-                                                        !
-                                                    </span>
-                                                    <span>out of scope(!)</span>
+                                                    <span>Out of Scope</span>
                                                 </button>
 
-                                                {/* Detail Tooltip on Hover / Click */}
                                                 <div
-                                                    className={`absolute left-0 top-full mt-2.5 w-80 sm:w-96 p-4 rounded-2xl bg-[#f0f3f8] dark:bg-[#191a24] text-slate-800 dark:text-white text-xs shadow-[12px_12px_36px_rgba(166,175,195,0.5),-12px_-12px_36px_rgba(255,255,255,0.95)] dark:shadow-[12px_12px_36px_rgba(0,0,0,0.85)] border border-white/80 dark:border-[#2c2d3c] z-50 transition-all duration-150 ${
+                                                    className={`${NEU_SURFACE} absolute left-0 top-full mt-2.5 w-80 sm:w-96 p-4 text-slate-800 dark:text-white text-xs z-50 transition-all duration-150 ${
                                                         showScopeDetails
                                                             ? 'opacity-100 pointer-events-auto translate-y-0'
-                                                            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto translate-y-1'
+                                                            : 'opacity-0 pointer-events-none translate-y-1'
                                                     }`}
                                                 >
                                                     <div className="flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-400 mb-1.5">
@@ -990,10 +976,10 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                         {activeResult.warningMessage || `The prompt "${activeResult.prompt}" references an unknown database table or entity outside the Airship Express schema.`}
                                                     </p>
                                                     <div className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400 pt-2.5 border-t border-slate-200/60 dark:border-slate-800">
-                                                        <div className="font-bold text-amber-700 dark:text-amber-300 mb-1">Available Schema Tables (tables.sql):</div>
+                                                        <div className="font-bold text-amber-700 dark:text-amber-300 mb-1">Available Schema Tables:</div>
                                                         <div className="flex flex-wrap gap-1 mt-1">
-                                                            {(['inventory_items', 'purchase_orders', 'purchase_requests', 'suppliers', 'documents', 'user_activity', 'trash'] as const).map(t => (
-                                                                <span key={t} className="px-2 py-0.5 rounded-lg bg-[#ebf0f7] dark:bg-[#14151c] text-slate-700 dark:text-slate-300 font-mono text-[9px] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.3)]">
+                                                            {(['inventory_items', 'purchase_orders', 'purchase_requests', 'suppliers', 'supplier_documents', 'warehouse_damage_incidents', 'user_activity', 'archives'] as const).map(t => (
+                                                                <span key={t} className={`${NEU_WELL} px-2 py-0.5 rounded-lg text-slate-700 dark:text-slate-300 font-mono text-[9px]`}>
                                                                     {t}
                                                                 </span>
                                                             ))}
@@ -1018,7 +1004,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             setInlinePromptText(activeResult.prompt);
                                             setIsInlineEditing(true);
                                         }}
-                                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-2xl bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-700 hover:text-pink-600 dark:text-slate-200 dark:hover:text-pink-300 border border-white/70 dark:border-[#2a2b38] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04)] transition-all cursor-pointer active:scale-95 self-start sm:self-center"
+                                        className={`${NEU_BTN} px-4 py-2 text-xs font-bold self-start sm:self-center`}
                                     >
                                         <i className="fas fa-pen text-[10px]" />
                                         <span>Edit Prompt</span>
@@ -1028,7 +1014,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
                             {/* Prompt Banner or Inline Editor */}
                             {isInlineEditing ? (
-                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-pink-400/60 dark:border-pink-600/60 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.4),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] animate-in fade-in duration-200">
+                                <div className={`${NEU_WELL} flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-2xl animate-in fade-in duration-200`}>
                                     <div className="flex items-center gap-1.5 pl-2 text-pink-600 dark:text-pink-400 text-xs font-bold shrink-0">
                                         <i className="fas fa-terminal text-[10px]" />
                                         <span>Edit Query:</span>
@@ -1042,7 +1028,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                 handleGenerate(inlinePromptText, undefined, undefined, true);
                                             }
                                         }}
-                                        className="flex-1 px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#20212b] border border-slate-200/80 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-pink-500 shadow-[inset_1px_1px_3px_rgba(0,0,0,0.05)]"
+                                        className={`${NEU_INPUT} flex-1 px-3 py-2 text-xs`}
                                         placeholder="Enter a prompt referencing valid database tables (e.g. inventory, suppliers, purchase orders)..."
                                         autoFocus
                                     />
@@ -1051,7 +1037,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             type="button"
                                             disabled={isLoading || !inlinePromptText.trim()}
                                             onClick={() => handleGenerate(inlinePromptText, undefined, undefined, true)}
-                                            className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs inline-flex items-center gap-1.5 disabled:opacity-50`}
+                                            className={`${NEU_BTN_PRIMARY} px-4 py-2 text-xs`}
                                         >
                                             <i className="fas fa-arrows-rotate text-[10px]" />
                                             <span>Run Query</span>
@@ -1059,14 +1045,14 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         <button
                                             type="button"
                                             onClick={() => setIsInlineEditing(false)}
-                                            className="px-3.5 py-2 bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] cursor-pointer transition-all active:scale-95"
+                                            className={`${NEU_BTN} px-3.5 py-2 text-xs font-semibold`}
                                         >
                                             Cancel
                                         </button>
                                     </div>
                                 </div>
                             ) : (
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)]">
+                                <div className={`${NEU_WELL} flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl`}>
                                     <div className="flex items-center gap-2 text-xs min-w-0">
                                         <span className="font-bold text-pink-600 dark:text-pink-400 flex items-center gap-1.5 shrink-0">
                                             <i className="fas fa-terminal text-[10px]" />
@@ -1091,22 +1077,24 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                     <span>Available Database Tables:</span>
                                 </span>
                                 {[
-                                    { name: 'inventory_items', prompt: 'Inventory Stock by Category' },
-                                    { name: 'purchase_orders', prompt: 'Purchase Orders & Spend' },
-                                    { name: 'purchase_requests', prompt: 'Pending Purchase Requests' },
-                                    { name: 'suppliers', prompt: 'Suppliers & Vendor Network' },
-                                    { name: 'documents', prompt: 'Compliance Documents Audit' },
-                                    { name: 'user_activity', prompt: 'User Activity & Audit Logs' }
+                                    { name: 'inventory_items', prompt: 'Show inventory stock unit distribution across categories.', domain: 'inventory' },
+                                    { name: 'purchase_orders', prompt: 'Compare purchase orders by status, supplier, and total amount.', domain: 'procurement' },
+                                    { name: 'purchase_requests', prompt: 'Show purchase requests by status and department.', domain: 'procurement' },
+                                    { name: 'suppliers', prompt: 'Analyze approved suppliers by business category and location.', domain: 'suppliers' },
+                                    { name: 'supplier_documents', prompt: 'Audit all active and archived compliance documents by type and supplier.', domain: 'documents' },
+                                    { name: 'warehouse_damage_incidents', prompt: 'Analyze warehouse damage incidents, defective units, and supplier return requests.', domain: 'defects' },
+                                    { name: 'user_activity', prompt: 'Analyze recent user activity logs and system security events.', domain: 'user-activity' }
                                 ].map((tbl, idx) => (
                                     <button
                                         key={idx}
                                         type="button"
                                         onClick={() => {
                                             setPrompt(tbl.prompt);
-                                            handleGenerate(tbl.prompt, 'both', 'all');
+                                            setDomainFilter(tbl.domain as any);
+                                            handleGenerate(tbl.prompt, 'both', tbl.domain);
                                         }}
                                         title={`Query ${tbl.name} table`}
-                                        className="inline-flex items-center gap-1 px-3 py-1 rounded-2xl text-[11px] font-mono font-medium bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 hover:text-pink-600 dark:text-slate-300 dark:hover:text-pink-300 border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[2px_2px_6px_rgba(0,0,0,0.55),-1px_-1px_4px_rgba(255,255,255,0.04)] transition-all cursor-pointer active:scale-95"
+                                        className={`${NEU_BTN} px-3 py-1 text-[11px] font-mono`}
                                     >
                                         <span>{tbl.name}</span>
                                         <i className="fas fa-arrow-turn-down text-[8px] text-pink-500 opacity-70" />
@@ -1115,19 +1103,21 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                             </div>
                         </div>
                     ) : (
-                        /* Normal Results View: Shows Charts, Summary, and Metrics */
+                        /* Normal Results View */
                         <>
-                            {/* Header Banner (Neumorphic Card) */}
-                            <div className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            {/* Header Banner */}
+                            <div className={`${NEU_SURFACE} p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4`}>
                         <div className="flex items-center gap-3.5">
-                            {/* Neumorphic Inset Icon Pill */}
-                            <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65),inset_-1px_-1px_4px_rgba(255,255,255,0.05)] text-pink-600 dark:text-pink-400 flex items-center justify-center text-lg shrink-0">
+                            <div className={`${NEU_ICON_WELL} w-12 h-12 rounded-2xl text-pink-600 dark:text-pink-400 text-lg shrink-0`}>
                                 <i className="fa-solid fa-chart-column" />
                             </div>
                             <div>
-                                <div className="flex items-center gap-2">
-                                    <span className="px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-pink-50 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-900/40 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className={`${NEU_WELL} px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-pink-600 dark:text-pink-300`}>
                                         {activeResult.displayMode.toUpperCase()} VIEW
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                        {activeResult.dataSource === 'ai' ? 'AI + Live DB' : 'Live DB'}
                                     </span>
                                     <span className="text-xs text-slate-400 font-mono">• Generated at {activeResult.timestamp}</span>
                                 </div>
@@ -1135,7 +1125,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                     {activeResult.title}
                                 </h3>
                                 {isInlineEditing ? (
-                                    <div className="mt-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-pink-400/60 dark:border-pink-600/60 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.4),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] animate-in fade-in duration-200">
+                                    <div className={`${NEU_WELL} mt-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-2xl animate-in fade-in duration-200`}>
                                         <div className="flex items-center gap-1.5 pl-2 text-pink-600 dark:text-pink-400 text-xs font-bold shrink-0">
                                             <i className="fas fa-pen text-[10px]" />
                                             <span>Edit Prompt:</span>
@@ -1149,7 +1139,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                     handleGenerate(inlinePromptText, undefined, undefined, true);
                                                 }
                                             }}
-                                            className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-[#20212b] border border-slate-200/80 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-pink-500 shadow-[inset_1px_1px_3px_rgba(0,0,0,0.05)]"
+                                            className={`${NEU_INPUT} flex-1 px-3 py-1.5 text-xs`}
                                             placeholder="Edit your prompt..."
                                             autoFocus
                                         />
@@ -1158,7 +1148,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                 type="button"
                                                 disabled={isLoading || !inlinePromptText.trim()}
                                                 onClick={() => handleGenerate(inlinePromptText, undefined, undefined, true)}
-                                                className={`${NEU_BTN_PRIMARY} px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5 disabled:opacity-50`}
+                                                className={`${NEU_BTN_PRIMARY} px-3.5 py-1.5 text-xs`}
                                             >
                                                 <i className="fas fa-arrows-rotate text-[10px]" />
                                                 <span>Update Chart</span>
@@ -1166,14 +1156,14 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             <button
                                                 type="button"
                                                 onClick={() => setIsInlineEditing(false)}
-                                                className="px-3 py-1.5 bg-[#f0f3f8] dark:bg-[#1d1e28] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] font-semibold text-xs rounded-xl cursor-pointer transition-all active:scale-95"
+                                                className={`${NEU_BTN} px-3 py-1.5 text-xs font-semibold`}
                                             >
                                                 Cancel
                                             </button>
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3),inset_-1px_-1px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5)] text-xs">
+                                    <div className={`${NEU_WELL} mt-2 inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-2xl text-xs`}>
                                         <span className="font-bold text-pink-600 dark:text-pink-400 flex items-center gap-1.5">
                                             <i className="fas fa-terminal text-[10px]" />
                                             Prompt:
@@ -1188,7 +1178,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                 setIsInlineEditing(true);
                                             }}
                                             title="Edit this prompt and update the chart & summary in-place"
-                                            className="ml-1 text-[11px] font-bold text-pink-700 dark:text-pink-300 bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] px-2.5 py-0.5 rounded-xl inline-flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+                                            className={`${NEU_BTN} ml-1 text-[11px] font-bold text-pink-600 dark:text-pink-300 px-2.5 py-0.5`}
                                         >
                                             <i className="fas fa-pen text-[9px]" />
                                             <span>Edit Prompt</span>
@@ -1199,9 +1189,9 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                            {/* Chart Type Switcher (if chart or both) */}
-                            {activeResult.displayMode !== 'text' && (
-                                <div className="inline-flex rounded-2xl p-1 bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)]">
+                            {/* Chart Type Switcher (only when chart data exists) */}
+                            {activeResult.displayMode !== 'text' && hasChartData && (
+                                <div className={`${NEU_WELL} inline-flex rounded-2xl p-1`}>
                                     {(['bar', 'line', 'doughnut', 'pie'] as const).map(t => (
                                         <button
                                             key={t}
@@ -1224,7 +1214,8 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                             <button
                                 type="button"
                                 onClick={handleExportCSV}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-2xl bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-700 hover:text-pink-600 dark:text-slate-200 dark:hover:text-pink-300 border border-white/70 dark:border-[#2a2b38] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04)] transition-all cursor-pointer active:scale-95"
+                                disabled={!activeResult.tableData?.rows?.length}
+                                className={`${NEU_BTN} px-4 py-2 text-xs font-bold`}
                             >
                                 <i className="fas fa-file-csv text-emerald-500 text-xs" />
                                 <span>Export CSV</span>
@@ -1232,13 +1223,13 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                         </div>
                     </div>
 
-                    {/* Metric Cards Grid (Neumorphic Raised Cards) */}
+                    {/* Metric Cards Grid */}
                     {activeResult.metrics && activeResult.metrics.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {activeResult.metrics.map((m, idx) => (
                                 <div
                                     key={idx}
-                                    className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[6px_6px_18px_rgba(166,175,195,0.35),-6px_-6px_18px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[6px_6px_18px_rgba(0,0,0,0.6),-4px_-4px_14px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.06)] flex items-center justify-between"
+                                    className={`${NEU_SUBCARD} p-5 flex items-center justify-between gap-2`}
                                 >
                                     <div>
                                         <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1249,10 +1240,10 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         </p>
                                     </div>
                                     {m.change && (
-                                        <span className={`text-[11px] font-bold px-3 py-1 rounded-full border ${
-                                            m.changeType === 'up' ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/40 shadow-[inset_1px_1px_2px_rgba(16,185,129,0.2)]' :
-                                            m.changeType === 'down' ? 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/40 shadow-[inset_1px_1px_2px_rgba(244,63,94,0.2)]' :
-                                            'bg-[#ebf0f7] text-slate-700 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700/60 shadow-[inset_1px_1px_2px_rgba(0,0,0,0.05)]'
+                                        <span className={`text-[11px] font-bold px-3 py-1 rounded-full ${
+                                            m.changeType === 'up' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' :
+                                            m.changeType === 'down' ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' :
+                                            'bg-[#ebf0f7] text-slate-700 dark:bg-[#12131b] dark:text-slate-300'
                                         }`}>
                                             {m.change}
                                         </span>
@@ -1264,17 +1255,17 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
                     {/* Dynamic Chart & Narrative Content Layout */}
                     <div className={`grid gap-6 ${activeResult.displayMode === 'both' ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'}`}>
-                        {/* Interactive Chart Canvas (If Chart or Both) */}
+                        {/* Interactive Chart Canvas or Empty State */}
                         {activeResult.displayMode !== 'text' && (() => {
                             const activeChartType = chartTypeOverride || activeResult.chart.type || 'bar';
                             const datasetTotal = activeResult.chart.datasets?.reduce((tot: number, ds: any) =>
                                 tot + (ds.data?.reduce((acc: number, v: any) => acc + (Number(v) || 0), 0) || 0), 0) || 0;
 
                             return (
-                                <div className={`${activeResult.displayMode === 'both' ? 'lg:col-span-7' : 'max-w-2xl mx-auto w-full'} p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col justify-between`}>
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-slate-200/60 dark:border-slate-800/80">
+                                <div className={`${activeResult.displayMode === 'both' ? 'lg:col-span-7' : 'max-w-2xl mx-auto w-full'} ${NEU_SURFACE} p-5 sm:p-6 flex flex-col justify-between`}>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200/60 dark:border-slate-800/80">
                                         <div className="flex items-center gap-2.5">
-                                            <div className="w-10 h-10 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.9)] text-pink-600 dark:text-pink-400 flex items-center justify-center shrink-0">
+                                            <div className={`${NEU_ICON_WELL} w-10 h-10 rounded-2xl text-pink-600 dark:text-pink-400 shrink-0`}>
                                                 <i className={`fas ${
                                                     activeChartType === 'line' ? 'fa-chart-line' :
                                                     activeChartType === 'doughnut' ? 'fa-circle-notch' :
@@ -1286,78 +1277,96 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                                                         Data Visualization
                                                     </h4>
-                                                    <span className="px-2 py-0.2 rounded-full text-[9px] font-bold bg-pink-50 dark:bg-pink-950/60 text-pink-600 dark:text-pink-300 border border-pink-200 dark:border-pink-900/40">
-                                                        Sum: {datasetTotal.toLocaleString()}
-                                                    </span>
+                                                    {hasChartData && (
+                                                        <span className={`${NEU_WELL} px-2 py-0.5 rounded-full text-[9px] font-bold text-pink-600 dark:text-pink-300`}>
+                                                            Sum: {datasetTotal.toLocaleString()}
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <span className="text-[10px] text-slate-400 font-medium">
-                                                    {activeResult.chart.datasets.length > 1 ? `${activeResult.chart.datasets.length} Tables/Series • ` : ''}
-                                                    {activeResult.chart.labels.length} segments analyzed
+                                                    {hasChartData
+                                                        ? `${activeResult.chart.datasets.length > 1 ? `${activeResult.chart.datasets.length} Series • ` : ''}${activeResult.chart.labels.length} segments`
+                                                        : '0 records returned'}
                                                 </span>
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-2">
-                                            {/* Direct Chart Switcher Buttons */}
-                                            <div className="inline-flex rounded-2xl p-1 bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)]">
-                                                {(['bar', 'line', 'doughnut', 'pie'] as const).map(t => (
-                                                    <button
-                                                        key={t}
-                                                        type="button"
-                                                        onClick={() => setChartTypeOverride(t)}
-                                                        title={`Switch to ${t} chart`}
-                                                        className={`px-2.5 py-1 text-[10px] font-bold rounded-xl capitalize transition-all cursor-pointer flex items-center gap-1 active:scale-95 ${
-                                                            activeChartType === t
-                                                                ? 'bg-pink-500 text-white shadow-sm'
-                                                                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                                                        }`}
-                                                    >
-                                                        <i className={`fas ${
-                                                            t === 'bar' ? 'fa-chart-column' :
-                                                            t === 'line' ? 'fa-chart-line' :
-                                                            t === 'doughnut' ? 'fa-circle-notch' : 'fa-chart-pie'
-                                                        } text-[9px]`} />
-                                                        <span className="capitalize">{t}</span>
-                                                    </button>
-                                                ))}
+                                        {hasChartData && (
+                                            <div className="flex items-center gap-2">
+                                                {/* Direct Chart Switcher Buttons */}
+                                                <div className={`${NEU_WELL} inline-flex rounded-2xl p-1`}>
+                                                    {(['bar', 'line', 'doughnut', 'pie'] as const).map(t => (
+                                                        <button
+                                                            key={t}
+                                                            type="button"
+                                                            onClick={() => setChartTypeOverride(t)}
+                                                            title={`Switch to ${t} chart`}
+                                                            className={`px-2.5 py-1 text-[10px] font-bold rounded-xl capitalize transition-all cursor-pointer flex items-center gap-1 active:scale-95 ${
+                                                                activeChartType === t
+                                                                    ? 'bg-pink-500 text-white shadow-sm'
+                                                                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                                                            }`}
+                                                        >
+                                                            <i className={`fas ${
+                                                                t === 'bar' ? 'fa-chart-column' :
+                                                                t === 'line' ? 'fa-chart-line' :
+                                                                t === 'doughnut' ? 'fa-circle-notch' : 'fa-chart-pie'
+                                                            } text-[9px]`} />
+                                                            <span className="capitalize">{t}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                {/* Deep Dive Modal Trigger */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setIsChartModalOpen(true)}
+                                                    className={`${NEU_BTN} px-3 py-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300`}
+                                                    title="Open expanded interactive chart modal"
+                                                >
+                                                    <span>Modal View</span>
+                                                    <i className="fas fa-expand text-[10px]" />
+                                                </button>
                                             </div>
-
-                                            {/* Deep Dive Modal Trigger */}
-                                            <button
-                                                type="button"
-                                                onClick={() => setIsChartModalOpen(true)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-[11px] font-bold bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-pink-700 dark:text-pink-300 border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] transition-all cursor-pointer active:scale-95"
-                                                title="Open expanded interactive chart modal"
-                                            >
-                                                <span>Modal View</span>
-                                                <i className="fas fa-expand text-[10px]" />
-                                            </button>
-                                        </div>
+                                        )}
                                     </div>
 
-                                    {/* Clickable Chart Canvas Wrapper */}
-                                    <div
-                                        onClick={() => setIsChartModalOpen(true)}
-                                        title="Click to expand chart in modal"
-                                        className={`relative w-full ${['doughnut', 'pie'].includes(activeChartType) ? 'h-64 sm:h-72 max-w-[340px] mx-auto' : 'h-56 sm:h-64'} flex items-center justify-center cursor-pointer group transition-transform active:scale-[0.99]`}
-                                    >
-                                        <canvas ref={canvasRef} />
-                                        <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none px-2.5 py-1 rounded-full text-[9px] font-bold bg-[#f0f3f8] dark:bg-[#191a24] text-pink-600 dark:text-pink-400 border border-white/80 dark:border-[#2c2d3c] shadow-[2px_2px_6px_rgba(166,175,195,0.4),-2px_-2px_6px_rgba(255,255,255,0.9)] flex items-center gap-1">
-                                            <i className="fas fa-expand-alt text-[8px]" />
-                                            <span>Click to expand</span>
+                                    {hasChartData ? (
+                                        <div
+                                            onClick={() => setIsChartModalOpen(true)}
+                                            title="Click to expand chart in modal"
+                                            className={`${NEU_WELL} relative w-full rounded-2xl p-3 ${['doughnut', 'pie'].includes(activeChartType) ? 'h-64 sm:h-72 max-w-[360px] mx-auto' : 'h-56 sm:h-64'} flex items-center justify-center cursor-pointer group transition-transform active:scale-[0.99]`}
+                                        >
+                                            <canvas ref={canvasRef} />
+                                            <div className={`${NEU_BTN} absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none px-2.5 py-1 text-[9px] font-bold text-pink-600 dark:text-pink-400`}>
+                                                <i className="fas fa-expand-alt text-[8px]" />
+                                                <span>Expand</span>
+                                            </div>
                                         </div>
-                                    </div>
+                                    ) : (
+                                        <div className={`${NEU_WELL} rounded-2xl h-56 sm:h-64 flex flex-col items-center justify-center text-center p-6 space-y-2.5`}>
+                                            <div className={`${NEU_ICON_WELL} w-12 h-12 rounded-2xl text-slate-400`}>
+                                                <i className="fas fa-database text-base" />
+                                            </div>
+                                            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                                                No Data Available
+                                            </p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+                                                No matching records exist in the live database for this query.
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })()}
 
-                        {/* Executive Summary Overview (Neumorphic Card) */}
+                        {/* Executive Summary Overview */}
                         {activeResult.displayMode !== 'chart' && (
-                            <div className={`${activeResult.displayMode === 'both' ? 'lg:col-span-5' : 'max-w-2xl mx-auto w-full'} p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col justify-between space-y-3`}>
+                            <div className={`${activeResult.displayMode === 'both' ? 'lg:col-span-5' : 'max-w-2xl mx-auto w-full'} ${NEU_SURFACE} p-5 sm:p-6 flex flex-col justify-between space-y-3`}>
                                 <div className="space-y-2.5">
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2.5">
-                                            <div className="w-9 h-9 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.9)] text-pink-600 dark:text-pink-400 flex items-center justify-center shrink-0">
+                                            <div className={`${NEU_ICON_WELL} w-9 h-9 rounded-2xl text-pink-600 dark:text-pink-400 shrink-0`}>
                                                 <i className="fas fa-align-left text-xs" />
                                             </div>
                                             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -1367,41 +1376,38 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         <button
                                             type="button"
                                             onClick={() => setIsBriefModalOpen(true)}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-[11px] font-bold bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-pink-700 dark:text-pink-300 border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] transition-all cursor-pointer active:scale-95"
+                                            className={`${NEU_BTN} px-3 py-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300`}
                                         >
                                             <span>Full Brief</span>
                                             <i className="fas fa-expand text-[10px]" />
                                         </button>
                                     </div>
 
-                                    {/* Small concise overview in debossed well */}
-                                    <div className="p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)]">
+                                    <div className={`${NEU_WELL} p-3.5 rounded-2xl`}>
                                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
                                             {activeResult.summary}
                                         </p>
                                     </div>
 
-                                    {/* Primary strategic takeaway preview */}
                                     {activeResult.insights && activeResult.insights.length > 0 && (
                                         <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80 space-y-1.5">
-                                            <div className="flex items-start gap-2 p-2.5 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3)] text-[11px] text-slate-700 dark:text-slate-200">
+                                            <div className={`${NEU_WELL} flex items-start gap-2 p-2.5 rounded-xl text-[11px] text-slate-700 dark:text-slate-200`}>
                                                 <span className="w-1.5 h-1.5 rounded-full bg-pink-500 mt-1 shrink-0" />
                                                 <span className="line-clamp-2">{activeResult.insights[0]}</span>
                                             </div>
                                             {activeResult.insights.length > 1 && (
                                                 <p className="text-[10px] text-slate-400 pl-1 font-medium">
-                                                    +{activeResult.insights.length - 1} more strategic takeaways in full brief
+                                                    +{activeResult.insights.length - 1} more findings in full brief
                                                 </p>
                                             )}
                                         </div>
                                     )}
                                 </div>
 
-                                {/* Open Modal Action Button */}
                                 <button
                                     type="button"
                                     onClick={() => setIsBriefModalOpen(true)}
-                                    className={`${NEU_BTN_PRIMARY} w-full py-2.5 px-4 text-xs flex items-center justify-center gap-2`}
+                                    className={`${NEU_BTN_PRIMARY} w-full py-2.5 px-4 text-xs`}
                                 >
                                     <i className="fas fa-file-lines text-white text-xs" />
                                     <span>Open Complete Executive Brief</span>
@@ -1412,7 +1418,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
                     {/* Follow-up Prompts */}
                     {activeResult.suggestedFollowUps && activeResult.suggestedFollowUps.length > 0 && (
-                        <div className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className={`${NEU_SURFACE} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
                             <div className="flex items-center gap-2">
                                 <i className="fas fa-lightbulb text-pink-500 text-xs" />
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -1428,7 +1434,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             setPrompt(q);
                                             handleGenerate(q, activeResult.displayMode);
                                         }}
-                                        className="text-xs px-3.5 py-1.5 rounded-2xl bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-700 hover:text-pink-600 dark:text-slate-200 dark:hover:text-pink-300 border border-white/70 dark:border-[#2a2b38] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04)] transition-all cursor-pointer active:scale-95 font-semibold"
+                                        className={`${NEU_BTN} text-xs px-3.5 py-1.5 font-semibold`}
                                     >
                                         &quot;{q}&quot; &rarr;
                                     </button>
@@ -1437,7 +1443,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                         </div>
                     )}
 
-                    {/* FULL EXECUTIVE BRIEF MODAL (Neumorphic Design) */}
+                    {/* FULL EXECUTIVE BRIEF MODAL */}
                     {isBriefModalOpen && (
                         <Portal>
                             <div
@@ -1446,28 +1452,30 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                 data-lenis-prevent
                             >
                                 <div
-                                    className="relative bg-[#f0f3f8] dark:bg-[#161722] rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.45)] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.85)] border border-white/90 dark:border-white/[0.08] max-h-[88vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10"
+                                    className={`${NEU_MODAL_SHELL} relative max-w-2xl w-full p-6 sm:p-8 max-h-[88vh] flex flex-col animate-in zoom-in-95 duration-200 z-10`}
                                     onClick={(e) => e.stopPropagation()}
                                     data-lenis-prevent
                                 >
                                     {/* Modal Header */}
                                     <div className="flex items-start justify-between gap-3 pb-4 mb-3 border-b border-slate-200/60 dark:border-slate-800/80">
                                         <div className="flex items-center gap-3">
-                                            {/* Icon Pill (Debossed Inset Well) */}
-                                            <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] text-pink-600 dark:text-pink-400 flex items-center justify-center text-lg shrink-0">
+                                            <div className={`${NEU_ICON_WELL} w-12 h-12 rounded-2xl text-pink-600 dark:text-pink-400 text-lg shrink-0`}>
                                                 <i className="fas fa-file-lines" />
                                             </div>
                                             <div>
-                                                <div className="flex items-center gap-2 mb-0.5">
-                                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-pink-50 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-900/40 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
+                                                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                                                    <span className={`${NEU_WELL} px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-pink-600 dark:text-pink-300`}>
                                                         EXECUTIVE BRIEF
+                                                    </span>
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                                        {activeResult.dataSource === 'ai' ? 'AI + Live DB' : 'Live DB'}
                                                     </span>
                                                     <span className="text-[11px] text-slate-400 font-mono">• {activeResult.timestamp}</span>
                                                 </div>
                                                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                                                     {activeResult.title}
                                                 </h3>
-                                                <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3)] text-xs">
+                                                <div className={`${NEU_WELL} mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs`}>
                                                     <span className="font-bold text-pink-600 dark:text-pink-400 flex items-center gap-1">
                                                         <i className="fas fa-terminal text-[10px]" />
                                                         Prompt:
@@ -1480,7 +1488,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         <button
                                             type="button"
                                             onClick={() => setIsBriefModalOpen(false)}
-                                            className="w-9 h-9 rounded-2xl bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-all cursor-pointer border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] shrink-0 active:scale-95"
+                                            className={`${NEU_BTN} w-9 h-9 text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0`}
                                         >
                                             <i className="fas fa-times text-xs" />
                                         </button>
@@ -1488,27 +1496,25 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
                                     {/* Modal Scrollable Content */}
                                     <div className="overflow-y-auto space-y-6 pr-1">
-                                        {/* Complete Executive Narrative */}
                                         <div>
                                             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
                                                 <i className="fas fa-align-left text-pink-500 text-xs" />
                                                 <span>Complete Narrative Analysis</span>
                                             </h4>
-                                            <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed space-y-3 whitespace-pre-line bg-[#ebf0f7] dark:bg-[#14151c] p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)]">
+                                            <div className={`${NEU_WELL} text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed space-y-3 whitespace-pre-line p-4 rounded-2xl`}>
                                                 {activeResult.summary}
                                             </div>
                                         </div>
 
-                                        {/* Strategic Takeaways & Action Items */}
                                         {activeResult.insights && activeResult.insights.length > 0 && (
                                             <div>
                                                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
                                                     <i className="fas fa-lightbulb text-amber-500 text-xs" />
-                                                    <span>Strategic Takeaways & Recommended Action Items</span>
+                                                    <span>Key Findings</span>
                                                 </h4>
                                                 <div className="space-y-2">
                                                     {activeResult.insights.map((ins, i) => (
-                                                        <div key={i} className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_4px_rgba(166,175,195,0.3),inset_-1px_-1px_3px_rgba(255,255,255,0.8)] text-xs text-slate-700 dark:text-slate-200">
+                                                        <div key={i} className={`${NEU_WELL} flex items-start gap-2.5 p-3.5 rounded-2xl text-xs text-slate-700 dark:text-slate-200`}>
                                                             <span className="w-2 h-2 rounded-full bg-pink-500 mt-1 shrink-0" />
                                                             <span className="leading-relaxed font-medium">{ins}</span>
                                                         </div>
@@ -1517,7 +1523,6 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             </div>
                                         )}
 
-                                        {/* Key Metrics Snapshot */}
                                         {activeResult.metrics && activeResult.metrics.length > 0 && (
                                             <div>
                                                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
@@ -1528,7 +1533,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                     {activeResult.metrics.map((m, idx) => (
                                                         <div
                                                             key={idx}
-                                                            className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] flex items-center justify-between"
+                                                            className={`${NEU_WELL} p-4 rounded-2xl flex items-center justify-between gap-2`}
                                                         >
                                                             <div>
                                                                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -1539,10 +1544,10 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                                 </p>
                                                             </div>
                                                             {m.change && (
-                                                                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                                                                    m.changeType === 'up' ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200' :
-                                                                    m.changeType === 'down' ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200' :
-                                                                    'bg-[#f0f3f8] dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200'
+                                                                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                                                                    m.changeType === 'up' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' :
+                                                                    m.changeType === 'down' ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' :
+                                                                    'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                                                                 }`}>
                                                                     {m.change}
                                                                 </span>
@@ -1553,14 +1558,14 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                             </div>
                                         )}
 
-                                        {/* Table Data Preview */}
-                                        {activeResult.tableData && activeResult.tableData.rows.length > 0 && (
-                                            <div>
-                                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
-                                                    <i className="fas fa-table text-indigo-500 text-xs" />
-                                                    <span>Data Breakdown Table</span>
-                                                </h4>
-                                                <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35)]">
+                                        {/* Table Data Preview or Empty State */}
+                                        <div>
+                                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
+                                                <i className="fas fa-table text-indigo-500 text-xs" />
+                                                <span>Data Breakdown Table</span>
+                                            </h4>
+                                            {activeResult.tableData && activeResult.tableData.rows.length > 0 ? (
+                                                <div className={`${NEU_WELL} overflow-x-auto rounded-2xl`}>
                                                     <table className="table-pro w-full text-left text-xs">
                                                         <thead className="bg-[#e4ebf5] dark:bg-[#14151c] text-slate-700 dark:text-slate-300 uppercase tracking-wider text-[10px]">
                                                             <tr>
@@ -1569,9 +1574,9 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                                 ))}
                                                             </tr>
                                                         </thead>
-                                                        <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800 bg-[#ebf0f7] dark:bg-[#14151c]">
+                                                        <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800">
                                                             {activeResult.tableData.rows.map((row, rIdx) => (
-                                                                <tr key={rIdx} className="hover:bg-white/50 dark:hover:bg-slate-800/40">
+                                                                <tr key={rIdx} className="hover:bg-white/40 dark:hover:bg-slate-800/40">
                                                                     {row.map((cell, cIdx) => (
                                                                         <td key={cIdx} data-label={activeResult.tableData?.headers[cIdx] || ''} className="px-3.5 py-2 text-slate-600 dark:text-slate-300">
                                                                             {cell}
@@ -1582,8 +1587,12 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                         </tbody>
                                                     </table>
                                                 </div>
-                                            </div>
-                                        )}
+                                            ) : (
+                                                <div className={`${NEU_WELL} p-4 rounded-2xl text-xs text-slate-500 dark:text-slate-400 text-center`}>
+                                                    No matching records found in the database.
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
 
                                     {/* Modal Footer */}
@@ -1591,7 +1600,8 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         <button
                                             type="button"
                                             onClick={handleExportCSV}
-                                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-2xl bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] transition-all cursor-pointer active:scale-95"
+                                            disabled={!activeResult.tableData?.rows?.length}
+                                            className={`${NEU_BTN} px-3.5 py-2 text-xs font-bold`}
                                         >
                                             <i className="fas fa-file-csv text-emerald-500 text-xs" />
                                             <span>Export CSV</span>
@@ -1609,7 +1619,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                         </Portal>
                     )}
 
-                    {/* EXPANDED INTERACTIVE CHART MODAL (Neumorphic Design) */}
+                    {/* EXPANDED INTERACTIVE CHART MODAL */}
                     {isChartModalOpen && activeResult && (
                         <Portal>
                             <div
@@ -1618,15 +1628,14 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                 data-lenis-prevent
                             >
                                 <div
-                                    className="relative bg-[#f0f3f8] dark:bg-[#161722] rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.45)] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.85)] border border-white/90 dark:border-white/[0.08] max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10"
+                                    className={`${NEU_MODAL_SHELL} relative max-w-4xl w-full p-6 sm:p-8 max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200 z-10`}
                                     onClick={(e) => e.stopPropagation()}
                                     data-lenis-prevent
                                 >
                                     {/* Modal Header */}
                                     <div className="flex items-start justify-between gap-4 pb-4 mb-3 border-b border-slate-200/60 dark:border-slate-800/80">
                                         <div className="flex items-center gap-3">
-                                            {/* Icon Pill (Debossed Inset Well) */}
-                                            <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] text-pink-600 dark:text-pink-400 flex items-center justify-center text-lg shrink-0">
+                                            <div className={`${NEU_ICON_WELL} w-12 h-12 rounded-2xl text-pink-600 dark:text-pink-400 text-lg shrink-0`}>
                                                 <i className={`fas ${
                                                     (chartTypeOverride || activeResult.chart.type) === 'line' ? 'fa-chart-line' :
                                                     (chartTypeOverride || activeResult.chart.type) === 'doughnut' ? 'fa-circle-notch' :
@@ -1634,9 +1643,12 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                                 }`} />
                                             </div>
                                             <div>
-                                                <div className="flex items-center gap-2 mb-0.5">
-                                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-pink-50 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-900/40 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
+                                                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                                                    <span className={`${NEU_WELL} px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-pink-600 dark:text-pink-300`}>
                                                         EXPANDED CHART DEEP DIVE
+                                                    </span>
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                                        {activeResult.dataSource === 'ai' ? 'AI + Live DB' : 'Live DB'}
                                                     </span>
                                                     <span className="text-[11px] text-slate-400 font-mono">• {activeResult.timestamp}</span>
                                                 </div>
@@ -1652,7 +1664,7 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         <button
                                             type="button"
                                             onClick={() => setIsChartModalOpen(false)}
-                                            className="w-9 h-9 rounded-2xl bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-all cursor-pointer border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] shrink-0 active:scale-95"
+                                            className={`${NEU_BTN} w-9 h-9 text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0`}
                                         >
                                             <i className="fas fa-times text-xs" />
                                         </button>
@@ -1665,36 +1677,41 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
 
                                         return (
                                             <div className="flex flex-wrap items-center justify-between gap-3 mb-4 shrink-0">
-                                                <div className="inline-flex rounded-2xl p-1 bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)]">
-                                                    {(['bar', 'line', 'doughnut', 'pie'] as const).map(t => (
-                                                        <button
-                                                            key={t}
-                                                            type="button"
-                                                            onClick={() => setChartTypeOverride(t)}
-                                                            className={`px-3 py-1.5 text-xs font-bold rounded-xl capitalize transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ${
-                                                                currentType === t
-                                                                    ? 'bg-pink-500 text-white shadow-sm'
-                                                                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <i className={`fas ${
-                                                                t === 'bar' ? 'fa-chart-column' :
-                                                                t === 'line' ? 'fa-chart-line' :
-                                                                t === 'doughnut' ? 'fa-circle-notch' : 'fa-chart-pie'
-                                                            } text-[10px]`} />
-                                                            <span>{t}</span>
-                                                        </button>
-                                                    ))}
-                                                </div>
+                                                {hasChartData && (
+                                                    <div className={`${NEU_WELL} inline-flex rounded-2xl p-1`}>
+                                                        {(['bar', 'line', 'doughnut', 'pie'] as const).map(t => (
+                                                            <button
+                                                                key={t}
+                                                                type="button"
+                                                                onClick={() => setChartTypeOverride(t)}
+                                                                className={`px-3 py-1.5 text-xs font-bold rounded-xl capitalize transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                                                                    currentType === t
+                                                                        ? 'bg-pink-500 text-white shadow-sm'
+                                                                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                                                                }`}
+                                                            >
+                                                                <i className={`fas ${
+                                                                    t === 'bar' ? 'fa-chart-column' :
+                                                                    t === 'line' ? 'fa-chart-line' :
+                                                                    t === 'doughnut' ? 'fa-circle-notch' : 'fa-chart-pie'
+                                                                } text-[10px]`} />
+                                                                <span>{t}</span>
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                )}
 
-                                                <div className="flex items-center gap-2">
-                                                    <span className="px-3 py-1.5 rounded-2xl text-xs font-bold bg-pink-50 dark:bg-pink-950/60 text-pink-600 dark:text-pink-300 border border-pink-200 dark:border-pink-900/40 shadow-[inset_1px_1px_2px_rgba(166,175,195,0.2)]">
-                                                        Total Sum: {sumVal.toLocaleString()}
-                                                    </span>
+                                                <div className="flex items-center gap-2 ml-auto">
+                                                    {hasChartData && (
+                                                        <span className={`${NEU_WELL} px-3 py-1.5 rounded-2xl text-xs font-bold text-pink-600 dark:text-pink-300`}>
+                                                            Total Sum: {sumVal.toLocaleString()}
+                                                        </span>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={handleExportCSV}
-                                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-2xl bg-[#f0f3f8] dark:bg-[#1d1e28] hover:bg-[#e8edf5] dark:hover:bg-[#232533] text-slate-700 dark:text-slate-200 border border-white/70 dark:border-[#2a2b38] shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] transition-all cursor-pointer active:scale-95"
+                                                        disabled={!activeResult.tableData?.rows?.length}
+                                                        className={`${NEU_BTN} px-3.5 py-1.5 text-xs font-bold`}
                                                     >
                                                         <i className="fas fa-file-csv text-emerald-500 text-xs" />
                                                         <span>Export CSV</span>
@@ -1704,10 +1721,24 @@ export default function AiChartGeneratorTab({ data: executiveData }: AiChartGene
                                         );
                                     })()}
 
-                                    {/* Expanded High-Resolution Chart Canvas */}
-                                    <div className="relative w-full h-[360px] sm:h-[440px] p-3 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)]">
-                                        <canvas ref={modalCanvasRef} className="w-full h-full block" />
-                                    </div>
+                                    {/* Expanded High-Resolution Chart Canvas or Empty State */}
+                                    {hasChartData ? (
+                                        <div className={`${NEU_WELL} relative w-full h-[360px] sm:h-[440px] p-3 rounded-2xl`}>
+                                            <canvas ref={modalCanvasRef} className="w-full h-full block" />
+                                        </div>
+                                    ) : (
+                                        <div className={`${NEU_WELL} relative w-full h-[360px] rounded-2xl flex flex-col items-center justify-center text-center p-6 space-y-2.5`}>
+                                            <div className={`${NEU_ICON_WELL} w-12 h-12 rounded-2xl text-slate-400`}>
+                                                <i className="fas fa-database text-base" />
+                                            </div>
+                                            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                                                No Data Available
+                                            </p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+                                                No matching records exist in the live database for this query.
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </Portal>

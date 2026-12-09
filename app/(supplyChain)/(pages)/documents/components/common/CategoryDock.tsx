@@ -40,8 +40,8 @@ export function CategoryDock({
                     <button
                         onClick={() => onSelectCategory("")}
                         className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer active:scale-95 ${!categoryFilter && !typeFilter
-                            ? "bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)]"
-                            : "bg-[#ebf0f7] dark:bg-[#14151c] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
+                            ? "bg-pink-500 text-white border border-pink-400/50 shadow-[4px_4px_10px_rgba(236,72,153,0.28)]"
+                            : "bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-white/60 dark:border-white/[0.04] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
                             }`}
                     >
                         <i className="fas fa-folder-open text-xs" />
@@ -59,8 +59,8 @@ export function CategoryDock({
                     <button
                         onClick={() => onSelectCategory("photos")}
                         className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer active:scale-95 ${categoryFilter === "photos"
-                            ? "bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)]"
-                            : "bg-[#ebf0f7] dark:bg-[#14151c] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
+                            ? "bg-pink-500 text-white border border-pink-400/50 shadow-[4px_4px_10px_rgba(236,72,153,0.28)]"
+                            : "bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-white/60 dark:border-white/[0.04] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
                             }`}
                     >
                         <i className="fas fa-image text-xs" />
@@ -78,8 +78,8 @@ export function CategoryDock({
                     <button
                         onClick={() => onSelectCategory("documents")}
                         className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer active:scale-95 ${categoryFilter === "documents"
-                            ? "bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)]"
-                            : "bg-[#ebf0f7] dark:bg-[#14151c] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
+                            ? "bg-pink-500 text-white border border-pink-400/50 shadow-[4px_4px_10px_rgba(236,72,153,0.28)]"
+                            : "bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-white/60 dark:border-white/[0.04] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
                             }`}
                     >
                         <i className="fas fa-file-alt text-xs" />
@@ -106,8 +106,8 @@ export function CategoryDock({
                                 key={type}
                                 onClick={() => onSelectType(type)}
                                 className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer active:scale-95 ${isActive
-                                    ? "bg-gradient-to-b from-pink-500 to-pink-600 text-white border border-pink-400/80 shadow-[0_3px_10px_rgba(236,72,153,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)]"
-                                    : "bg-[#ebf0f7] dark:bg-[#14151c] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
+                                    ? "bg-pink-500 text-white border border-pink-400/50 shadow-[4px_4px_10px_rgba(236,72,153,0.28)]"
+                                    : "bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-white/60 dark:border-white/[0.04] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.25)]"
                                     }`}
                             >
                                 <i

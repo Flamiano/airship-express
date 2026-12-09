@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
     validateExecutiveSession,
-    getManilaMonthRange,
+    parseReportPeriodParams,
 } from '../authHelper';
 
 export async function GET(req: NextRequest) {
@@ -10,13 +10,11 @@ export async function GET(req: NextRequest) {
         const authResult = await validateExecutiveSession(req);
         const isAuthenticated = !authResult.errorResponse;
 
-        // 2. Parse reporting month and year
+        // 2. Parse reporting month/year or multi-month range
         const { searchParams } = new URL(req.url);
-        const year = parseInt(searchParams.get('year') || String(new Date().getFullYear()), 10);
-        const month = parseInt(searchParams.get('month') || String(new Date().getMonth() + 1), 10);
-
-        const range = getManilaMonthRange(year, month);
+        const range = parseReportPeriodParams(searchParams);
         const { periodLabel, cutoffLabel } = range;
+        const endMonthObj = range.months[range.months.length - 1];
 
         // Confidential Report Categories Overview:
         // By design, overview cards show metadata, scope, and covered metrics ONLY.
@@ -139,11 +137,19 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({
             success: true,
             period: {
-                year: range.year,
-                month: range.month,
-                monthName: range.monthName,
+                year: range.endYear,
+                month: range.endMonth,
+                monthName: endMonthObj.monthName,
+                startYear: range.startYear,
+                startMonth: range.startMonth,
+                endYear: range.endYear,
+                endMonth: range.endMonth,
+                isSingleMonth: range.isSingleMonth,
+                monthCount: range.monthCount,
                 periodLabel: range.periodLabel,
                 cutoffLabel: range.cutoffLabel,
+                fileSuffix: range.fileSuffix,
+                months: range.months,
             },
             totalCategories: categories.length,
             categories,

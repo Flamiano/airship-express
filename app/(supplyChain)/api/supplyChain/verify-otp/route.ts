@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { createHash, randomBytes } from 'crypto';
 import { createLoginChallenge } from '../../../lib/services/concurrentLoginService';
+import { extractClientIp } from '../../../lib/utils/clientIp';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || '';
 const serviceRoleKey = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_SERVICE_ROLE_KEY || 
@@ -143,9 +144,7 @@ export async function POST(request: Request) {
             );
         }
 
-        const ipAddress = request.headers.get('x-forwarded-for') ||
-            request.headers.get('x-real-ip') ||
-            'Unknown';
+        const ipAddress = extractClientIp(request);
         const userAgent = request.headers.get('user-agent') || 'Unknown';
 
         let effectiveRole = existingUser.role || 'Admin';
@@ -179,6 +178,11 @@ export async function POST(request: Request) {
         );
 
         const redirectPath = roleRedirects[effectiveRole] || (effectiveRole === 'Executive' ? '/executive' : (effectiveRole === 'Supplier' ? '/suppliers_page/purchase-orders' : '/inventory'));
+        const requestedInitialPage =
+            typeof body?.initialPage === 'string' && body.initialPage.startsWith('/') && body.initialPage !== '/scAuth'
+                ? body.initialPage.slice(0, 200)
+                : null;
+        const initialPage = requestedInitialPage || redirectPath;
 
         if (currentActive) {
             // Another device is currently active! Create challenge and wait for active session approval
@@ -188,12 +192,12 @@ export async function POST(request: Request) {
                 displayName: existingUser.display_name || existingUser.name || (isSupplier ? 'Supplier' : 'Admin User'),
                 role: effectiveRole,
                 newDeviceUserAgent: userAgent,
-                newDeviceIp: ipAddress,
+                newDeviceIp: ipAddress || 'Unknown',
                 sessionPayload: {
                     sessionToken,
                     expiresAt: isRememberAllowed ? expiresAtRemember : expiresAt,
                     rememberMe: isRememberAllowed,
-                    redirectUrl: redirectPath,
+                    redirectUrl: initialPage,
                 }
             });
 
@@ -251,7 +255,7 @@ export async function POST(request: Request) {
                 user_id: existingUser.id,
                 action: 'MFA_LOGIN_SUCCESS',
                 module: 'Authentication',
-                description: `${effectiveRole} ${existingUser.email} logged in successfully via 2FA OTP verification.`,
+                description: `${effectiveRole} ${existingUser.email} logged in successfully via 2FA OTP verification • Initial page: ${initialPage}`,
                 ip_address: ipAddress,
                 user_agent: userAgent,
             });
@@ -261,7 +265,7 @@ export async function POST(request: Request) {
             userExists: true,
             userId: existingUser.id,
             session_token: sessionToken,
-            redirect_url: redirectPath,
+            redirect_url: initialPage,
             role: effectiveRole,
             remember_me: isRememberAllowed,
             expires_at: expiresAt,

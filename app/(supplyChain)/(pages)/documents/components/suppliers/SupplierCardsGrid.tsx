@@ -36,16 +36,16 @@ export interface SupplierCardsGridProps {
     onOpenPhotoSearch?: () => void;
 }
 
-// vibrant palette for supplier avatar badges
-const AVATAR_GRADIENTS = [
-    'from-pink-500 to-rose-600',
-    'from-purple-500 to-indigo-600',
-    'from-blue-500 to-cyan-600',
-    'from-emerald-500 to-teal-600',
-    'from-amber-500 to-orange-600',
-    'from-violet-500 to-fuchsia-600',
-    'from-sky-500 to-blue-600',
-    'from-rose-500 to-red-600',
+// neumorphic semantic accent palette for supplier avatar wells (zero gradients)
+const AVATAR_ACCENTS = [
+    'text-pink-600 dark:text-pink-400',
+    'text-purple-600 dark:text-purple-400',
+    'text-blue-600 dark:text-blue-400',
+    'text-emerald-600 dark:text-emerald-400',
+    'text-amber-600 dark:text-amber-400',
+    'text-indigo-600 dark:text-indigo-400',
+    'text-sky-600 dark:text-sky-400',
+    'text-rose-600 dark:text-rose-400',
 ];
 
 export function SupplierCardsGrid({
@@ -109,9 +109,9 @@ export function SupplierCardsGrid({
         });
     }, [suppliers, searchTerm, selectedCategory, sortBy]);
 
-    // get gradient by supplier id
-    const getGradient = (id: number) => {
-        return AVATAR_GRADIENTS[Math.abs(id) % AVATAR_GRADIENTS.length];
+    // get accent color by supplier id
+    const getAvatarAccent = (id: number) => {
+        return AVATAR_ACCENTS[Math.abs(id) % AVATAR_ACCENTS.length];
     };
 
     return (
@@ -188,8 +188,8 @@ export function SupplierCardsGrid({
                                 onClick={() => setSelectedCategory(cat)}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                                     isActive
-                                        ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_4px_12px_rgba(244,63,94,0.35)]'
-                                        : 'bg-[#ebf0f7] dark:bg-[#14151c] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-slate-800/80 shadow-[1px_1px_3px_rgba(166,175,195,0.2)]'
+                                        ? 'bg-pink-500 text-white shadow-[3px_3px_8px_rgba(236,72,153,0.28)]'
+                                        : 'bg-[#ebf0f7] dark:bg-[#12131b] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-white/60 dark:border-white/[0.04] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.28),inset_-2px_-2px_4px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5)]'
                                 }`}
                             >
                                 {cat}
@@ -216,8 +216,48 @@ export function SupplierCardsGrid({
                 </span>
             </div>
 
-            {/* grid of suppliers */}
-            <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            {/* grid of suppliers or loading skeleton */}
+            {loading && suppliers.length === 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 animate-pulse" aria-label="Loading supplier folders">
+                    {Array.from({ length: 8 }).map((_, idx) => (
+                        <div
+                            key={idx}
+                            className="p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[6px_6px_14px_rgba(166,175,195,0.32),-6px_-6px_14px_rgba(255,255,255,0.92)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.52)] flex flex-col justify-between min-h-[280px]"
+                        >
+                            <div className="space-y-3">
+                                <div className="flex items-start justify-between">
+                                    <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b]" />
+                                    <div className="space-y-1.5 flex flex-col items-end">
+                                        <div className="h-4 w-24 rounded-full bg-slate-200/80 dark:bg-slate-800/80" />
+                                        <div className="h-3 w-16 rounded bg-slate-200/60 dark:bg-slate-800/60" />
+                                    </div>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <div className="h-4 w-3/4 rounded bg-slate-200/90 dark:bg-slate-800/90" />
+                                    <div className="h-3 w-1/2 rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                </div>
+                                <div className="space-y-1.5 pt-1">
+                                    <div className="h-3 w-2/3 rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                    <div className="h-3 w-4/5 rounded bg-slate-200/60 dark:bg-slate-800/60" />
+                                </div>
+                            </div>
+                            <div className="space-y-3 pt-3 border-t border-slate-200/60 dark:border-slate-800">
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    <div className="h-11 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b]" />
+                                    <div className="h-11 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b]" />
+                                    <div className="h-11 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b]" />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <div className="h-3 w-20 rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                    <div className="h-3 w-24 rounded bg-pink-500/20" />
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <>
+            <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                 {/* special "All Suppliers" card to view entire document library */}
                 <motion.div
                     layout
@@ -225,11 +265,11 @@ export function SupplierCardsGrid({
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: 0.2 }}
                     onClick={() => onSelectSupplier({ id: 0, name: 'All Suppliers', category: 'General', contact_person: '', phone: '', email: '', location: '' })}
-                    className="group p-5 rounded-3xl bg-linear-to-br from-pink-500/10 via-[#f0f3f8] to-purple-500/10 dark:from-pink-950/20 dark:via-[#191a24] dark:to-purple-950/20 border-2 border-dashed border-pink-400/50 dark:border-pink-500/30 hover:border-pink-500 hover:shadow-[0_12px_30px_rgba(244,63,94,0.25)] transition-all duration-300 flex flex-col justify-between cursor-pointer min-h-[280px]"
+                    className="group p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border-2 border-dashed border-pink-400/60 dark:border-pink-500/35 shadow-[6px_6px_14px_rgba(166,175,195,0.32),-6px_-6px_14px_rgba(255,255,255,0.92)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.52),-4px_-4px_10px_rgba(255,255,255,0.025)] hover:border-pink-500 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between cursor-pointer min-h-[280px]"
                 >
                     <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-500 to-rose-600 text-white flex items-center justify-center shadow-md">
+                            <div className="w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)] text-pink-500 flex items-center justify-center">
                                 <Layers className="w-6 h-6" />
                             </div>
                             <StatusBadge tone="pink" size="xs">
@@ -246,13 +286,13 @@ export function SupplierCardsGrid({
                         </div>
                     </div>
 
-                    <div className="space-y-3 pt-3 border-t border-pink-200/40 dark:border-pink-800/30">
+                    <div className="space-y-3 pt-3 border-t border-slate-200/60 dark:border-slate-800/80">
                         <div className="grid grid-cols-2 gap-2 text-center">
-                            <div className="p-2 rounded-xl bg-white/70 dark:bg-black/30 border border-pink-200/50 dark:border-pink-900/40">
+                            <div className="p-2 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.3),inset_-2px_-2px_4px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.55)]">
                                 <span className="block text-xs font-bold text-pink-600 dark:text-pink-400">{totalFiles}</span>
                                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">All Documents</span>
                             </div>
-                            <div className="p-2 rounded-xl bg-white/70 dark:bg-black/30 border border-pink-200/50 dark:border-pink-900/40">
+                            <div className="p-2 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.3),inset_-2px_-2px_4px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.55)]">
                                 <span className="block text-xs font-bold text-purple-600 dark:text-purple-400">{totalPhotos}</span>
                                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">All Photos</span>
                             </div>
@@ -272,7 +312,7 @@ export function SupplierCardsGrid({
                         const photoCount = supplier.photo_count || 0;
                         const totalSupplierFiles = supplier.total_files || (docCount + photoCount);
                         const totalSize = supplier.total_size || 0;
-                        const gradient = getGradient(supplier.id);
+                        const avatarAccent = getAvatarAccent(supplier.id);
                         const isOfficial = supplier.is_active !== false;
 
                         return (
@@ -284,12 +324,12 @@ export function SupplierCardsGrid({
                                 exit={{ opacity: 0, scale: 0.94 }}
                                 transition={{ duration: 0.25, delay: Math.min(idx * 0.02, 0.2) }}
                                 onClick={() => onSelectSupplier(supplier)}
-                                className="group p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75)] hover:-translate-y-1.5 hover:shadow-[12px_12px_32px_rgba(166,175,195,0.5),-8px_-8px_24px_rgba(255,255,255,0.95)] transition-all duration-300 flex flex-col justify-between cursor-pointer min-h-[280px]"
+                                className="group p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[6px_6px_14px_rgba(166,175,195,0.32),-6px_-6px_14px_rgba(255,255,255,0.92)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.52),-4px_-4px_10px_rgba(255,255,255,0.025)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between cursor-pointer min-h-[280px]"
                             >
                                 {/* card header */}
                                 <div className="space-y-3">
                                     <div className="flex items-start justify-between gap-2">
-                                        <div className={`w-12 h-12 rounded-2xl bg-gradient-to-tr ${gradient} text-white flex items-center justify-center font-bold text-lg shadow-md shrink-0 uppercase tracking-tight`}>
+                                        <div className={`w-12 h-12 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)] ${avatarAccent} flex items-center justify-center font-black text-base shrink-0 uppercase tracking-tight`}>
                                             {supplier.name.substring(0, 2)}
                                         </div>
                                         <div className="flex flex-col items-end gap-1">
@@ -393,8 +433,8 @@ export function SupplierCardsGrid({
             </motion.div>
 
             {/* empty state */}
-            {filteredSuppliers.length === 0 && (
-                <div className="p-12 text-center rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-md space-y-3">
+            {!loading && filteredSuppliers.length === 0 && (
+                <div className="p-12 text-center rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[6px_6px_14px_rgba(166,175,195,0.32),-6px_-6px_14px_rgba(255,255,255,0.92)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.52)] space-y-3">
                     <Building2 className="w-12 h-12 mx-auto text-slate-400" />
                     <h3 className="text-base font-bold text-slate-900 dark:text-white">
                         No Suppliers Found
@@ -414,6 +454,8 @@ export function SupplierCardsGrid({
                         Reset Search Filters
                     </AppButton>
                 </div>
+            )}
+                </>
             )}
         </div>
     );

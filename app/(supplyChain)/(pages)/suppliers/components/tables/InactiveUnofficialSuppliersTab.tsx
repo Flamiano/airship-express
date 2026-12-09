@@ -176,7 +176,7 @@ export function InactiveUnofficialSuppliersTab({
             const [suppliersRes, posRes, quotesRes, serverMeetingsRes] = await Promise.allSettled([
                 supabase.from("suppliers").select("*").order("name"),
                 supabase.from("purchase_orders").select("*").order("created_at", { ascending: false }),
-                supabase.from("supplier_quotations").select("*").order("created_at", { ascending: false }),
+                supabase.from("supplier_quotations").select("id, supplier_id, supplier_name, created_at").order("created_at", { ascending: false }),
                 fetchSupplierMeetingsAction(),
             ]);
 
@@ -229,38 +229,92 @@ export function InactiveUnofficialSuppliersTab({
                 return isInactive || hasExplicitLeadMarker;
             });
 
+            // Pre-index POs and quotations in O(P + Q) so per-supplier enrichment runs in O(1)
+            const poBySupId = new Map<number, PurchaseOrder[]>();
+            const poBySupName = new Map<string, PurchaseOrder[]>();
+            for (const po of pos) {
+                const poSupId = po.supplier_id ? Number(po.supplier_id) : null;
+                if (poSupId) {
+                    const list = poBySupId.get(poSupId) || [];
+                    list.push(po);
+                    poBySupId.set(poSupId, list);
+                }
+                const poSupName = (po.supplier_name || "").toLowerCase().trim();
+                if (poSupName) {
+                    const list = poBySupName.get(poSupName) || [];
+                    list.push(po);
+                    poBySupName.set(poSupName, list);
+                }
+            }
+
+            const quoteBySupId = new Map<number, any[]>();
+            const quoteBySupName = new Map<string, any[]>();
+            for (const q of quotes) {
+                const qSupId = q.supplier_id ? Number(q.supplier_id) : null;
+                if (qSupId) {
+                    const list = quoteBySupId.get(qSupId) || [];
+                    list.push(q);
+                    quoteBySupId.set(qSupId, list);
+                }
+                const qSupName = (q.supplier_name || "").toLowerCase().trim();
+                if (qSupName) {
+                    const list = quoteBySupName.get(qSupName) || [];
+                    list.push(q);
+                    quoteBySupName.set(qSupName, list);
+                }
+            }
+
+            const dedupRecords = <T extends { id?: any; created_at?: string | null }>(a: T[] = [], b: T[] = []): T[] => {
+                if (b.length === 0) return a;
+                if (a.length === 0) return b;
+                const seen = new Set<any>();
+                const out: T[] = [];
+                for (const item of a) {
+                    const key = item.id ?? item;
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        out.push(item);
+                    }
+                }
+                for (const item of b) {
+                    const key = item.id ?? item;
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        out.push(item);
+                    }
+                }
+                return out;
+            };
+
             // Map stats: PO count, Quote count, last transaction date, classification
             const enriched: InactiveSupplierItem[] = filtered.map((s) => {
                 const sName = (s.name || "").toLowerCase().trim();
                 const sId = Number(s.id);
 
-                // Match purchase orders
-                const matchedPOs = pos.filter((po) => {
-                    const poSupId = po.supplier_id ? Number(po.supplier_id) : null;
-                    const poSupName = (po.supplier_name || "").toLowerCase().trim();
-                    return (poSupId && poSupId === sId) || (sName && poSupName === sName);
-                });
-
-                // Match quotations
-                const matchedQuotes = quotes.filter((q) => {
-                    const qSupId = q.supplier_id ? Number(q.supplier_id) : null;
-                    const qSupName = (q.supplier_name || "").toLowerCase().trim();
-                    return (qSupId && qSupId === sId) || (sName && qSupName === sName);
-                });
+                const matchedPOs = dedupRecords(
+                    sId ? poBySupId.get(sId) : undefined,
+                    sName ? poBySupName.get(sName) : undefined
+                );
+                const matchedQuotes = dedupRecords(
+                    sId ? quoteBySupId.get(sId) : undefined,
+                    sName ? quoteBySupName.get(sName) : undefined
+                );
 
                 // Determine last transaction date
-                const dates: number[] = [];
-                matchedPOs.forEach((po) => {
-                    if (po.created_at) dates.push(new Date(po.created_at).getTime());
-                });
-                matchedQuotes.forEach((q) => {
-                    if (q.created_at) dates.push(new Date(q.created_at).getTime());
-                });
-                if (s.created_at) {
-                    dates.push(new Date(s.created_at).getTime());
+                let lastTimestamp: number | null = s.created_at ? new Date(s.created_at).getTime() : null;
+                for (const po of matchedPOs) {
+                    if (po.created_at) {
+                        const t = new Date(po.created_at).getTime();
+                        if (lastTimestamp === null || t > lastTimestamp) lastTimestamp = t;
+                    }
+                }
+                for (const q of matchedQuotes) {
+                    if (q.created_at) {
+                        const t = new Date(q.created_at).getTime();
+                        if (lastTimestamp === null || t > lastTimestamp) lastTimestamp = t;
+                    }
                 }
 
-                const lastTimestamp = dates.length > 0 ? Math.max(...dates) : null;
                 const lastDateStr = lastTimestamp ? new Date(lastTimestamp).toISOString() : null;
 
                 // Determine classification:
@@ -438,6 +492,32 @@ export function InactiveUnofficialSuppliersTab({
         return filteredAndSortedSuppliers.slice(start, start + ITEMS_PER_PAGE);
     }, [filteredAndSortedSuppliers, currentPage]);
 
+    const kpiCounts = useMemo(() => {
+        let inactive = 0;
+        let leads = 0;
+        let pending = 0;
+        for (const s of suppliersList) {
+            if (s.classification === "inactive") inactive++;
+            else if (s.classification === "unofficial_lead") leads++;
+            else if (s.classification === "pending_verification") pending++;
+        }
+        return {
+            total: suppliersList.length,
+            inactive,
+            leads,
+            pending,
+        };
+    }, [suppliersList]);
+
+    const hasActiveFilters = Boolean(searchTerm.trim() || categoryFilter !== "all" || statusTypeFilter !== "all");
+
+    const handleResetFilters = () => {
+        setSearchTerm("");
+        setCategoryFilter("all");
+        setStatusTypeFilter("all");
+        setCurrentPage(1);
+    };
+
     // Toggle active status (Supplier Activation & Verification Workflow)
     const handleToggleActivation = async (supplier: InactiveSupplierItem) => {
         try {
@@ -481,9 +561,123 @@ export function InactiveUnofficialSuppliersTab({
     };
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-200">
+        <div className="space-y-5 animate-in fade-in duration-200">
+            {/* 4-Card Neumorphic KPI Summary Row */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+                {[
+                    {
+                        key: "all" as const,
+                        label: "Total Tracked",
+                        value: kpiCounts.total,
+                        sub: "Inactive & unofficial",
+                        icon: Building2,
+                        color: "text-pink-500",
+                    },
+                    {
+                        key: "inactive" as const,
+                        label: "Inactive Vendors",
+                        value: kpiCounts.inactive,
+                        sub: "Deactivated partners",
+                        icon: AlertTriangle,
+                        color: "text-rose-500",
+                    },
+                    {
+                        key: "unofficial_lead" as const,
+                        label: "Unofficial Leads",
+                        value: kpiCounts.leads,
+                        sub: "Prospective vendors",
+                        icon: Sparkles,
+                        color: "text-blue-500",
+                    },
+                    {
+                        key: "pending_verification" as const,
+                        label: "Pending Verification",
+                        value: kpiCounts.pending,
+                        sub: "Awaiting evaluation",
+                        icon: Clock,
+                        color: "text-amber-500",
+                    },
+                ].map((card) => {
+                    const Icon = card.icon;
+                    const isActive = statusTypeFilter === card.key;
+                    return (
+                        <button
+                            key={card.key}
+                            type="button"
+                            onClick={() => {
+                                setStatusTypeFilter((prev) => (prev === card.key && card.key !== "all" ? "all" : card.key));
+                                setCurrentPage(1);
+                            }}
+                            className={`text-left p-4 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border transition-all cursor-pointer active:scale-[0.99] flex flex-col justify-between gap-2.5 ${
+                                isActive
+                                    ? "border-pink-400/70 dark:border-pink-500/50 shadow-[inset_2px_2px_6px_rgba(166,175,195,0.35),inset_-2px_-2px_6px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)]"
+                                    : "border-white/80 dark:border-white/[0.06] shadow-[6px_6px_14px_rgba(166,175,195,0.32),-6px_-6px_14px_rgba(255,255,255,0.92)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.52),-4px_-4px_10px_rgba(255,255,255,0.025)] hover:-translate-y-0.5"
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2 w-full">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                                    {card.label}
+                                </span>
+                                <div className={`w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)] flex items-center justify-center shrink-0 ${card.color}`}>
+                                    <Icon className="w-4 h-4" />
+                                </div>
+                            </div>
+                            {isLoading ? (
+                                <div className="h-7 w-14 rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
+                            ) : (
+                                <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
+                                    {card.value}
+                                </div>
+                            )}
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {card.sub}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+
             {/* Header Card & Filter Bar */}
-            <div className="p-5 sm:p-6 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75)] space-y-4">
+            <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_18px_rgba(166,175,195,0.34),-8px_-8px_18px_rgba(255,255,255,0.92)] dark:shadow-[8px_8px_18px_rgba(0,0,0,0.55),-5px_-5px_14px_rgba(255,255,255,0.03)] space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200/60 dark:border-slate-800/80">
+                    <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.04] shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)] flex items-center justify-center text-pink-500">
+                            <ShieldAlert className="w-4 h-4" />
+                        </div>
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                                Inactive &amp; Unofficial Suppliers Directory
+                            </h2>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Review deactivated partners, evaluate unofficial leads, schedule meetings, or verify to active status.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-start sm:self-center">
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={handleResetFilters}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-pink-600 dark:text-pink-400 border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5),-3px_-3px_8px_rgba(255,255,255,0.03)] text-xs font-bold active:scale-[0.98] transition-all cursor-pointer"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                                <span>Reset Filters</span>
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => loadInactiveSuppliersData(false)}
+                            disabled={isLoading}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400 border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5),-3px_-3px_8px_rgba(255,255,255,0.03)] text-xs font-bold active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+                            title="Refresh inactive & unofficial suppliers"
+                        >
+                            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-pink-500" : ""}`} />
+                            <span>Refresh</span>
+                        </button>
+                    </div>
+                </div>
+
                 {/* Filter and Search Controls */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     {/* Search Bar */}
@@ -497,7 +691,7 @@ export function InactiveUnofficialSuppliersTab({
                                 setSearchTerm(e.target.value);
                                 setCurrentPage(1);
                             }}
-                            className="w-full py-2 pl-9 pr-3 bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_6px_rgba(0,0,0,0.65)] rounded-2xl text-xs font-medium text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-pink-500 transition-all"
+                            className="w-full py-2 pl-9 pr-3 bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.05] shadow-[inset_2.5px_2.5px_6px_rgba(166,175,195,0.36),inset_-2.5px_-2.5px_6px_rgba(255,255,255,0.9)] dark:shadow-[inset_2.5px_2.5px_6px_rgba(0,0,0,0.6),inset_-2px_-2px_5px_rgba(255,255,255,0.025)] rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-pink-500/70 transition-all"
                         />
                     </div>
 
@@ -517,17 +711,17 @@ export function InactiveUnofficialSuppliersTab({
                     </div>
 
                     {/* Sub-status Classification Filter */}
-                    <div className="flex items-center gap-1 bg-[#ebf0f7] dark:bg-[#14151c] p-1 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.3)]">
+                    <div className="flex items-center gap-1 bg-[#ebf0f7] dark:bg-[#12131b] p-1 rounded-xl border border-white/60 dark:border-white/[0.04] shadow-[inset_3px_3px_7px_rgba(166,175,195,0.36),inset_-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6),inset_-2px_-2px_6px_rgba(255,255,255,0.025)]">
                         <button
                             type="button"
                             onClick={() => {
                                 setStatusTypeFilter("all");
                                 setCurrentPage(1);
                             }}
-                            className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all text-center cursor-pointer ${
+                            className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all text-center cursor-pointer ${
                                 statusTypeFilter === "all"
-                                    ? "bg-pink-600 text-white shadow-xs"
-                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                                    ? "bg-pink-500 text-white shadow-[3px_3px_8px_rgba(236,72,153,0.28)]"
+                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                             }`}
                         >
                             All
@@ -538,10 +732,10 @@ export function InactiveUnofficialSuppliersTab({
                                 setStatusTypeFilter("inactive");
                                 setCurrentPage(1);
                             }}
-                            className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all text-center cursor-pointer ${
+                            className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all text-center cursor-pointer ${
                                 statusTypeFilter === "inactive"
-                                    ? "bg-pink-600 text-white shadow-xs"
-                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                                    ? "bg-pink-500 text-white shadow-[3px_3px_8px_rgba(236,72,153,0.28)]"
+                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                             }`}
                         >
                             Inactive
@@ -552,10 +746,10 @@ export function InactiveUnofficialSuppliersTab({
                                 setStatusTypeFilter("unofficial_lead");
                                 setCurrentPage(1);
                             }}
-                            className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all text-center cursor-pointer ${
+                            className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all text-center cursor-pointer ${
                                 statusTypeFilter === "unofficial_lead"
-                                    ? "bg-pink-600 text-white shadow-xs"
-                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                                    ? "bg-pink-500 text-white shadow-[3px_3px_8px_rgba(236,72,153,0.28)]"
+                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                             }`}
                         >
                             Leads
@@ -566,10 +760,10 @@ export function InactiveUnofficialSuppliersTab({
                                 setStatusTypeFilter("pending_verification");
                                 setCurrentPage(1);
                             }}
-                            className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all text-center cursor-pointer ${
+                            className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all text-center cursor-pointer ${
                                 statusTypeFilter === "pending_verification"
-                                    ? "bg-pink-600 text-white shadow-xs"
-                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                                    ? "bg-pink-500 text-white shadow-[3px_3px_8px_rgba(236,72,153,0.28)]"
+                                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                             }`}
                         >
                             Verification
@@ -581,7 +775,7 @@ export function InactiveUnofficialSuppliersTab({
                         <select
                             value={sortBy}
                             onChange={(e) => setSortBy(e.target.value as any)}
-                            className="flex-1 py-2 px-3 bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35)] rounded-2xl text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
+                            className="flex-1 py-2 px-3 bg-[#ebf0f7] dark:bg-[#12131b] border border-white/70 dark:border-white/[0.05] shadow-[inset_2.5px_2.5px_6px_rgba(166,175,195,0.36),inset_-2.5px_-2.5px_6px_rgba(255,255,255,0.9)] dark:shadow-[inset_2.5px_2.5px_6px_rgba(0,0,0,0.6)] rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:border-pink-500/70 cursor-pointer"
                         >
                             <option value="last_transaction">Sort: Last Transaction</option>
                             <option value="po_count">Sort: Orders Count</option>
@@ -590,7 +784,7 @@ export function InactiveUnofficialSuppliersTab({
                         <button
                             type="button"
                             onClick={() => setSortOrder(prev => prev === "asc" ? "desc" : "asc")}
-                            className="p-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#1a1c2c] text-slate-600 dark:text-slate-300 hover:text-pink-600 border border-white/60 dark:border-white/[0.06] shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.3)] active:scale-95 cursor-pointer"
+                            className="p-2.5 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-slate-600 dark:text-slate-300 hover:text-pink-600 dark:hover:text-pink-400 border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5),-3px_-3px_8px_rgba(255,255,255,0.03)] active:scale-95 cursor-pointer transition-all"
                             title={`Toggle Order (${sortOrder.toUpperCase()})`}
                         >
                             <ArrowUpDown className="w-3.5 h-3.5" />
@@ -600,25 +794,65 @@ export function InactiveUnofficialSuppliersTab({
             </div>
 
             {/* Suppliers Table Pro Container */}
-            <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#191a24] border border-white/80 dark:border-[#2c2d3c] shadow-[8px_8px_24px_rgba(166,175,195,0.4),-8px_-8px_24px_rgba(255,255,255,0.95),inset_0_1px_1.5px_rgba(255,255,255,0.9)] dark:shadow-[10px_10px_30px_rgba(0,0,0,0.75),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_1px_rgba(255,255,255,0.07)] flex flex-col">
+            <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[8px_8px_18px_rgba(166,175,195,0.34),-8px_-8px_18px_rgba(255,255,255,0.92)] dark:shadow-[8px_8px_18px_rgba(0,0,0,0.55),-5px_-5px_14px_rgba(255,255,255,0.03)] flex flex-col">
                 {isLoading ? (
-                    <div className="p-12 text-center space-y-3">
-                        <RefreshCw className="w-8 h-8 text-pink-500 animate-spin mx-auto" />
-                        <p className="text-xs font-bold text-slate-500">Loading inactive and unofficial suppliers...</p>
+                    <div className="rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_3px_3px_7px_rgba(166,175,195,0.36),inset_-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)] p-4 space-y-3 animate-pulse" aria-label="Loading suppliers table">
+                        <div className="grid grid-cols-6 gap-4 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
+                            <div className="h-3 w-20 rounded bg-slate-300/70 dark:bg-slate-700/70" />
+                            <div className="h-3 w-16 rounded bg-slate-300/70 dark:bg-slate-700/70" />
+                            <div className="h-3 w-28 rounded bg-slate-300/70 dark:bg-slate-700/70" />
+                            <div className="h-3 w-20 rounded bg-slate-300/70 dark:bg-slate-700/70" />
+                            <div className="h-3 w-16 rounded bg-slate-300/70 dark:bg-slate-700/70" />
+                            <div className="h-3 w-20 rounded bg-slate-300/70 dark:bg-slate-700/70 ml-auto" />
+                        </div>
+                        {Array.from({ length: 6 }).map((_, rIdx) => (
+                            <div key={rIdx} className="grid grid-cols-6 gap-4 py-2.5 items-center border-b border-slate-200/50 dark:border-slate-800/50 last:border-b-0">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-8 h-8 rounded-xl bg-slate-200/90 dark:bg-slate-800/90 shrink-0" />
+                                    <div className="space-y-1.5 flex-1">
+                                        <div className="h-3.5 w-28 rounded bg-slate-200/90 dark:bg-slate-800/90" />
+                                        <div className="h-2.5 w-16 rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                    </div>
+                                </div>
+                                <div className="h-5 w-20 rounded-lg bg-slate-200/80 dark:bg-slate-800/80" />
+                                <div className="space-y-1.5">
+                                    <div className="h-3 w-24 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                                    <div className="h-2.5 w-32 rounded bg-slate-200/60 dark:bg-slate-800/60" />
+                                </div>
+                                <div className="h-5 w-20 rounded-full bg-slate-200/80 dark:bg-slate-800/80" />
+                                <div className="h-3.5 w-16 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                                <div className="flex items-center justify-end gap-1.5">
+                                    <div className="h-7 w-14 rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+                                    <div className="h-7 w-16 rounded-xl bg-pink-500/20 dark:bg-pink-500/15" />
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 ) : filteredAndSortedSuppliers.length === 0 ? (
-                    <div className="text-center py-12 text-slate-500 dark:text-slate-400 space-y-2">
-                        <Building2 className="w-10 h-10 text-slate-400 mx-auto" />
-                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                    <div className="text-center py-12 px-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/60 dark:border-white/[0.04] shadow-[inset_3px_3px_7px_rgba(166,175,195,0.36),inset_-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)] text-slate-500 dark:text-slate-400 space-y-3">
+                        <div className="w-12 h-12 rounded-2xl bg-[#f0f3f8] dark:bg-[#161722] border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5)] flex items-center justify-center mx-auto">
+                            <Building2 className="w-6 h-6 text-slate-400" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
                             No inactive or unofficial suppliers found
                         </h3>
                         <p className="text-xs text-slate-400 max-w-sm mx-auto">
                             No suppliers match your current search and filter criteria. Try resetting the filters above.
                         </p>
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={handleResetFilters}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-pink-600 dark:text-pink-400 border border-white/80 dark:border-white/[0.06] shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5)] text-xs font-bold cursor-pointer active:scale-[0.98] transition-all"
+                            >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                <span>Reset Filters</span>
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <>
-                        <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-[#ebf0f7]/40 dark:bg-[#14151c]/40 shadow-[inset_1.5px_1.5px_4px_rgba(166,175,195,0.25)]">
+                        <div className="overflow-x-auto rounded-2xl border border-white/60 dark:border-white/[0.04] bg-[#ebf0f7]/70 dark:bg-[#12131b]/70 shadow-[inset_3px_3px_7px_rgba(166,175,195,0.32),inset_-3px_-3px_7px_rgba(255,255,255,0.85)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.6)]">
                             <table className="table-pro w-full text-left text-xs border-collapse p-1" id="inactiveSuppliersTableId">
                                 <thead className="bg-[#e4ebf5] dark:bg-[#14151c] border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
                                     <tr>
@@ -746,7 +980,7 @@ export function InactiveUnofficialSuppliersTab({
                                                                 setSelectedViewSupplier(supplier);
                                                                 setIsViewModalOpen(true);
                                                             }}
-                                                            className="px-2.5 py-1.5 rounded-xl bg-[#e8ecf4] dark:bg-[#1a1c2d] text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400 text-xs font-bold transition-all shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_5px_rgba(163,177,198,0.3)] active:shadow-[inset_1px_1px_2px_rgba(163,177,198,0.4)] flex items-center gap-1 cursor-pointer border border-white/60 dark:border-white/10"
+                                                            className="px-2.5 py-1.5 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400 text-xs font-bold transition-all shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5),-3px_-3px_8px_rgba(255,255,255,0.03)] active:scale-[0.98] flex items-center gap-1 cursor-pointer border border-white/80 dark:border-white/[0.06]"
                                                             title="View Details & Full History"
                                                         >
                                                             <Eye className="w-3.5 h-3.5 text-pink-500" />
@@ -761,7 +995,7 @@ export function InactiveUnofficialSuppliersTab({
                                                                     setEditingSupplier({ ...supplier });
                                                                     setIsEditModalOpen(true);
                                                                 }}
-                                                                className="px-2.5 py-1.5 rounded-xl bg-[#e8ecf4] dark:bg-[#1a1c2d] text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400 text-xs font-bold transition-all shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_5px_rgba(163,177,198,0.3)] active:shadow-[inset_1px_1px_2px_rgba(163,177,198,0.4)] flex items-center gap-1 cursor-pointer border border-white/60 dark:border-white/10"
+                                                                className="px-2.5 py-1.5 rounded-xl bg-[#f0f3f8] dark:bg-[#1b1c28] text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400 text-xs font-bold transition-all shadow-[4px_4px_9px_rgba(166,175,195,0.34),-4px_-4px_9px_rgba(255,255,255,0.92)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.5),-3px_-3px_8px_rgba(255,255,255,0.03)] active:scale-[0.98] flex items-center gap-1 cursor-pointer border border-white/80 dark:border-white/[0.06]"
                                                                 title="Edit Supplier Details & SOW Contract"
                                                             >
                                                                 <Pencil className="w-3.5 h-3.5 text-pink-500" />
@@ -783,10 +1017,10 @@ export function InactiveUnofficialSuppliersTab({
                                                                 setSelectedMeetingForEdit(existingMeeting);
                                                                 setIsMeetingModalOpen(true);
                                                             }}
-                                                            className={`px-2.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer active:scale-95 ${
+                                                            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-[0.98] ${
                                                                 existingMeeting
-                                                                    ? "bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-300 border border-pink-500/40 hover:bg-pink-100 dark:hover:bg-pink-900/50 shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_5px_rgba(163,177,198,0.3)]"
-                                                                    : "bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_8px_rgba(219,39,119,0.35)]"
+                                                                    ? "bg-[#ebf0f7] dark:bg-[#12131b] text-pink-600 dark:text-pink-300 border border-pink-400/50 dark:border-pink-500/40 shadow-[inset_2px_2px_5px_rgba(166,175,195,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6)]"
+                                                                    : "bg-pink-500 hover:bg-pink-600 text-white border border-pink-400/50 dark:border-pink-400/30 shadow-[4px_4px_10px_rgba(236,72,153,0.28),-2px_-2px_6px_rgba(255,255,255,0.7)] dark:shadow-[4px_4px_12px_rgba(0,0,0,0.55)]"
                                                             }`}
                                                             title={
                                                                 existingMeeting
@@ -794,7 +1028,7 @@ export function InactiveUnofficialSuppliersTab({
                                                                     : "Schedule verification meeting"
                                                             }
                                                         >
-                                                            <Video className={`w-3.5 h-3.5 ${existingMeeting ? "text-pink-600 dark:text-pink-400" : "text-pink-200"}`} />
+                                                            <Video className={`w-3.5 h-3.5 ${existingMeeting ? "text-pink-600 dark:text-pink-400" : "text-white"}`} />
                                                             <span className="hidden xl:inline">{existingMeeting ? "Update" : "Meeting"}</span>
                                                         </button>
 
@@ -822,10 +1056,10 @@ export function InactiveUnofficialSuppliersTab({
                                                                 };
                                                                 setReviewActivationSupplier(mappedPotentialSupplier);
                                                             }}
-                                                            className="px-2.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer active:scale-95 bg-pink-600 hover:bg-pink-500 text-white shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_8px_rgba(219,39,119,0.35)]"
+                                                            className="px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-[0.98] bg-pink-500 hover:bg-pink-600 text-white border border-pink-400/50 dark:border-pink-400/30 shadow-[4px_4px_10px_rgba(236,72,153,0.28),-2px_-2px_6px_rgba(255,255,255,0.7)] dark:shadow-[4px_4px_12px_rgba(0,0,0,0.55)]"
                                                             title="Review & Activate Supplier"
                                                         >
-                                                            <ShieldCheck className="w-3.5 h-3.5 text-pink-200" />
+                                                            <ShieldCheck className="w-3.5 h-3.5 text-white" />
                                                             <span>Activate</span>
                                                         </button>
                                                     </div>

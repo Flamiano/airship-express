@@ -101,102 +101,105 @@ export default function DocumentsContentWrapper() {
     } = useDocuments();
 
     return (
-        <div className="p-6 space-y-6 bgCard dark:bg-ink/90">
-            {/* page header */}
-            <DocumentsHeader
-                userName={userName}
-                userEmail={userEmail}
-                onOpenUpload={() => setIsUploadModalOpen(true)}
-            />
+        <div className="min-h-screen bg-[#ebf0f7] dark:bg-[#14151c] p-4 sm:p-6 lg:p-8 bgCard fade-in">
+            <div className="max-w-[1440px] mx-auto space-y-5">
+                {/* page header */}
+                <DocumentsHeader
+                    userName={userName}
+                    userEmail={userEmail}
+                    onOpenUpload={() => setIsUploadModalOpen(true)}
+                    onOpenPhotoSearch={() => setIsPhotoSearchModalOpen(true)}
+                />
 
-            {/* metric overview cards */}
-            <DocumentsStatsCards
-                loading={loading}
-                totalFiles={totalFiles}
-                totalPhotos={totalPhotos}
-                archiveCount={archiveCount}
-            />
-
-            {/* main view: initial supplier cards or selected supplier gallery */}
-            {!selectedSupplier ? (
-                <SupplierCardsGrid
-                    suppliers={suppliers}
+                {/* metric overview cards */}
+                <DocumentsStatsCards
                     loading={loading}
                     totalFiles={totalFiles}
                     totalPhotos={totalPhotos}
-                    onSelectSupplier={handleSelectSupplier}
-                    onOpenUpload={() => setIsUploadModalOpen(true)}
-                    onOpenPhotoSearch={() => setIsPhotoSearchModalOpen(true)}
+                    archiveCount={archiveCount}
                 />
-            ) : (
-                <SupplierDocumentsGallery
-                    supplier={selectedSupplier}
-                    suppliers={suppliers}
-                    documents={documents}
-                    loading={loading}
-                    refreshing={refreshing}
-                    viewMode={galleryViewMode}
-                    onViewModeChange={setGalleryViewMode}
-                    onBack={() => handleSelectSupplier(null)}
-                    onOpenUpload={() => setIsUploadModalOpen(true)}
-                    onOpenPhotoSearch={() => setIsPhotoSearchModalOpen(true)}
-                    onViewDocument={handleViewDocument}
-                    onEditDocument={handleEditDocument}
-                    onDownloadDocument={downloadFile}
-                    onDeleteDocument={handleDelete}
-                    onAttachFile={openAttachModal}
-                    searchTerm={searchTerm}
-                    onSearchChange={setSearchTerm}
-                    typeFilter={typeFilter}
-                    onTypeFilterChange={(val) => {
-                        setTypeFilter(val);
-                        setCurrentPage(1);
-                    }}
-                    categoryFilter={categoryFilter}
-                    onCategoryFilterChange={(val) => {
-                        setCategoryFilter(val);
-                        setCurrentPage(1);
-                    }}
-                    extensionFilter={extensionFilter}
-                    onExtensionFilterChange={(val) => {
-                        setExtensionFilter(val);
-                        setCurrentPage(1);
-                    }}
-                    dateFrom={dateFrom}
-                    onDateFromChange={(val) => {
-                        setDateFrom(val);
-                        setCurrentPage(1);
-                    }}
-                    dateTo={dateTo}
-                    onDateToChange={(val) => {
-                        setDateTo(val);
-                        setCurrentPage(1);
-                    }}
-                    onClearFilters={clearAllFilters}
-                    onRefresh={() => fetchDocuments(false)}
-                    selectedDocIds={selectedDocIds}
-                    onToggleSelectDoc={(id) => {
-                        const newSelected = new Set(selectedDocIds);
-                        if (newSelected.has(id)) {
-                            newSelected.delete(id);
-                        } else {
-                            newSelected.add(id);
-                        }
-                        setSelectedDocIds(newSelected);
-                    }}
-                    onToggleSelectAll={toggleSelectAllDocuments}
-                    isDownloading={isDownloading}
-                    isBulkDeleting={isBulkDeleting}
-                    onDownloadSelected={downloadSelectedFiles}
-                    onDeleteSelected={deleteSelectedDocuments}
-                    onClearSelection={() => setSelectedDocIds(new Set())}
-                    currentPage={currentPage}
-                    totalPages={totalPages}
-                    totalItems={totalItems}
-                    itemsPerPage={itemsPerPage}
-                    onPageChange={setCurrentPage}
-                />
-            )}
+
+                {/* main view: initial supplier cards or selected supplier gallery */}
+                {!selectedSupplier ? (
+                    <SupplierCardsGrid
+                        suppliers={suppliers}
+                        loading={loading}
+                        totalFiles={totalFiles}
+                        totalPhotos={totalPhotos}
+                        onSelectSupplier={handleSelectSupplier}
+                        onOpenUpload={() => setIsUploadModalOpen(true)}
+                        onOpenPhotoSearch={() => setIsPhotoSearchModalOpen(true)}
+                    />
+                ) : (
+                    <SupplierDocumentsGallery
+                        supplier={selectedSupplier}
+                        suppliers={suppliers}
+                        documents={documents}
+                        loading={loading}
+                        refreshing={refreshing}
+                        viewMode={galleryViewMode}
+                        onViewModeChange={setGalleryViewMode}
+                        onBack={() => handleSelectSupplier(null)}
+                        onOpenUpload={() => setIsUploadModalOpen(true)}
+                        onOpenPhotoSearch={() => setIsPhotoSearchModalOpen(true)}
+                        onViewDocument={handleViewDocument}
+                        onEditDocument={handleEditDocument}
+                        onDownloadDocument={downloadFile}
+                        onDeleteDocument={handleDelete}
+                        onAttachFile={openAttachModal}
+                        searchTerm={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        typeFilter={typeFilter}
+                        onTypeFilterChange={(val) => {
+                            setTypeFilter(val);
+                            setCurrentPage(1);
+                        }}
+                        categoryFilter={categoryFilter}
+                        onCategoryFilterChange={(val) => {
+                            setCategoryFilter(val);
+                            setCurrentPage(1);
+                        }}
+                        extensionFilter={extensionFilter}
+                        onExtensionFilterChange={(val) => {
+                            setExtensionFilter(val);
+                            setCurrentPage(1);
+                        }}
+                        dateFrom={dateFrom}
+                        onDateFromChange={(val) => {
+                            setDateFrom(val);
+                            setCurrentPage(1);
+                        }}
+                        dateTo={dateTo}
+                        onDateToChange={(val) => {
+                            setDateTo(val);
+                            setCurrentPage(1);
+                        }}
+                        onClearFilters={clearAllFilters}
+                        onRefresh={() => fetchDocuments(false)}
+                        selectedDocIds={selectedDocIds}
+                        onToggleSelectDoc={(id) => {
+                            const newSelected = new Set(selectedDocIds);
+                            if (newSelected.has(id)) {
+                                newSelected.delete(id);
+                            } else {
+                                newSelected.add(id);
+                            }
+                            setSelectedDocIds(newSelected);
+                        }}
+                        onToggleSelectAll={toggleSelectAllDocuments}
+                        isDownloading={isDownloading}
+                        isBulkDeleting={isBulkDeleting}
+                        onDownloadSelected={downloadSelectedFiles}
+                        onDeleteSelected={deleteSelectedDocuments}
+                        onClearSelection={() => setSelectedDocIds(new Set())}
+                        currentPage={currentPage}
+                        totalPages={totalPages}
+                        totalItems={totalItems}
+                        itemsPerPage={itemsPerPage}
+                        onPageChange={setCurrentPage}
+                    />
+                )}
+            </div>
 
 
             {/* edit modal */}

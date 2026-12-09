@@ -75,6 +75,7 @@ export interface UserActivity {
     users: {
         display_name: string;
         email: string;
+        role?: string;
     };
 }
 

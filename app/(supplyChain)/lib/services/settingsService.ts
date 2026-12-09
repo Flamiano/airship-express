@@ -168,6 +168,7 @@ class SettingsService {
     private memorySettings: SystemSettings | null = null;
     private listeners: Set<(settings: SystemSettings) => void> = new Set();
     private isRealtimeSubscribed: boolean = false;
+    private inFlightFetch: Promise<SystemSettings> | null = null;
     
     // Performance Caches
     private routeRolesCache: Map<string, string[]> = new Map();
@@ -199,8 +200,12 @@ class SettingsService {
             // 1. Fast sync from localStorage for immediate 0ms UI load
             this.getSettings();
 
-            // 2. Fetch latest shared settings from backend database
-            this.fetchBackendSettings().catch(() => {});
+            // 2. Defer initial backend settings fetch until after module evaluation completes
+            setTimeout(() => {
+                if (typeof navigator === 'undefined' || navigator.onLine) {
+                    this.fetchBackendSettings().catch(() => {});
+                }
+            }, 0);
 
             // 3. Connect to Supabase Realtime for instant cross-device updates
             this.initRealtimeSubscription();
@@ -505,46 +510,78 @@ class SettingsService {
      */
     public async fetchBackendSettings(): Promise<SystemSettings> {
         if (typeof window === 'undefined') return DEFAULT_SETTINGS;
-        try {
-            const res = await fetch('/api/supplyChain/settings', { cache: 'no-store' });
-            if (res.ok) {
-                const json = await res.json();
-                if (json.ok && json.data) {
-                    const fetched: SystemSettings = {
-                        inactivity: {
-                            ...DEFAULT_INACTIVITY_SETTINGS,
-                            ...(json.data.inactivity || {}),
-                        },
-                        concurrencySlots: {
-                            ...DEFAULT_CONCURRENCY_SLOTS,
-                            ...(json.data.concurrencySlots || {}),
-                        },
-                        pagePermissions: {
-                            ...DEFAULT_SETTINGS.pagePermissions,
-                            ...(json.data.pagePermissions || {}),
-                        },
-                        roleRedirects: {
-                            ...DEFAULT_ROLE_REDIRECTS,
-                            ...(json.data.roleRedirects || {}),
-                        },
-                        updatedAt: json.data.updatedAt || new Date().toISOString(),
-                        updatedBy: json.data.updatedBy || 'Server',
-                    };
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            return this.getSettings();
+        }
+        if (this.inFlightFetch) {
+            return this.inFlightFetch;
+        }
 
-                    this.updateMemoryCache(fetched);
+        this.inFlightFetch = (async () => {
+            let lastError: unknown = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const res = await fetch('/api/supplyChain/settings', { cache: 'no-store' });
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json.ok && json.data) {
+                            const fetched: SystemSettings = {
+                                inactivity: {
+                                    ...DEFAULT_INACTIVITY_SETTINGS,
+                                    ...(json.data.inactivity || {}),
+                                },
+                                concurrencySlots: {
+                                    ...DEFAULT_CONCURRENCY_SLOTS,
+                                    ...(json.data.concurrencySlots || {}),
+                                },
+                                pagePermissions: {
+                                    ...DEFAULT_SETTINGS.pagePermissions,
+                                    ...(json.data.pagePermissions || {}),
+                                },
+                                roleRedirects: {
+                                    ...DEFAULT_ROLE_REDIRECTS,
+                                    ...(json.data.roleRedirects || {}),
+                                },
+                                updatedAt: json.data.updatedAt || new Date().toISOString(),
+                                updatedBy: json.data.updatedBy || 'Server',
+                            };
 
-                    try {
-                        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(fetched));
-                    } catch {}
+                            this.updateMemoryCache(fetched);
 
-                    this.notifyListeners(fetched);
-                    return fetched;
+                            try {
+                                localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(fetched));
+                            } catch {}
+
+                            this.notifyListeners(fetched);
+                            return fetched;
+                        }
+                    }
+                    break;
+                } catch (err: any) {
+                    if (err?.name === 'AbortError') {
+                        return this.getSettings();
+                    }
+                    lastError = err;
+                    if (attempt === 0) {
+                        await new Promise(resolve => setTimeout(resolve, 1200));
+                    }
                 }
             }
-        } catch (err) {
-            console.warn('Failed to fetch backend settings:', err);
-        }
-        return this.getSettings();
+
+            if (
+                lastError &&
+                typeof navigator !== 'undefined' &&
+                navigator.onLine &&
+                (typeof document === 'undefined' || document.visibilityState === 'visible')
+            ) {
+                console.warn('Failed to fetch backend settings:', lastError);
+            }
+            return this.getSettings();
+        })().finally(() => {
+            this.inFlightFetch = null;
+        });
+
+        return this.inFlightFetch;
     }
 
     /**

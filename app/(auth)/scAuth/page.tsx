@@ -454,7 +454,13 @@ export default function SupplyChainLoginPage() {
             await clearUserSession();
             await new Promise(resolve => setTimeout(resolve, 300));
 
-            const { ok, status, data } = await loginSupplyChainApi(email.trim(), password, false);
+            const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+            const redirectQuery = urlParams?.get('redirect') || urlParams?.get('returnUrl');
+            const requestedInitialPage = (redirectQuery && redirectQuery.startsWith('/') && redirectQuery !== '/scAuth')
+                ? redirectQuery
+                : undefined;
+
+            const { ok, status, data } = await loginSupplyChainApi(email.trim(), password, false, requestedInitialPage);
 
             if (!ok) {
                 if (data?.notAllowed || status === 403) {
@@ -626,6 +632,12 @@ export default function SupplyChainLoginPage() {
         setOtpSuccess(null);
 
         try {
+            const urlParamsForOtp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+            const otpRedirectQuery = urlParamsForOtp?.get('redirect') || urlParamsForOtp?.get('returnUrl');
+            const otpInitialPage = (otpRedirectQuery && otpRedirectQuery.startsWith('/') && otpRedirectQuery !== '/scAuth')
+                ? otpRedirectQuery
+                : undefined;
+
             const { ok, status, data } = await verifyOtpApi({
                 userId: otpTargetUserId,
                 otp: otpString,
@@ -634,6 +646,7 @@ export default function SupplyChainLoginPage() {
                 email: otpTargetEmail,
                 employeeName: otpTargetDisplayName,
                 employeeRole: otpTargetRole,
+                initialPage: otpInitialPage,
             });
 
             if (!ok) {

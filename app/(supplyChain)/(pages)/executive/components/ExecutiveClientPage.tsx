@@ -434,7 +434,13 @@ export default function ExecutiveClientPage() {
                 {loading && !data ? (
                     <ChartsSkeleton layout="dual-line-doughnut" />
                 ) : (
-                    data && <ExecutiveCharts data={data} />
+                    data && (
+                        <ExecutiveCharts
+                            data={data}
+                            activeDateRange={activeDateRange}
+                            isParentLoading={loading || isRefreshing}
+                        />
+                    )
                 )}
 
                 {/* Executive Official Multi-Tab Export Modal */}

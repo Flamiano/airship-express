@@ -3,8 +3,16 @@ import {
     supabaseAdmin,
     validateExecutiveSession,
     verifyExecutiveVerificationToken,
-    getManilaMonthRange,
+    parseReportPeriodParams,
 } from '../authHelper';
+
+function getManilaYearMonth(iso?: string | null): string | null {
+    if (!iso) return null;
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) return null;
+    const manila = new Date(ms + 8 * 60 * 60 * 1000);
+    return manila.toISOString().slice(0, 7);
+}
 
 export async function GET(req: NextRequest) {
     try {
@@ -38,8 +46,6 @@ export async function GET(req: NextRequest) {
         // 3. Parse parameters
         const { searchParams } = new URL(req.url);
         const category = searchParams.get('category')?.toLowerCase().trim();
-        const year = parseInt(searchParams.get('year') || String(new Date().getFullYear()), 10);
-        const month = parseInt(searchParams.get('month') || String(new Date().getMonth() + 1), 10);
 
         if (!category) {
             return NextResponse.json(
@@ -48,8 +54,10 @@ export async function GET(req: NextRequest) {
             );
         }
 
-        const range = getManilaMonthRange(year, month);
-        const { startUtc, endUtc, periodLabel, cutoffLabel } = range;
+        const range = parseReportPeriodParams(searchParams);
+        const { startUtc, endUtc, periodLabel, cutoffLabel, isSingleMonth, monthCount } = range;
+        const windowDesc = isSingleMonth ? 'Monthly' : `${monthCount}-Month Range`;
+        const spanScopeNote = isSingleMonth ? 'in month' : `across ${monthCount} months`;
 
         // 4. Build category-specific detailed dataset
         let reportData: any = null;
@@ -62,6 +70,7 @@ export async function GET(req: NextRequest) {
                 const { data: items, error } = await supabaseAdmin
                     .from('inventory_items')
                     .select('*')
+                    .or(`created_at.is.null,created_at.lte.${endUtc}`)
                     .order('item_name', { ascending: true });
 
                 if (error) throw error;
@@ -113,6 +122,7 @@ export async function GET(req: NextRequest) {
                         damaged_quarantine: damaged,
                         status: stockStatus,
                         location: it.storage_location || 'Main Storage',
+                        monthly_key: getManilaYearMonth(it.created_at) || range.months[range.months.length - 1]?.key,
                     };
                 });
 
@@ -123,7 +133,7 @@ export async function GET(req: NextRequest) {
                 }));
 
                 reportData = {
-                    title: 'Confidential Monthly Inventory Report',
+                    title: isSingleMonth ? 'Confidential Monthly Inventory Report' : `Confidential Inventory Report (${windowDesc})`,
                     summary: `Comprehensive inventory balance and valuation audit as of ${cutoffLabel}. Highlights usable on-hand quantities, threshold alerts, and quarantined defective units held in storage.`,
                     periodLabel: cutoffLabel,
                     kpis: [
@@ -188,6 +198,7 @@ export async function GET(req: NextRequest) {
                     return {
                         id: m.id,
                         date: m.created_at,
+                        monthly_key: getManilaYearMonth(m.created_at),
                         sku: m.item_code || 'N/A',
                         item_name: m.item_name || 'Inventory Item',
                         movement_type: m.movement_type,
@@ -205,11 +216,11 @@ export async function GET(req: NextRequest) {
                 }));
 
                 reportData = {
-                    title: 'Confidential Stock Movement Report',
-                    summary: `Logistics ledger of all inventory transactions occurred within the reporting window (${periodLabel}). Details inward receipts, outbound fulfillment, adjustments, and vendor returns.`,
+                    title: isSingleMonth ? 'Confidential Stock Movement Report' : `Confidential Stock Movement Report (${windowDesc})`,
+                    summary: `Logistics ledger of all inventory transactions occurring within the reporting window (${periodLabel}). Details inward receipts, outbound fulfillment, adjustments, and vendor returns.`,
                     periodLabel,
                     kpis: [
-                        { label: 'Total Movement Events', value: records.length.toLocaleString(), note: 'Transactions logged' },
+                        { label: 'Total Movement Events', value: records.length.toLocaleString(), note: `Transactions logged ${spanScopeNote}` },
                         { label: 'Total Units Received (In)', value: stockIn.toLocaleString(), note: 'Procurement & restock' },
                         { label: 'Total Units Issued (Out)', value: stockOut.toLocaleString(), note: 'Dispatched / fulfilled' },
                         { label: 'Inventory Adjustments', value: adjustments, note: 'Cycle count reconciliations' },
@@ -229,14 +240,14 @@ export async function GET(req: NextRequest) {
                 const [damagesRes, returnsRes] = await Promise.all([
                     supabaseAdmin
                         .from('warehouse_damage_incidents')
-                        .select('*')
+                        .select('id, incident_number, item_code, item_name, supplier_name, quantity, defect_description, discrepancy_type, severity, status, reported_at, created_at')
                         .gte('created_at', startUtc)
                         .lte('created_at', endUtc)
                         .order('created_at', { ascending: false }),
 
                     supabaseAdmin
                         .from('supplier_return_requests')
-                        .select('*')
+                        .select('id, return_request_number, item_code, item_name, supplier_name, defective_quantity, defect_type, requested_resolution, resolution_details, status, inspection_date, created_at')
                         .gte('created_at', startUtc)
                         .lte('created_at', endUtc)
                         .order('created_at', { ascending: false }),
@@ -265,10 +276,12 @@ export async function GET(req: NextRequest) {
                         unresolvedIncidents++;
                     }
 
+                    const recDate = d.reported_at || d.created_at;
                     return {
                         id: d.id,
                         type: 'Damage Incident',
-                        date: d.reported_at || d.created_at,
+                        date: recDate,
+                        monthly_key: getManilaYearMonth(d.created_at || recDate),
                         incident_code: d.incident_number || `INC-${d.id}`,
                         sku: d.item_code || 'N/A',
                         item_name: d.item_name || 'Inventory Item',
@@ -291,10 +304,12 @@ export async function GET(req: NextRequest) {
                         outstandingReplacements++;
                     }
 
+                    const recDate = r.inspection_date || r.created_at;
                     return {
                         id: r.id,
                         type: 'Return / Replacement Claim',
-                        date: r.inspection_date || r.created_at,
+                        date: recDate,
+                        monthly_key: getManilaYearMonth(r.created_at || recDate),
                         incident_code: r.return_request_number || `SRR-${r.id}`,
                         sku: r.item_code || 'Linked Claim',
                         item_name: r.item_name || 'Supplier Return Claim',
@@ -309,7 +324,7 @@ export async function GET(req: NextRequest) {
                 const combinedRecords = [...damageRecords, ...returnRecords];
 
                 reportData = {
-                    title: 'Confidential Defective Items and Replacements Report',
+                    title: isSingleMonth ? 'Confidential Defective Items and Replacements Report' : `Confidential Defective Items and Replacements Report (${windowDesc})`,
                     summary: `Quality assurance and supplier warranty ledger for ${periodLabel}. Tracks damaged shipments, inspection failures, supplier return claims, and replacement fulfillment.`,
                     periodLabel,
                     kpis: [
@@ -358,6 +373,7 @@ export async function GET(req: NextRequest) {
                         id: pr.id,
                         pr_number: pr.request_number || `PR-${pr.id}`,
                         request_date: pr.date || pr.created_at,
+                        monthly_key: getManilaYearMonth(pr.created_at || pr.date),
                         department: pr.department || 'Operations',
                         priority: pr.priority || 'Normal',
                         status: pr.status || 'Pending',
@@ -368,11 +384,11 @@ export async function GET(req: NextRequest) {
                 });
 
                 reportData = {
-                    title: 'Confidential Monthly Procurement Report',
+                    title: isSingleMonth ? 'Confidential Monthly Procurement Report' : `Confidential Procurement Report (${windowDesc})`,
                     summary: `Requisitions and procurement workflow audit for ${periodLabel}. Covers departmental purchasing requests, pipeline status, and budget allocations.`,
                     periodLabel,
                     kpis: [
-                        { label: 'Total Requisitions (PRs)', value: records.length, note: 'Submitted in month' },
+                        { label: 'Total Requisitions (PRs)', value: records.length, note: `Submitted ${spanScopeNote}` },
                         { label: 'Estimated Budget Value', value: `₱${totalEstimatedValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, note: 'Sum of requisition estimates' },
                         { label: 'Approved Requisitions', value: approvedCount, note: 'Ready for Purchase Order creation' },
                         { label: 'Pending Approvals', value: pendingCount, status: pendingCount > 0 ? 'warning' : 'good', note: 'Awaiting executive authorization' },
@@ -388,7 +404,10 @@ export async function GET(req: NextRequest) {
             // ==========================================
             case 'suppliers': {
                 const [suppliersRes, ordersRes, damagesRes] = await Promise.all([
-                    supabaseAdmin.from('suppliers').select('*').order('name', { ascending: true }),
+                    supabaseAdmin
+                        .from('suppliers')
+                        .select('id, name, category, is_active, contact_person, email')
+                        .order('name', { ascending: true }),
                     supabaseAdmin
                         .from('purchase_orders')
                         .select('id, supplier_id, supplier_name, total_amount, created_at, status')
@@ -452,12 +471,12 @@ export async function GET(req: NextRequest) {
                 });
 
                 reportData = {
-                    title: 'Confidential Supplier Performance Report',
+                    title: isSingleMonth ? 'Confidential Supplier Performance Report' : `Confidential Supplier Performance Report (${windowDesc})`,
                     summary: `Vendor activity, commercial commitments, and defect incidence for ${periodLabel}. Evaluates active supplier reliability and order execution.`,
                     periodLabel,
                     kpis: [
                         { label: 'Registered Suppliers', value: records.length, note: 'Approved vendor base' },
-                        { label: 'Suppliers with Orders', value: activeWithOrders, note: 'Active purchasing relationships in month' },
+                        { label: 'Suppliers with Orders', value: activeWithOrders, note: `Active purchasing relationships ${spanScopeNote}` },
                         { label: 'Suppliers with Defect Claims', value: suppliersWithDefectsCount, status: suppliersWithDefectsCount > 0 ? 'warning' : 'good', note: 'Quality claims lodged' },
                     ],
                     records,
@@ -497,6 +516,7 @@ export async function GET(req: NextRequest) {
                         id: po.id,
                         po_number: po.po_number || `PO-${po.id}`,
                         order_date: po.created_at,
+                        monthly_key: getManilaYearMonth(po.created_at),
                         supplier_name: po.supplier_name || 'Vendor',
                         status: po.status || 'Issued',
                         financial_approval: po.financial_approval || 'Pending',
@@ -507,11 +527,11 @@ export async function GET(req: NextRequest) {
                 });
 
                 reportData = {
-                    title: 'Confidential Purchase Order Report',
+                    title: isSingleMonth ? 'Confidential Purchase Order Report' : `Confidential Purchase Order Report (${windowDesc})`,
                     summary: `Fulfillment and logistics audit of all Purchase Orders issued during ${periodLabel}. Tracks supply chain progression from issuance to full receiving.`,
                     periodLabel,
                     kpis: [
-                        { label: 'Total Issued POs', value: records.length, note: 'Created during month' },
+                        { label: 'Total Issued POs', value: records.length, note: `Created ${spanScopeNote}` },
                         { label: 'Awaiting Delivery', value: awaitingDelivery, note: 'In transit / supplier pending' },
                         { label: 'Partially Received', value: partiallyReceived, status: partiallyReceived > 0 ? 'warning' : 'neutral', note: 'Split shipments' },
                         { label: 'Fully Received / Fulfilled', value: fullyReceived, note: 'Warehouse verified' },
@@ -570,6 +590,7 @@ export async function GET(req: NextRequest) {
                         id: po.id,
                         po_number: po.po_number || `PO-${po.id}`,
                         order_date: po.created_at,
+                        monthly_key: getManilaYearMonth(po.created_at),
                         supplier_name: po.supplier_name || 'Vendor',
                         supplier_email: po.supplier_email,
                         supplier_phone: po.supplier_phone,
@@ -602,7 +623,7 @@ export async function GET(req: NextRequest) {
                 });
 
                 reportData = {
-                    title: 'Confidential Purchase Order Financial Report',
+                    title: isSingleMonth ? 'Confidential Purchase Order Financial Report' : `Confidential Purchase Order Financial Report (${windowDesc})`,
                     summary: `Financial reconciliation of procurement commitments, approved capital, recorded disbursements, and outstanding liabilities for ${periodLabel}. Unpaid POs are distinctly tracked as pending payables.`,
                     periodLabel,
                     kpis: [
@@ -633,14 +654,15 @@ export async function GET(req: NextRequest) {
 
                     supabaseAdmin
                         .from('supplier_return_requests')
-                        .select('*')
+                        .select('id, supplier_name, defective_quantity, defect_type, status, created_at')
                         .gte('created_at', startUtc)
                         .lte('created_at', endUtc)
                         .order('created_at', { ascending: false }),
 
                     supabaseAdmin
                         .from('user_activity')
-                        .select('*')
+                        .select('id, user_id, action, description, created_at')
+                        .or('action.ilike.%FAILED%,action.ilike.%UNAUTHORIZED%,action.ilike.%DISCREPANCY%,action.ilike.%EXECUTIVE%,description.ilike.%FAILED%,description.ilike.%UNAUTHORIZED%')
                         .gte('created_at', startUtc)
                         .lte('created_at', endUtc)
                         .order('created_at', { ascending: false }),
@@ -658,6 +680,7 @@ export async function GET(req: NextRequest) {
                         id: `ADJ-${adj.id}`,
                         type: 'Stock Variance / Adjustment',
                         date: adj.created_at,
+                        monthly_key: getManilaYearMonth(adj.created_at),
                         entity: adj.item_name ? `${adj.item_name} (${adj.item_code || 'SKU'})` : `Item #${adj.item_id}`,
                         impact: `${adj.quantity > 0 ? '+' : ''}${adj.quantity} units`,
                         category: 'Inventory Discrepancy',
@@ -672,6 +695,7 @@ export async function GET(req: NextRequest) {
                         id: `DISP-${d.id}`,
                         type: 'Supplier Claim / Return',
                         date: d.created_at,
+                        monthly_key: getManilaYearMonth(d.created_at),
                         entity: d.supplier_name || 'Vendor',
                         impact: `${d.defective_quantity || 1} units disputed`,
                         category: 'Vendor Dispute',
@@ -690,6 +714,7 @@ export async function GET(req: NextRequest) {
                             id: `AUD-${aud.id}`,
                             type: 'Security & Access Event',
                             date: aud.created_at,
+                            monthly_key: getManilaYearMonth(aud.created_at),
                             entity: `User #${aud.user_id || 'System'}`,
                             impact: 'Access Audit Flag',
                             category: 'Security Governance',
@@ -700,7 +725,7 @@ export async function GET(req: NextRequest) {
                 }
 
                 reportData = {
-                    title: 'Confidential Supply Chain Audit & Governance Report',
+                    title: isSingleMonth ? 'Confidential Supply Chain Audit & Governance Report' : `Confidential Supply Chain Audit & Governance Report (${windowDesc})`,
                     summary: `Consolidated internal executive audit report for ${periodLabel}. Discloses forced inventory adjustments, unresolved vendor disputes, defect quarantine allocations, and security access events.`,
                     periodLabel,
                     kpis: [
@@ -721,11 +746,48 @@ export async function GET(req: NextRequest) {
                 );
         }
 
+        // Compute per-month breakdown in a single O(R) pass across all months in the filtered range
+        const showAmountBreakdown = category === 'purchase-orders' || category === 'po-financial' || category === 'procurement';
+        const breakdownMap = new Map<string, { count: number; totalAmount: number }>();
+        for (const r of reportData.records || []) {
+            if (!r.monthly_key) continue;
+            const entry = breakdownMap.get(r.monthly_key) || { count: 0, totalAmount: 0 };
+            entry.count++;
+            if (showAmountBreakdown) {
+                const st = String(r.status || '').toLowerCase();
+                if (st !== 'cancelled') {
+                    entry.totalAmount += Number(r.total_amount ?? r.estimated_total ?? 0) || 0;
+                }
+            }
+            breakdownMap.set(r.monthly_key, entry);
+        }
+
+        reportData.monthlyBreakdown = range.months.map((m) => {
+            const agg = breakdownMap.get(m.key);
+            return {
+                key: m.key,
+                year: m.year,
+                month: m.month,
+                label: m.shortLabel,
+                fullLabel: `${m.monthName} ${m.year}`,
+                recordCount: agg?.count || 0,
+                ...(showAmountBreakdown ? { totalAmount: agg?.totalAmount || 0 } : {}),
+            };
+        });
+
         // Add verification audit metadata
         reportData.metadata = {
             category,
-            year,
-            month,
+            year: range.endYear,
+            month: range.endMonth,
+            startYear: range.startYear,
+            startMonth: range.startMonth,
+            endYear: range.endYear,
+            endMonth: range.endMonth,
+            isSingleMonth: range.isSingleMonth,
+            monthCount: range.monthCount,
+            fileSuffix: range.fileSuffix,
+            months: range.months,
             periodLabel,
             cutoffLabel,
             authorizedExecutive: user.display_name,

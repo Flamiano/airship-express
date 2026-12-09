@@ -40,6 +40,7 @@ export interface VerifyOtpParams {
     email: string;
     employeeName: string;
     employeeRole: string;
+    initialPage?: string;
 }
 
 export interface CreateAuthUserParams {
@@ -149,11 +150,16 @@ export async function checkEmployeeSessionApi(email: string, sessionToken?: stri
 }
 
 // sign in with email and password
-export async function loginSupplyChainApi(email: string, password: string, rememberMe: boolean = false): Promise<any> {
+export async function loginSupplyChainApi(
+    email: string,
+    password: string,
+    rememberMe: boolean = false,
+    initialPage?: string
+): Promise<any> {
     const res = await fetch('/api/auth/supplyChain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, rememberMe }),
+        body: JSON.stringify({ email, password, rememberMe, ...(initialPage ? { initialPage } : {}) }),
     });
     const data = await res.json();
     return { ok: res.ok, status: res.status, data };

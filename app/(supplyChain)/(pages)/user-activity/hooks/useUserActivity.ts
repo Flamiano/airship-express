@@ -6,7 +6,7 @@ import { useConfirm } from '../../../components/ui/ConfirmModal';
 import { user } from '../../../lib/services/Class/user';
 import { supabase } from '../../../lib/services/client/supabase';
 import { Session, BlockedDevice, Appeal, UserActivity } from '../types';
-import { isRateLimited, sanitizeText } from '../utils/formatters';
+import { isRateLimited, sanitizeText, extractInitialPage } from '../utils/formatters';
 import { DEFAULT_ALLOWED_DAYS, DEFAULT_TIME_START, DEFAULT_TIME_END } from '../../../lib/services/userAccessService';
 
 const ITEMS_PER_PAGE = 30;
@@ -97,6 +97,7 @@ export function useUserActivity() {
 
     const isMounted = useRef(true);
     const debounceTimers = useRef<Record<string, NodeJS.Timeout>>({});
+    const lastVisibilityRefreshRef = useRef<number>(0);
 
     const debouncedFetch = useCallback((key: string, callback: () => void, delay = 300) => {
         if (debounceTimers.current[key]) {
@@ -322,32 +323,32 @@ export function useUserActivity() {
         }
     }, []);
 
-    // 3. Fetch Blocked Devices (Blocked Tab)
+    // 3. Fetch Blocked Devices (Blocked Tab) - single-pass aggregation eliminates N+1 queries
     const fetchBlockedDevices = useCallback(async (isSilent = false) => {
         try {
-            const { data: devices, error: devicesError } = await supabase
+            const { data: allDeviceRows, error: devicesError } = await supabase
                 .from('blocked_devices')
                 .select('*')
-                .eq('status', 'blocked')
                 .order('blocked_at', { ascending: false });
 
             if (devicesError) throw devicesError;
 
-            const devicesWithCount = await Promise.all(
-                (devices || []).map(async (device) => {
-                    const { count } = await supabase
-                        .from('blocked_devices')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('user_agent', device.user_agent)
-                        .eq('ip_address', device.ip_address || '')
-                        .eq('email', device.email || '');
+            const rows = allDeviceRows || [];
+            const countMap = new Map<string, number>();
+            for (const row of rows) {
+                const key = `${row.user_agent || ''}||${row.ip_address || ''}||${row.email || ''}`;
+                countMap.set(key, (countMap.get(key) || 0) + 1);
+            }
 
+            const devicesWithCount = rows
+                .filter((device) => device.status === 'blocked')
+                .map((device) => {
+                    const key = `${device.user_agent || ''}||${device.ip_address || ''}||${device.email || ''}`;
                     return {
                         ...device,
-                        blocked_count: count || 0,
+                        blocked_count: countMap.get(key) || 0,
                     };
-                })
-            );
+                });
 
             if (isMounted.current) {
                 setBlockedDevices(devicesWithCount);
@@ -363,7 +364,7 @@ export function useUserActivity() {
         try {
             const { data, error } = await supabase
                 .from('user_activity')
-                .select('*, users!inner(display_name, email)')
+                .select('id, user_id, action, module, description, ip_address, user_agent, created_at, users!inner(display_name, email, role)')
                 .order('created_at', { ascending: false })
                 .limit(500);
 
@@ -537,9 +538,12 @@ export function useUserActivity() {
             }
         }, 45000);
 
-        // Visibility listener: refetch immediately when user returns to this tab
+        // Visibility listener: throttled refetch when user returns to this tab (15s cooldown)
         const handleVisibilityChange = () => {
             if (typeof document !== 'undefined' && !document.hidden && isMounted.current) {
+                const now = Date.now();
+                if (now - lastVisibilityRefreshRef.current < 15_000) return;
+                lastVisibilityRefreshRef.current = now;
                 fetchActiveUsers(true);
                 fetchSessions(true);
                 fetchBlockedDevices(true);
@@ -650,14 +654,20 @@ export function useUserActivity() {
         let list = activities;
         if (activitySearchTerm.trim()) {
             const term = activitySearchTerm.toLowerCase();
-            list = list.filter(activity =>
-                activity.action?.toLowerCase().includes(term) ||
-                activity.module?.toLowerCase().includes(term) ||
-                activity.description?.toLowerCase().includes(term) ||
-                activity.ip_address?.toLowerCase().includes(term) ||
-                activity.users?.display_name?.toLowerCase().includes(term) ||
-                activity.users?.email?.toLowerCase().includes(term)
-            );
+            list = list.filter(activity => {
+                const initialPage = extractInitialPage(activity);
+                return (
+                    activity.action?.toLowerCase().includes(term) ||
+                    activity.module?.toLowerCase().includes(term) ||
+                    activity.description?.toLowerCase().includes(term) ||
+                    activity.ip_address?.toLowerCase().includes(term) ||
+                    activity.users?.display_name?.toLowerCase().includes(term) ||
+                    activity.users?.email?.toLowerCase().includes(term) ||
+                    activity.users?.role?.toLowerCase().includes(term) ||
+                    initialPage?.path.toLowerCase().includes(term) ||
+                    initialPage?.label.toLowerCase().includes(term)
+                );
+            });
         }
 
         if (activityActionFilter !== 'all') {

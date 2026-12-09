@@ -32,6 +32,8 @@ import { toast } from 'sonner';
 
 interface ReportDetailViewProps {
     reportData: any;
+    pendingTitle?: string;
+    pendingPeriodLabel?: string;
     onBack: () => void;
     onRefresh: () => void;
     isLoading: boolean;
@@ -39,12 +41,15 @@ interface ReportDetailViewProps {
 
 export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
     reportData,
+    pendingTitle,
+    pendingPeriodLabel,
     onBack,
     onRefresh,
     isLoading,
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
+    const [selectedMonthKey, setSelectedMonthKey] = useState('ALL');
     const [currentPage, setCurrentPage] = useState(1);
     const [rowsPerPage, setRowsPerPage] = useState(15);
     const [sortField, setSortField] = useState<string>('');
@@ -66,10 +71,17 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
         periodLabel,
         kpis = [],
         records = [],
+        monthlyBreakdown = [],
         metadata = {},
     } = reportData || {};
 
     const category = metadata.category || '';
+
+    // Reset sub-filters & page when a new report payload arrives
+    useEffect(() => {
+        setSelectedMonthKey('ALL');
+        setCurrentPage(1);
+    }, [reportData]);
 
     // Close export dropdown when clicking outside
     useEffect(() => {
@@ -103,6 +115,10 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
     const filteredRecords = useMemo(() => {
         let list = [...records];
 
+        if (selectedMonthKey !== 'ALL') {
+            list = list.filter((r) => r.monthly_key === selectedMonthKey);
+        }
+
         if (statusFilter !== 'ALL') {
             list = list.filter((r) => {
                 const st = String(r.status || r.payment_status || r.financial_approval || '').toUpperCase();
@@ -133,7 +149,7 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
         }
 
         return list;
-    }, [records, searchTerm, statusFilter, sortField, sortAsc]);
+    }, [records, selectedMonthKey, searchTerm, statusFilter, sortField, sortAsc]);
 
     // Pagination
     const totalPages = Math.ceil(filteredRecords.length / rowsPerPage) || 1;
@@ -178,12 +194,13 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
             csvRows.push(values.join(','));
         }
 
+        const fileSuffix = metadata.fileSuffix || `${metadata.year || '2026'}_${String(metadata.month || '01').padStart(2, '0')}`;
         const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvRows.join('\n'));
         const link = document.createElement('a');
         link.setAttribute('href', csvContent);
         link.setAttribute(
             'download',
-            `${category || 'report'}_${metadata.year || '2026'}_${String(metadata.month || '01').padStart(2, '0')}.csv`
+            `${category || 'report'}_${fileSuffix}.csv`
         );
         document.body.appendChild(link);
         link.click();
@@ -299,7 +316,8 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
             }
 
             const cleanCat = (category || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
-            doc.save(`${cleanCat}_report_${metadata.year || '2026'}_${metadata.month || '01'}.pdf`);
+            const fileSuffix = metadata.fileSuffix || `${metadata.year || '2026'}_${String(metadata.month || '01').padStart(2, '0')}`;
+            doc.save(`${cleanCat}_report_${fileSuffix}.pdf`);
             toast.success('Executive PDF report downloaded successfully', { id: toastId });
         } catch (err: any) {
             console.error('PDF export error:', err);
@@ -380,11 +398,12 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                 </html>
             `;
 
+            const fileSuffix = metadata.fileSuffix || `${metadata.year || '2026'}_${String(metadata.month || '01').padStart(2, '0')}`;
             const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `${category || 'report'}_${metadata.year || '2026'}_${metadata.month || '01'}.doc`;
+            a.download = `${category || 'report'}_${fileSuffix}.doc`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -445,7 +464,8 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                             <button
                                 type="button"
                                 onClick={handlePrint}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-[#ebf0f7] dark:bg-[#1f202e] border border-slate-200/80 dark:border-slate-700 hover:text-slate-900 shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[2px_2px_5px_rgba(0,0,0,0.5)] transition-all cursor-pointer"
+                                disabled={isLoading}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-[#ebf0f7] dark:bg-[#1f202e] border border-slate-200/80 dark:border-slate-700 hover:text-slate-900 shadow-[2px_2px_5px_rgba(166,175,195,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] dark:shadow-[2px_2px_5px_rgba(0,0,0,0.5)] transition-all cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
                                 title="Print report"
                             >
                                 <Printer className="w-3.5 h-3.5" />
@@ -456,8 +476,9 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                             <div className="relative" ref={exportMenuRef}>
                                 <button
                                     type="button"
+                                    disabled={isLoading}
                                     onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
-                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#EC4899] hover:bg-[#db2777] shadow-[2px_2px_6px_rgba(236,72,153,0.4)] transition-all cursor-pointer active:scale-95"
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#EC4899] hover:bg-[#db2777] shadow-[2px_2px_6px_rgba(236,72,153,0.4)] transition-all cursor-pointer active:scale-95 disabled:opacity-45 disabled:pointer-events-none"
                                     title="Export report in PDF, Word, or CSV"
                                 >
                                     <Download className="w-3.5 h-3.5" />
@@ -521,6 +542,77 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
 
                     {/* Modal Scrollable Body */}
                     <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5 custom-scrollbar">
+                        {isLoading ? (
+                            <div className="space-y-5 animate-pulse" aria-label="Loading confidential report details">
+                                {/* Header Card Skeleton */}
+                                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                                        <div className="space-y-2">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+                                                    {pendingTitle || 'Loading Confidential Report...'}
+                                                </h1>
+                                                <span className="h-5 w-28 rounded-full bg-rose-500/15 dark:bg-rose-500/20" />
+                                            </div>
+                                            <div className="flex items-center gap-2 text-xs text-slate-400">
+                                                <Calendar className="w-3.5 h-3.5 text-pink-500/60" />
+                                                <span>{pendingPeriodLabel || 'Fetching reporting window...'}</span>
+                                            </div>
+                                        </div>
+                                        <div className="h-3.5 w-44 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                                    </div>
+                                    <div className="space-y-1.5 pt-1">
+                                        <div className="h-3 w-full rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                        <div className="h-3 w-2/3 rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                    </div>
+                                </div>
+
+                                {/* Monthly Pills Skeleton */}
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="h-7 w-36 rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+                                    <div className="h-7 w-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70" />
+                                    <div className="h-7 w-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70" />
+                                    <div className="h-7 w-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70" />
+                                </div>
+
+                                {/* 6-Card KPI Skeleton Grid */}
+                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                                    {Array.from({ length: 6 }).map((_, idx) => (
+                                        <div
+                                            key={idx}
+                                            className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5"
+                                        >
+                                            <div className="h-2.5 w-20 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                                            <div className="h-6 w-24 rounded-lg bg-slate-200/90 dark:bg-slate-800/90" />
+                                            <div className="h-2.5 w-28 rounded bg-slate-200/60 dark:bg-slate-800/60" />
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* Table Toolbar & 8-Row Skeleton */}
+                                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+                                    <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div className="h-8 w-full max-w-sm rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+                                        <div className="flex items-center gap-2.5">
+                                            <div className="h-4 w-28 rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                            <div className="h-7 w-24 rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+                                        </div>
+                                    </div>
+                                    <div className="divide-y divide-slate-100 dark:divide-slate-800/60 p-4 space-y-3">
+                                        {Array.from({ length: 8 }).map((_, rIdx) => (
+                                            <div key={rIdx} className="grid grid-cols-5 gap-4 py-2 items-center">
+                                                <div className="h-3.5 w-24 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                                                <div className="h-3.5 w-32 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                                                <div className="h-3.5 w-20 rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                                                <div className="h-5 w-16 rounded-full bg-slate-200/80 dark:bg-slate-800/80" />
+                                                <div className="h-3.5 w-20 rounded bg-slate-200/80 dark:bg-slate-800/80 ml-auto" />
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                        <>
                         {/* Report Header Information */}
                         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
                             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -554,6 +646,57 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                                 {summary}
                             </p>
                         </div>
+
+                        {/* Monthly Breakdown Sub-Filter Strip (Multi-Month Range) */}
+                        {monthlyBreakdown.length > 1 && (
+                            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
+                                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                                    <span>Monthly Breakdown in Filtered Range</span>
+                                    <span className="font-mono">{monthlyBreakdown.length} Months</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedMonthKey('ALL');
+                                            setCurrentPage(1);
+                                        }}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                            selectedMonthKey === 'ALL'
+                                                ? 'bg-pink-500 text-white shadow-sm'
+                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                        }`}
+                                    >
+                                        All Months in Range ({records.length})
+                                    </button>
+                                    {monthlyBreakdown.map((m: any) => {
+                                        const isActive = selectedMonthKey === m.key;
+                                        return (
+                                            <button
+                                                key={m.key}
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedMonthKey(isActive ? 'ALL' : m.key);
+                                                    setCurrentPage(1);
+                                                }}
+                                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                                                    isActive
+                                                        ? 'bg-pink-500 text-white font-bold shadow-sm'
+                                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                                }`}
+                                            >
+                                                <span>{m.label} ({m.recordCount})</span>
+                                                {typeof m.totalAmount === 'number' && (
+                                                    <span className={`font-mono text-[10px] ${isActive ? 'text-pink-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                                                        · ₱{m.totalAmount.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
                         {/* KPI Cards Grid */}
                         {kpis.length > 0 && (
@@ -647,10 +790,10 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                                     <div className="py-12 text-center text-slate-400 dark:text-slate-500">
                                         <FileText className="w-8 h-8 mx-auto mb-2 opacity-40" />
                                         <p className="text-xs font-semibold">
-                                            No records found for the selected reporting month
+                                            No records found for the selected reporting period
                                         </p>
                                         <p className="text-[11px] mt-0.5">
-                                            Try searching with a different keyword or review earlier months.
+                                            Try searching with a different keyword or expanding your month and year range.
                                         </p>
                                     </div>
                                 ) : (
@@ -710,6 +853,8 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                                 </div>
                             )}
                         </div>
+                        </>
+                        )}
                     </div>
 
                     {/* Modal Footer */}
