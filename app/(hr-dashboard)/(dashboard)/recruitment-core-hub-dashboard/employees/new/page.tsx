@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/app/(hr-dashboard)/supabase/client";
 
 type JobPosition = {
@@ -34,7 +34,24 @@ const EMPLOYEE_STATUSES = [
 
 export default function NewEmployeePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const supabase = createClient();
+
+  const applicantIdParam = searchParams.get("applicant_id") ?? "";
+  const onboardingIdParam = searchParams.get("onboarding_id") ?? "";
+
+  const [onboardingContext, setOnboardingContext] = useState<{
+    id: string;
+    applicant_id: string;
+    required_documents: string[];
+    training_completed: boolean;
+    completed_at: string | null;
+    documents: { document_type: string; verification_status: string }[];
+  } | null>(null);
+  const [onboardingLoading, setOnboardingLoading] = useState(false);
+  useEffect(() => {
+    setIncompleteConfirmed(false);
+  }, [applicantId, onboardingContext]);
 
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [applicants, setApplicants] = useState<Applicant[]>([]);
@@ -152,6 +169,45 @@ export default function NewEmployeePage() {
 
         setApplicants(availableApplicants);
         setJobPositions(positionsResult.data ?? []);
+
+        // If applicant_id param provided, pre-select
+        if (applicantIdParam) {
+          setApplicantId(applicantIdParam);
+        }
+
+        // Fetch onboarding context if provided
+        if (onboardingIdParam) {
+          setOnboardingLoading(true);
+          try {
+            const { data: onboarding, error: onboardingErr } = await supabase
+              .from("hr1_onboardings")
+              .select("id, applicant_id, required_documents, training_completed, completed_at")
+              .eq("id", onboardingIdParam)
+              .single();
+            if (onboardingErr || !onboarding) {
+              console.error("Onboarding record not found.");
+            } else if (onboarding.applicant_id !== applicantIdParam) {
+              console.error("Onboarding record does not belong to this applicant.");
+            } else {
+              const { data: docs } = await supabase
+                .from("hr1_applicant_documents")
+                .select("document_type, verification_status")
+                .eq("onboarding_id", onboardingIdParam);
+              setOnboardingContext({
+                id: onboarding.id,
+                applicant_id: onboarding.applicant_id,
+                required_documents: Array.isArray(onboarding.required_documents) ? onboarding.required_documents : [],
+                training_completed: onboarding.training_completed,
+                completed_at: onboarding.completed_at,
+                documents: docs ?? [],
+              });
+            }
+          } catch {
+            console.error("Failed to load onboarding context.");
+          } finally {
+            setOnboardingLoading(false);
+          }
+        }
       } catch (err: unknown) {
         if (!isMounted) return;
         console.error("UNEXPECTED LOAD ERROR:", err);
@@ -299,9 +355,54 @@ export default function NewEmployeePage() {
     }
 
     try {
-      /*
-       * Create employee record
-       */
+    /*
+     * Check Employee ID uniqueness
+     */
+    const { data: existingEmp } = await supabase
+      .from("hr1_employees")
+      .select("id")
+      .eq("employee_id_number", employeeIdNumber.trim())
+      .limit(1);
+    if (existingEmp && existingEmp.length > 0) {
+      setError("This Employee ID number is already in use. Please choose a different one.");
+      setSaving(false);
+      return;
+    }
+
+    /*
+     * Check incomplete onboarding warning confirmation
+     */
+    if (onboardingContext) {
+      const allDocsVerified =
+        onboardingContext.required_documents.length > 0 &&
+        onboardingContext.required_documents.every((type) =>
+          onboardingContext.documents.some(
+            (d) => d.document_type === type && d.verification_status === "Verified"
+          )
+        );
+      const isIncomplete = !allDocsVerified || !onboardingContext.training_completed;
+      if (isIncomplete && !incompleteConfirmed) {
+        setError("Onboarding is incomplete. Please confirm you want to proceed despite incomplete onboarding.");
+        setSaving(false);
+        return;
+      }
+    }
+
+    /*
+     * Check applicant already linked
+     */
+    if (applicantId) {
+      const { data: linked } = await supabase
+        .from("hr1_employees")
+        .select("id")
+        .eq("applicant_id", applicantId)
+        .limit(1);
+      if (linked && linked.length > 0) {
+        setError("This applicant is already linked to an employee record.");
+        setSaving(false);
+        return;
+      }
+    }
       const { error: employeeError } = await supabase
         .from("hr1_employees")
         .insert({
@@ -338,6 +439,9 @@ export default function NewEmployeePage() {
 
         if (applicantError) {
           console.error("APPLICANT STATUS UPDATE ERROR:", applicantError);
+          setError(`Employee created successfully, but applicant status could not be updated: ${applicantError.message}. Please update the applicant status manually.`);
+          setSaving(false);
+          return;
         }
       }
 
@@ -458,6 +562,11 @@ export default function NewEmployeePage() {
               <p className="mt-2 text-xs text-slate-500 leading-relaxed">
                 Selecting an applicant automatically populates their contact details, position, and emergency contacts.
               </p>
+              {applicantId && !onboardingContext && !onboardingLoading && (
+                <p className="mt-1 text-xs text-amber-600 font-medium">
+                  Manual hire: This applicant has no onboarding record. Proceed with HR review.
+                </p>
+              )}
             </div>
 
             {/* Primary Details Section */}
@@ -743,6 +852,37 @@ export default function NewEmployeePage() {
                 </div>
               </div>
             </div>
+
+            {/* Onboarding Incomplete Warning */}
+            {onboardingContext && (() => {
+              const allDocsVerified =
+                onboardingContext.required_documents.length > 0 &&
+                onboardingContext.required_documents.every((type) =>
+                  onboardingContext.documents.some(
+                    (d) => d.document_type === type && d.verification_status === "Verified"
+                  )
+                );
+              const isIncomplete = !allDocsVerified || !onboardingContext.training_completed;
+              if (!isIncomplete) return null;
+              return (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2">
+                  <p className="text-sm font-semibold text-amber-800">Onboarding Incomplete</p>
+                  <ul className="text-xs text-amber-700 list-disc pl-4 space-y-1">
+                    {!allDocsVerified && <li>Not all required documents are verified.</li>}
+                    {!onboardingContext.training_completed && <li>Training is not completed.</li>}
+                  </ul>
+                  <label className="flex items-center gap-2 text-xs text-amber-800">
+                    <input
+                      type="checkbox"
+                      checked={incompleteConfirmed}
+                      onChange={(e) => setIncompleteConfirmed(e.target.checked)}
+                      className="accent-amber-600"
+                    />
+                    I understand the onboarding is incomplete and want to proceed anyway.
+                  </label>
+                </div>
+              );
+            })()}
 
             {/* Error Message & Form Actions */}
             <div className="p-5 sm:p-8 bg-slate-50/80 flex flex-col gap-4">

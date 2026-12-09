@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/app/(hr-dashboard)/supabase/client";
+import { User, Mail, Phone, MapPin, Briefcase, FileText, Files, ClipboardCheck } from "lucide-react";
 
 type JobPosition = {
   id: string;
@@ -66,6 +67,18 @@ function getErrorMessage(error: unknown): string {
   return String(error || "An unexpected error occurred.");
 }
 
+const STATUS_STEPS = ["For Screening", "Interview Scheduled", "Interviewed", "Hired"];
+
+function getStepIndex(status: string): number {
+  const s = (status || "").toLowerCase().trim();
+  if (s === "for screening" || s === "applied" || s === "pending" || s === "screening" || s === "under review") return 0;
+  if (s === "interview scheduled" || s === "initial interview") return 1;
+  if (s === "interviewed" || s === "final interview") return 2;
+  if (s === "hired" || s === "for onboarding" || s === "onboarding" || s === "passed" || s === "passed interview") return 3;
+  if (s === "rejected" || s === "failed interview") return -1;
+  return 0;
+}
+
 export default function EditApplicantPage() {
   const params = useParams();
   const router = useRouter();
@@ -86,6 +99,7 @@ export default function EditApplicantPage() {
   const [documentRemarks, setDocumentRemarks] = useState<Record<string, string>>({});
   const [savingDocumentId, setSavingDocumentId] = useState<string | null>(null);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [activeTab, setActiveTab] = useState<"overview" | "resume" | "documents">("overview");
 
   const [form, setForm] = useState<ApplicantForm>({
     first_name: "",
@@ -129,16 +143,11 @@ export default function EditApplicantPage() {
               last_name,
               email,
               phone,
-<<<<<<< HEAD
-                address,
-                status,
-                emergency_contact_name,
-                emergency_contact_phone,
-                resume_url,
-=======
               address,
+              status,
+              emergency_contact_name,
+              emergency_contact_phone,
               resume_url,
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
               resume_text,
               job_position_id
             `
@@ -187,19 +196,13 @@ export default function EditApplicantPage() {
         email: applicant.email ?? "",
         phone: applicant.phone ?? "",
         address: applicant.address ?? "",
-<<<<<<< HEAD
         emergency_contact_name: applicant.emergency_contact_name ?? "",
         emergency_contact_phone: applicant.emergency_contact_phone ?? "",
-=======
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
         resume_url: applicant.resume_url ?? "",
         resume_text: applicant.resume_text ?? "",
         job_position_id: applicant.job_position_id ?? "",
       });
-<<<<<<< HEAD
       setApplicantStatus(applicant.status ?? "");
-=======
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
     } catch (err: unknown) {
       console.error("EDIT APPLICANT LOAD ERROR:", err);
       setError(getErrorMessage(err));
@@ -367,10 +370,10 @@ export default function EditApplicantPage() {
           last_name: form.last_name.trim(),
           email: form.email.trim(),
           phone: form.phone.trim(),
-            address: form.address.trim() || null,
-            emergency_contact_name: form.emergency_contact_name.trim() || null,
-            emergency_contact_phone: form.emergency_contact_phone.trim() || null,
-            resume_url: form.resume_url.trim() || null,
+          address: form.address.trim() || null,
+          emergency_contact_name: form.emergency_contact_name.trim() || null,
+          emergency_contact_phone: form.emergency_contact_phone.trim() || null,
+          resume_url: form.resume_url.trim() || null,
           resume_text: form.resume_text.trim() || null,
           job_position_id: form.job_position_id,
           updated_at: new Date().toISOString(),
@@ -405,7 +408,6 @@ export default function EditApplicantPage() {
   // LOADING VIEW
   // ==========================================
 
-<<<<<<< HEAD
   async function handleStatusUpdate(nextStatus: string) {
     if (!applicantId || !nextStatus) return;
     setStatusUpdating(true);
@@ -427,8 +429,6 @@ export default function EditApplicantPage() {
     }
   }
 
-=======
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8F9FA] px-4">
@@ -449,10 +449,15 @@ export default function EditApplicantPage() {
   // EDIT FORM
   // ==========================================
 
+  const initials = `${form.first_name?.[0] ?? ""}${form.last_name?.[0] ?? ""}`.toUpperCase();
+  const fullName = `${form.first_name} ${form.last_name}`.trim();
+  const selectedPosition = jobPositions.find((p) => p.id === form.job_position_id);
+  const currentStep = getStepIndex(applicantStatus);
+
   return (
     <main className="min-h-screen bg-[#F8F9FA] pb-16">
       <header className="sticky top-0 z-10 border-b border-gray-200 bg-white shadow-sm">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div>
             <Link
               href="/recruitment-core-hub-dashboard/applicants"
@@ -461,7 +466,7 @@ export default function EditApplicantPage() {
               ← Back to Applicants
             </Link>
             <h1 className="mt-1 text-xl font-black text-[#121212]">
-              Edit Applicant Profile
+              Candidate Profile
             </h1>
           </div>
 
@@ -471,12 +476,7 @@ export default function EditApplicantPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-4xl px-4 pt-8 sm:px-6">
-        <p className="mb-6 text-sm text-gray-500">
-          Update the applicant&apos;s contact information, applied position,
-          and resume records.
-        </p>
-
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
         {error && (
           <div
             role="alert"
@@ -494,380 +494,494 @@ export default function EditApplicantPage() {
           </div>
         )}
 
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-8 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-8"
-        >
-          {/* Personal Information */}
-          <section>
-            <div className="mb-5 border-b border-gray-100 pb-3">
-              <h2 className="font-bold text-[#121212]">
-                Personal Information
-              </h2>
-              <p className="mt-1 text-xs text-gray-500">
-                Applicant identification and contact details.
-              </p>
+        {/* Profile Header */}
+        <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#e5167e]/10 text-xl font-black text-[#e5167e] ring-2 ring-[#e5167e]/20">
+              {initials || <User className="h-7 w-7" />}
             </div>
-
-            <div className="grid gap-5 md:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="first_name"
-                  className="mb-1.5 block text-xs font-semibold text-gray-700"
-                >
-                  First Name *
-                </label>
-                <input
-                  id="first_name"
-                  name="first_name"
-                  value={form.first_name}
-                  onChange={handleChange}
-                  required
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="last_name"
-                  className="mb-1.5 block text-xs font-semibold text-gray-700"
-                >
-                  Last Name *
-                </label>
-                <input
-                  id="last_name"
-                  name="last_name"
-                  value={form.last_name}
-                  onChange={handleChange}
-                  required
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="email"
-                  className="mb-1.5 block text-xs font-semibold text-gray-700"
-                >
-                  Email Address *
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  name="email"
-                  value={form.email}
-                  onChange={handleChange}
-                  required
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="phone"
-                  className="mb-1.5 block text-xs font-semibold text-gray-700"
-                >
-                  Phone Number *
-                </label>
-                <input
-                  id="phone"
-                  type="tel"
-                  name="phone"
-                  value={form.phone}
-                  onChange={handleChange}
-                  required
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-                />
+            <div>
+              <h2 className="text-xl font-black text-[#121212]">{fullName || "Unnamed Candidate"}</h2>
+              <p className="mt-0.5 text-sm text-gray-500">
+                {selectedPosition?.title || "No position assigned"}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[10px] font-bold text-gray-600">
+                  {applicantStatus || "No status"}
+                </span>
               </div>
             </div>
+          </div>
 
-            <div className="mt-5">
-              <label
-                htmlFor="address"
-                className="mb-1.5 block text-xs font-semibold text-gray-700"
-              >
-                Residential Address
-              </label>
-              <textarea
-                id="address"
-                name="address"
-                value={form.address}
-                onChange={handleChange}
-                rows={3}
-<<<<<<< HEAD
-                  placeholder="Enter street, city, or region"
-                  className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-                />
-              </div>
-            </section>
-
-            <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5">
-              <h2 className="text-base font-bold text-gray-900">Applicant Status</h2>
-              <p className="text-xs text-gray-500">Current status: {applicantStatus || "—"}</p>
-              {statusMessage && <p className="text-xs text-gray-600">{statusMessage}</p>}
-              <div className="flex flex-wrap gap-2">
-                {["For Screening", "Interview Scheduled", "Interviewed", "Hired", "Rejected"].map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    disabled={statusUpdating}
-                    onClick={() => void handleStatusUpdate(s)}
-                    className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:border-[#e5167e] hover:text-[#e5167e] disabled:opacity-50"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5">
-              <h2 className="text-base font-bold text-gray-900">Emergency Contact</h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="emergency_contact_name" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
-                    Emergency Contact Name
-                  </label>
-                  <input
-                    id="emergency_contact_name"
-                    name="emergency_contact_name"
-                    type="text"
-                    value={form.emergency_contact_name}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="emergency_contact_phone" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
-                    Emergency Contact Phone
-                  </label>
-                  <input
-                    id="emergency_contact_phone"
-                    name="emergency_contact_phone"
-                    type="tel"
-                    value={form.emergency_contact_phone}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-                  />
-                </div>
-              </div>
-            </section>
-=======
-                placeholder="Enter street, city, or region"
-                className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-              />
-            </div>
-          </section>
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
-
-          {/* Job Position */}
-          <section>
-            <div className="mb-5 border-b border-gray-100 pb-3">
-              <h2 className="font-bold text-[#121212]">Applied Position</h2>
-              <p className="mt-1 text-xs text-gray-500">
-                Select the job opening associated with this applicant.
-              </p>
-            </div>
-
-            <label
-              htmlFor="job_position_id"
-              className="mb-1.5 block text-xs font-semibold text-gray-700"
-            >
-              Job Position *
-            </label>
-
-            <select
-              id="job_position_id"
-              name="job_position_id"
-              value={form.job_position_id}
-              onChange={handleChange}
-              required
-              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-            >
-              <option value="">Select a job position</option>
-              {jobPositions.map((position) => (
-                <option key={position.id} value={position.id}>
-                  {position.title}
-                </option>
-              ))}
-            </select>
-
-            {jobPositions.length === 0 && (
-              <p className="mt-2 text-xs text-amber-700">
-                No job positions were returned. Check that job positions
-                exist and that your HR account has permission to view them.
-              </p>
-            )}
-          </section>
-
-          {/* Resume */}
-          <section>
-            <div className="mb-5 border-b border-gray-100 pb-3">
-              <h2 className="font-bold text-[#121212]">Resume Information</h2>
-              <p className="mt-1 text-xs text-gray-500">
-                Update the applicant&apos;s resume file or extracted text.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/60 p-4">
-              <label
-                htmlFor="resume_file"
-                className="mb-2 block text-xs font-semibold text-gray-700"
-              >
-                Upload Resume (PDF, DOC, or DOCX; maximum 5 MB)
-              </label>
-
-              <input
-                id="resume_file"
-                type="file"
-                accept=".pdf,.doc,.docx"
-                onChange={handleFileUpload}
-                disabled={uploadingResume}
-                className="w-full text-xs text-gray-600 file:mr-4 file:rounded-lg file:border-0 file:bg-[#e5167e]/10 file:px-4 file:py-2.5 file:font-semibold file:text-[#e5167e] disabled:opacity-50"
-              />
-
-              {uploadingResume && (
-                <p className="mt-2 text-xs text-amber-700">
-                  Uploading resume...
-                </p>
-              )}
-            </div>
-
-            <div className="mt-5">
-              <p className="mb-2 block text-xs font-semibold text-gray-700">
-                Private resume file
-              </p>
-              {form.resume_url ? (
-                <div className="flex flex-wrap gap-3 text-xs font-semibold">
-                  <a
-                    href={`/api/hr1/applicants/${applicantId}/resume`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-blue-600 hover:underline"
-                  >
-                    Preview resume
-                  </a>
-                  <a
-                    href={`/api/hr1/applicants/${applicantId}/resume?download=1`}
-                    className="text-blue-600 hover:underline"
-                  >
-                    Download resume
-                  </a>
-                </div>
-              ) : (
-                <p className="text-xs text-gray-500">No resume has been uploaded.</p>
-              )}
-            </div>
-
-            <div className="mt-5">
-              <label
-                htmlFor="resume_text"
-                className="mb-1.5 block text-xs font-semibold text-gray-700"
-              >
-                Extracted Resume Text
-              </label>
-              <p className="mb-2 text-xs text-gray-500">
-                This text can be used by AI-assisted screening to compare
-                the resume with the job requirements.
-              </p>
-              <textarea
-                id="resume_text"
-                name="resume_text"
-                value={form.resume_text}
-                onChange={handleChange}
-                rows={8}
-                placeholder="Paste or enter the extracted resume text here..."
-                className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 font-mono text-sm text-gray-800 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
-              />
-            </div>
-          </section>
-
-          {/* Applicant documents */}
-          <section>
-            <div className="mb-5 border-b border-gray-100 pb-3">
-              <h2 className="font-bold text-[#121212]">Applicant Documents</h2>
-              <p className="mt-1 text-xs text-gray-500">
-                Review private files, verify requirements, or request a corrected submission.
-              </p>
-            </div>
-
-            {documentError && (
-              <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                {documentError}
-              </p>
-            )}
-
-            {documents.length === 0 ? (
-              <p className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-500">
-                No document records are available for this applicant yet.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {documents.map((document) => (
-                  <article key={document.id} className="rounded-xl border border-gray-200 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-gray-900">{document.original_filename}</p>
-                        <p className="mt-1 text-xs text-gray-500">
-                          {document.document_type} · {document.mime_type} · {(document.size_bytes / 1024).toFixed(0)} KB · {new Date(document.created_at).toLocaleDateString()}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-600">
-                          {document.submission_status} · {document.verification_status}
-                          {document.verification_remarks ? ` · ${document.verification_remarks}` : ""}
-                        </p>
-                      </div>
-                      <div className="flex gap-3 text-xs font-semibold">
-                        <a href={`/api/hr1/applicants/${applicantId}/resume?document=${encodeURIComponent(document.id)}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Preview</a>
-                        <a href={`/api/hr1/applicants/${applicantId}/resume?document=${encodeURIComponent(document.id)}&download=1`} className="text-blue-600 hover:underline">Download</a>
-                      </div>
-                    </div>
-                    <label className="mt-4 block text-xs font-semibold text-gray-700" htmlFor={`document-remarks-${document.id}`}>Review remarks</label>
-                    <textarea
-                      id={`document-remarks-${document.id}`}
-                      value={documentRemarks[document.id] ?? document.verification_remarks ?? ""}
-                      onChange={(event) => setDocumentRemarks((current) => ({ ...current, [document.id]: event.target.value }))}
-                      rows={2}
-                      className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#e5167e]"
-                    />
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" disabled={savingDocumentId === document.id} onClick={() => void reviewDocument(document, "verify")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Verify</button>
-                      <button type="button" disabled={savingDocumentId === document.id} onClick={() => void reviewDocument(document, "reject")} className="rounded-lg border border-red-300 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50">Reject</button>
-                      <button type="button" disabled={savingDocumentId === document.id} onClick={() => void reviewDocument(document, "resubmit")} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-50">Request resubmission</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Buttons */}
-          <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => router.push("/recruitment-core-hub-dashboard/applicants")}
-              disabled={saving || uploadingResume}
-              className="rounded-xl border border-gray-200 px-5 py-3 text-xs font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+              onClick={() => void handleStatusUpdate("Hired")}
+              disabled={statusUpdating}
+              className="rounded-lg bg-[#e5167e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#b3115f] disabled:opacity-50"
             >
-              Cancel
+              Mark Hired
             </button>
+          </div>
+        </div>
 
-            <button
-              type="submit"
-              disabled={saving || uploadingResume}
-              className="rounded-xl bg-[#e5167e] px-6 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#b3115f] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {saving
-                ? "Saving Changes..."
-                : uploadingResume
-                  ? "Uploading Resume..."
-                  : "Save Profile Changes"}
-            </button>
+        {/* Recruitment Progress Tracker */}
+        <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <h3 className="mb-4 text-sm font-bold text-[#121212]">Recruitment Progress</h3>
+          {currentStep === -1 ? (
+            <div className="rounded-lg bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+              Application rejected / failed interview
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              {STATUS_STEPS.map((step, idx) => {
+                const isActive = idx === currentStep;
+                const isCompleted = idx < currentStep;
+                return (
+                  <div key={step} className="flex flex-1 items-center gap-2">
+                    <div className="flex flex-col items-center gap-1.5">
+                      <div
+                        className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-colors ${
+                          isActive
+                            ? "bg-[#e5167e] text-white ring-4 ring-[#e5167e]/20"
+                            : isCompleted
+                            ? "bg-[#e5167e]/20 text-[#e5167e]"
+                            : "bg-gray-100 text-gray-400"
+                        }`}
+                      >
+                        {isCompleted ? "✓" : idx + 1}
+                      </div>
+                      <span
+                        className={`text-[10px] font-semibold ${
+                          isActive ? "text-[#e5167e]" : isCompleted ? "text-gray-600" : "text-gray-400"
+                        }`}
+                      >
+                        {step}
+                      </span>
+                    </div>
+                    {idx < STATUS_STEPS.length - 1 && (
+                      <div
+                        className={`h-0.5 flex-1 rounded-full ${
+                          idx < currentStep ? "bg-[#e5167e]/40" : "bg-gray-200"
+                        }`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {statusMessage && (
+            <p className="mt-3 text-xs text-emerald-600">{statusMessage}</p>
+          )}
+        </div>
+
+        {/* Tabs */}
+        <div className="mb-6 flex gap-1 border-b border-gray-200">
+          {[
+            { key: "overview" as const, label: "Overview", icon: User },
+            { key: "resume" as const, label: "Resume", icon: FileText },
+            { key: "documents" as const, label: "Documents", icon: Files },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                  activeTab === tab.key
+                    ? "border-[#e5167e] text-[#e5167e]"
+                    : "border-transparent text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Main Content + Sidebar */}
+        <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-3">
+          {/* Main Column */}
+          <div className="space-y-6 lg:col-span-2">
+            {activeTab === "overview" && (
+              <>
+                {/* Personal Information */}
+                <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                  <div className="mb-5 border-b border-gray-100 pb-3">
+                    <h2 className="font-bold text-[#121212]">Personal Information</h2>
+                    <p className="mt-1 text-xs text-gray-500">Applicant identification and contact details.</p>
+                  </div>
+
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <div>
+                      <label htmlFor="first_name" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                        First Name *
+                      </label>
+                      <input
+                        id="first_name"
+                        name="first_name"
+                        value={form.first_name}
+                        onChange={handleChange}
+                        required
+                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="last_name" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                        Last Name *
+                      </label>
+                      <input
+                        id="last_name"
+                        name="last_name"
+                        value={form.last_name}
+                        onChange={handleChange}
+                        required
+                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="email" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                        Email Address *
+                      </label>
+                      <input
+                        id="email"
+                        type="email"
+                        name="email"
+                        value={form.email}
+                        onChange={handleChange}
+                        required
+                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="phone" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                        Phone Number *
+                      </label>
+                      <input
+                        id="phone"
+                        type="tel"
+                        name="phone"
+                        value={form.phone}
+                        onChange={handleChange}
+                        required
+                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-5">
+                    <label htmlFor="address" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                      Residential Address
+                    </label>
+                    <textarea
+                      id="address"
+                      name="address"
+                      value={form.address}
+                      onChange={handleChange}
+                      rows={3}
+                      placeholder="Enter street, city, or region"
+                      className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                    />
+                  </div>
+                </section>
+
+                {/* Emergency Contact */}
+                <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                  <div className="mb-5 border-b border-gray-100 pb-3">
+                    <h2 className="font-bold text-[#121212]">Emergency Contact</h2>
+                    <p className="mt-1 text-xs text-gray-500">Emergency contact information.</p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="emergency_contact_name" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
+                        Emergency Contact Name
+                      </label>
+                      <input
+                        id="emergency_contact_name"
+                        name="emergency_contact_name"
+                        type="text"
+                        value={form.emergency_contact_name}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="emergency_contact_phone" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
+                        Emergency Contact Phone
+                      </label>
+                      <input
+                        id="emergency_contact_phone"
+                        name="emergency_contact_phone"
+                        type="tel"
+                        value={form.emergency_contact_phone}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* Job Position */}
+                <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                  <div className="mb-5 border-b border-gray-100 pb-3">
+                    <h2 className="font-bold text-[#121212]">Applied Position</h2>
+                    <p className="mt-1 text-xs text-gray-500">Select the job opening associated with this applicant.</p>
+                  </div>
+                  <label htmlFor="job_position_id" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                    Job Position *
+                  </label>
+                  <select
+                    id="job_position_id"
+                    name="job_position_id"
+                    value={form.job_position_id}
+                    onChange={handleChange}
+                    required
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                  >
+                    <option value="">Select a job position</option>
+                    {jobPositions.map((position) => (
+                      <option key={position.id} value={position.id}>
+                        {position.title}
+                      </option>
+                    ))}
+                  </select>
+                  {jobPositions.length === 0 && (
+                    <p className="mt-2 text-xs text-amber-700">
+                      No job positions were returned. Check that job positions exist and that your HR account has permission to view them.
+                    </p>
+                  )}
+                </section>
+
+                {/* Applicant Status */}
+                <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                  <div className="mb-5 border-b border-gray-100 pb-3">
+                    <h2 className="font-bold text-[#121212]">Applicant Status</h2>
+                    <p className="mt-1 text-xs text-gray-500">Current status: {applicantStatus || "—"}</p>
+                  </div>
+                  {statusMessage && <p className="mb-3 text-xs text-emerald-600">{statusMessage}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    {["For Screening", "Interview Scheduled", "Interviewed", "Hired", "Rejected"].map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        disabled={statusUpdating}
+                        onClick={() => void handleStatusUpdate(s)}
+                        className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 transition hover:border-[#e5167e] hover:text-[#e5167e] disabled:opacity-50"
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </>
+            )}
+
+            {activeTab === "resume" && (
+              <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div className="mb-5 border-b border-gray-100 pb-3">
+                  <h2 className="font-bold text-[#121212]">Resume Information</h2>
+                  <p className="mt-1 text-xs text-gray-500">Update the applicant&apos;s resume file or extracted text.</p>
+                </div>
+
+                <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/60 p-4">
+                  <label htmlFor="resume_file" className="mb-2 block text-xs font-semibold text-gray-700">
+                    Upload Resume (PDF, DOC, or DOCX; maximum 5 MB)
+                  </label>
+                  <input
+                    id="resume_file"
+                    type="file"
+                    accept=".pdf,.doc,.docx"
+                    onChange={handleFileUpload}
+                    disabled={uploadingResume}
+                    className="w-full text-xs text-gray-600 file:mr-4 file:rounded-lg file:border-0 file:bg-[#e5167e]/10 file:px-4 file:py-2.5 file:font-semibold file:text-[#e5167e] disabled:opacity-50"
+                  />
+                  {uploadingResume && (
+                    <p className="mt-2 text-xs text-amber-700">Uploading resume...</p>
+                  )}
+                </div>
+
+                <div className="mt-5">
+                  <p className="mb-2 block text-xs font-semibold text-gray-700">Private resume file</p>
+                  {form.resume_url ? (
+                    <div className="flex flex-wrap gap-3 text-xs font-semibold">
+                      <a
+                        href={`/api/hr1/applicants/${applicantId}/resume`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline"
+                      >
+                        Preview resume
+                      </a>
+                      <a
+                        href={`/api/hr1/applicants/${applicantId}/resume?download=1`}
+                        className="text-blue-600 hover:underline"
+                      >
+                        Download resume
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-500">No resume has been uploaded.</p>
+                  )}
+                </div>
+
+                <div className="mt-5">
+                  <label htmlFor="resume_text" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                    Extracted Resume Text
+                  </label>
+                  <p className="mb-2 text-xs text-gray-500">
+                    This text can be used by AI-assisted screening to compare the resume with the job requirements.
+                  </p>
+                  <textarea
+                    id="resume_text"
+                    name="resume_text"
+                    value={form.resume_text}
+                    onChange={handleChange}
+                    rows={8}
+                    placeholder="Paste or enter the extracted resume text here..."
+                    className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 font-mono text-sm text-gray-800 outline-none focus:border-[#e5167e] focus:ring-2 focus:ring-[#e5167e]/15"
+                  />
+                </div>
+              </section>
+            )}
+
+            {activeTab === "documents" && (
+              <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div className="mb-5 border-b border-gray-100 pb-3">
+                  <h2 className="font-bold text-[#121212]">Applicant Documents</h2>
+                  <p className="mt-1 text-xs text-gray-500">Review private files, verify requirements, or request a corrected submission.</p>
+                </div>
+
+                {documentError && (
+                  <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                    {documentError}
+                  </p>
+                )}
+
+                {documents.length === 0 ? (
+                  <p className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-500">
+                    No document records are available for this applicant yet.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    {documents.map((document) => (
+                      <article key={document.id} className="rounded-xl border border-gray-200 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="font-semibold text-gray-900">{document.original_filename}</p>
+                            <p className="mt-1 text-xs text-gray-500">
+                              {document.document_type} · {document.mime_type} · {(document.size_bytes / 1024).toFixed(0)} KB · {new Date(document.created_at).toLocaleDateString()}
+                            </p>
+                            <p className="mt-1 text-xs text-gray-600">
+                              {document.submission_status} · {document.verification_status}
+                              {document.verification_remarks ? ` · ${document.verification_remarks}` : ""}
+                            </p>
+                          </div>
+                          <div className="flex gap-3 text-xs font-semibold">
+                            <a href={`/api/hr1/applicants/${applicantId}/resume?document=${encodeURIComponent(document.id)}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Preview</a>
+                            <a href={`/api/hr1/applicants/${applicantId}/resume?document=${encodeURIComponent(document.id)}&download=1`} className="text-blue-600 hover:underline">Download</a>
+                          </div>
+                        </div>
+                        <label className="mt-4 block text-xs font-semibold text-gray-700" htmlFor={`document-remarks-${document.id}`}>Review remarks</label>
+                        <textarea
+                          id={`document-remarks-${document.id}`}
+                          value={documentRemarks[document.id] ?? document.verification_remarks ?? ""}
+                          onChange={(event) => setDocumentRemarks((current) => ({ ...current, [document.id]: event.target.value }))}
+                          rows={2}
+                          className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#e5167e]"
+                        />
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button type="button" disabled={savingDocumentId === document.id} onClick={() => void reviewDocument(document, "verify")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Verify</button>
+                          <button type="button" disabled={savingDocumentId === document.id} onClick={() => void reviewDocument(document, "reject")} className="rounded-lg border border-red-300 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50">Reject</button>
+                          <button type="button" disabled={savingDocumentId === document.id} onClick={() => void reviewDocument(document, "resubmit")} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-50">Request resubmission</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Save/Cancel Buttons */}
+            <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => router.push("/recruitment-core-hub-dashboard/applicants")}
+                disabled={saving || uploadingResume}
+                className="rounded-xl border border-gray-200 px-5 py-3 text-xs font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={saving || uploadingResume}
+                className="rounded-xl bg-[#e5167e] px-6 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#b3115f] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving
+                  ? "Saving Changes..."
+                  : uploadingResume
+                    ? "Uploading Resume..."
+                    : "Save Profile Changes"}
+              </button>
+            </div>
+          </div>
+
+          {/* Right Sidebar - Profile Details */}
+          <div className="space-y-6">
+            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-sm font-bold text-[#121212]">Profile Details</h3>
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center gap-3">
+                  <Mail className="h-4 w-4 shrink-0 text-gray-400" />
+                  <span className="truncate text-gray-600">{form.email || "—"}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Phone className="h-4 w-4 shrink-0 text-gray-400" />
+                  <span className="text-gray-600">{form.phone || "—"}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <MapPin className="h-4 w-4 shrink-0 text-gray-400" />
+                  <span className="text-gray-600">{form.address || "—"}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Briefcase className="h-4 w-4 shrink-0 text-gray-400" />
+                  <span className="text-gray-600">{selectedPosition?.title || "Not assigned"}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <ClipboardCheck className="h-4 w-4 shrink-0 text-gray-400" />
+                  <span className="text-gray-600">{applicantStatus || "—"}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-sm font-bold text-[#121212]">Emergency Contact</h3>
+              <div className="space-y-2 text-xs text-gray-600">
+                <p className="font-semibold text-gray-700">{form.emergency_contact_name || "Not provided"}</p>
+                <p>{form.emergency_contact_phone || "No phone"}</p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 text-sm font-bold text-[#121212]">Documents</h3>
+              <p className="text-xs text-gray-500">{documents.length} document(s) on file</p>
+              {documents.length > 0 && (
+                <ul className="mt-2 space-y-1 text-xs text-gray-600">
+                  {documents.slice(0, 5).map((d) => (
+                    <li key={d.id} className="truncate">{d.original_filename}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </form>
       </div>
     </main>
   );
 }
-<<<<<<< HEAD
-
-=======
->>>>>>> 2067545 (feat(hr1): complete recruitment and onboarding flow)
