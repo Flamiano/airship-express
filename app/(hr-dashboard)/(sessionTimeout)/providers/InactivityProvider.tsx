@@ -13,11 +13,14 @@ import {
 interface InactivityProviderProps {
     children: ReactNode;
     timeoutMinutes?: number;
+    /** Length of the warning countdown. Defaults to the shared SESSION_WARNING_SECONDS. */
+    warningSeconds?: number;
 }
 
 export function InactivityProvider({
     children,
     timeoutMinutes = SESSION_INACTIVITY_MINUTES,
+    warningSeconds = SESSION_WARNING_SECONDS,
 }: InactivityProviderProps) {
     const [showWarning, setShowWarning] = useState(false);
     const [started, setStarted] = useState(false);
@@ -62,7 +65,7 @@ export function InactivityProvider({
     
     const { resetTimer, logout } = useInactivityTimer({
         timeoutMinutes,
-        warningSeconds: SESSION_WARNING_SECONDS,
+        warningSeconds,
         onWarning: handleWarning,
         onLogout: handleLogout,
         enabled: started,
@@ -86,7 +89,7 @@ export function InactivityProvider({
                     isOpen={showWarning}
                     onStayActive={handleStayActive}
                     onLogout={handleLogoutNow}
-                    timeRemaining={SESSION_WARNING_SECONDS}
+                    timeRemaining={warningSeconds}
                 />
             )}
         </>
