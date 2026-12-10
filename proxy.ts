@@ -54,6 +54,7 @@ export const SUBDOMAIN_PORTALS: SubdomainPortal[] = [
       "/onboarding",
       "/performance-development-dashboard",
       "/workforce-management-hr",
+      "/workforce-management-dashboard",
     ],
   },
   {
