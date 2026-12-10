@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/app/(hr-dashboard)/supabase/client";
 
 type JobPosition = {
@@ -49,9 +49,6 @@ export default function NewEmployeePage() {
     documents: { document_type: string; verification_status: string }[];
   } | null>(null);
   const [onboardingLoading, setOnboardingLoading] = useState(false);
-  useEffect(() => {
-    setIncompleteConfirmed(false);
-  }, [applicantId, onboardingContext]);
 
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [applicants, setApplicants] = useState<Applicant[]>([]);
@@ -62,6 +59,13 @@ export default function NewEmployeePage() {
 
   const [applicantId, setApplicantId] = useState("");
   const [employeeIdNumber, setEmployeeIdNumber] = useState("");
+
+  const [incompleteConfirmed, setIncompleteConfirmed] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIncompleteConfirmed(false);
+  }, [applicantId, onboardingContext]);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
