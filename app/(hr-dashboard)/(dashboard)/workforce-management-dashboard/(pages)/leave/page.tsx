@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { apiFetch } from '../../lib/apiFetch';
+import { apiFetch, apiFetchForm } from '../../lib/apiFetch';
 import { ExportPrintDropdown } from '../../components/ui/ExportPrintDropdown';
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table';
 import { LeaveRequestReviewModal } from '../../components/modals/LeaveRequestReviewModal';
@@ -177,7 +177,14 @@ export default function LeavePage() {
         onClose={() => setCreateModalOpen(false)}
         employees={allEmployees}
         onSubmit={async (payload) => {
-          await apiFetch('/api/leave', { method: 'POST', body: JSON.stringify(payload) });
+          const form = new FormData();
+          form.append('employee_id', payload.employee_id);
+          form.append('leave_type', payload.leave_type);
+          form.append('start_date', payload.start_date);
+          form.append('end_date', payload.end_date);
+          form.append('reason', payload.reason);
+          if (payload.document) form.append('document', payload.document);
+          await apiFetchForm('/api/leave', form);
           await loadData();
           setCreateModalOpen(false);
         }}

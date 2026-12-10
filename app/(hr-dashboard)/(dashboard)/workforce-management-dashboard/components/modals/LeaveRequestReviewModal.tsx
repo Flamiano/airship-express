@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { X, Check, ShieldAlert } from 'lucide-react';
+import { X, Check, ShieldAlert, Paperclip, ExternalLink } from 'lucide-react';
+import { LEAVE_DOCUMENT_RULES, documentRequired, isLeaveType } from '../../utils/leaveRules';
 import { approveLeaveRequest, rejectLeaveRequest } from '../../actions/leaveActions';
 import { useState } from 'react';
 
@@ -22,7 +23,9 @@ export function LeaveRequestReviewModal({ isOpen, onClose, request }: LeaveReque
   const startDate = request.start_date || '';
   const endDate = request.end_date || '';
   const reason = request.reason || 'No reason provided.';
-  const balanceRemaining = request.balance_remaining ?? '—';
+  // Older requests were filed before attachments existed: flag them if the type normally needs one.
+  const docRequired = isLeaveType(leaveType) && documentRequired(leaveType, daysCount);
+  const docLabel = isLeaveType(leaveType) ? LEAVE_DOCUMENT_RULES[leaveType].label : '';
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -68,6 +71,27 @@ export function LeaveRequestReviewModal({ isOpen, onClose, request }: LeaveReque
               <span className="text-ink">{reason}</span>
             </div>
           )}
+          <div className="pt-2 border-t border-line/50 text-xs">
+            <span className="text-muted block mb-1">Supporting Document</span>
+            {request.document_url ? (
+              <a
+                href={request.document_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-accent font-medium hover:underline"
+              >
+                <Paperclip size={13} />
+                {request.document_name || 'View attachment'}
+                <ExternalLink size={11} />
+              </a>
+            ) : request.document_path ? (
+              <span className="text-muted">Attachment could not be loaded. Refresh and try again.</span>
+            ) : docRequired ? (
+              <span className="text-rose-500 font-medium">No document attached. {docLabel} is normally required.</span>
+            ) : (
+              <span className="text-muted">None attached</span>
+            )}
+          </div>
         </div>
 
         {/* Warning */}

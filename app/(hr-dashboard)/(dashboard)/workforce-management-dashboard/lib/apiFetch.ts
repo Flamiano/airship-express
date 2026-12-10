@@ -94,3 +94,21 @@ export async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   }
   return body.data;
 }
+
+/**
+ * Like apiFetch, but sends multipart/form-data (for file uploads). The browser sets
+ * the Content-Type boundary itself, so no JSON header is added.
+ * In simulation mode nothing is sent and the call simply succeeds.
+ */
+export async function apiFetchForm<T>(url: string, form: FormData, method = 'POST'): Promise<T> {
+  if (typeof window !== 'undefined' && localStorage.getItem('simulation_mode') === 'true') {
+    return new Promise((resolve) => setTimeout(() => resolve({ success: true } as T), 400));
+  }
+  const resolvedUrl = url.startsWith('/api/') ? `${WF_API_BASE}${url}` : url;
+  const res = await fetch(resolvedUrl, { method, body: form });
+  const body = (await res.json().catch(() => ({ error: `Request failed (${res.status})` }))) as ApiResponse<T>;
+  if (!res.ok || 'error' in body) {
+    throw new Error('error' in body ? body.error : `Request failed (${res.status})`);
+  }
+  return body.data;
+}
