@@ -6,7 +6,7 @@ import { X, ShieldCheck } from "lucide-react";
 
 const SECTIONS: { title: string; items: string[] }[] = [
   {
-    title: "1. Inspection of Items",
+    title: "I. Inspection of Items",
     items: [
       "All parcels must be inspected by the pick-up rider and admin to ensure that items are in good condition.",
       "Pre-packed items are strictly prohibited, including those with insufficient packaging such as thin bubble wrap or loose wrapping.",
@@ -27,7 +27,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     ],
   },
   {
-    title: "##IV. LABELING",
+    title: "IV. LABELING",
     items: [
       "The waybill or label sticker must be securely attached after packing.",
     ],
@@ -42,7 +42,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     ],
   },
   {
-    title: "##VI. DECLARATION OF ITEM VALUE",
+    title: "VI. DECLARATION OF ITEM VALUE",
     items: [
       "All items must have a clearly declared or tagged value.",
       "Regular items must be separated from High Value (HV) parcels. Items valued at Three Thousand Pesos (₱3,000.00) and above shall be classified as High Value parcels.",
@@ -50,7 +50,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     ],
   },
   {
-    title: "##VII. GUIDELINES FOR RIDERS",
+    title: "VII. GUIDELINES FOR RIDERS",
     items: [
       "Riders have the right to refuse items that are not properly packaged",
       "Riders must verify that all items have proper packaging and a declared value upon pick-up. They must also remind the seller that the declared value indicated on the parcel shall be followed as the basis, regardless of the actual value of the item.",
@@ -58,7 +58,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     ],
   },
   {
-    title: "##VIII. LIABILITY",
+    title: "VIII. LIABILITY",
     items: [
       "Airship Express shall not be held liable for any loss, damage, or related issues resulting from improper packaging or failure to declare the item's value.",
       "In cases involving improper packaging resulting in loss or damage, the personnel who handled the transaction may be held liable, subject to proper investigation.",
@@ -138,7 +138,7 @@ export default function TermsModal({
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm sm:px-6">
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm sm:px-6 scrollbar-thumb-gray-500 scrollbar-track-transparent scrollbar-thin">
           <p className="text-muted">
             R.E.T. Airship Courier Services, Memo No. 2026002MC (March 25,
             2026). All items scheduled for pick-up must be properly packed,

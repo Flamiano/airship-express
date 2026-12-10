@@ -117,7 +117,6 @@ export default async function ShipmentHistoryPage() {
     <div className="mx-auto max-w-4xl space-y-6 py-6">
       <PageHeader
         title="Shipment History"
-        description="Every parcel request on your account, whether submitted online or recorded by our team."
         action={
           <PrimaryLink href="/customer/shipments/new">
             <PlusCircle size={14} />
@@ -125,14 +124,6 @@ export default async function ShipmentHistoryPage() {
           </PrimaryLink>
         }
       />
-
-      <p className="-mt-3 max-w-2xl text-xs leading-relaxed text-muted">
-        A <span className="text-foreground">shipment request</span> is what you
-        asked for — through the portal, at the counter as a walk-in, or over the
-        phone. Once Airship Express accepts it and Freight Operations processes
-        it, your parcel is tracked here until it is delivered.
-      </p>
-
 
       {/* ── PROCESSING ─────────────────────────────────────────────── */}
       <Panel

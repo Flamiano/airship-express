@@ -1,26 +1,21 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   AlertCircle, CheckCircle2, Search,
   User, AlertTriangle, Package,
   FileText, Plus, Send, Truck,
-  MessageSquare, Edit, X, Loader2, RefreshCw, SearchCode, Tag
+  MessageSquare, Edit, X, Loader2, RefreshCw, SearchCode, Tag,
+  ChevronLeft, ChevronRight, LifeBuoy,
 } from "lucide-react";
 import { getStaffConcerns, updateConcern, addCustomerUpdate, addInternalNote, getConcernDetail, requestInvestigation } from "../../actions/concern";
 import type { Concern, ConcernCategory, ConcernStatus } from "../../types/concern";
+import { StatusPill } from "../../components/customer/PortalUI";
 
 const PRIORITY_STYLE: Record<"high" | "medium" | "low", { label: string; bg: string; color: string; dot: string }> = {
   high: { label: "High", bg: "bg-red-50 dark:bg-red-950/40", color: "text-red-600 dark:text-red-400", dot: "bg-red-500" },
   medium: { label: "Medium", bg: "bg-amber-50 dark:bg-amber-950/40", color: "text-amber-600 dark:text-amber-400", dot: "bg-amber-500" },
   low: { label: "Low", bg: "bg-emerald-50 dark:bg-emerald-950/40", color: "text-emerald-600 dark:text-emerald-400", dot: "bg-emerald-500" },
-};
-
-const STATUS_STYLE: Record<ConcernStatus, { label: string; bg: string; color: string }> = {
-  open: { label: "Open", bg: "bg-red-50 dark:bg-red-950/40", color: "text-red-600 dark:text-red-400" },
-  in_progress: { label: "In Progress", bg: "bg-amber-50 dark:bg-amber-950/40", color: "text-amber-600 dark:text-amber-400" },
-  resolved: { label: "Resolved", bg: "bg-emerald-50 dark:bg-emerald-950/40", color: "text-emerald-600 dark:text-emerald-400" },
-  closed: { label: "Closed", bg: "bg-line/60", color: "text-muted" },
 };
 
 const CATEGORIES: { value: ConcernCategory; label: string; icon: React.ReactNode }[] = [
@@ -31,14 +26,12 @@ const CATEGORIES: { value: ConcernCategory; label: string; icon: React.ReactNode
   { value: "other", label: "Other", icon: <Tag size={12} /> },
 ];
 
-function StatusBadge({ status }: { status: ConcernStatus }) {
-  const s = STATUS_STYLE[status];
-  return (
-    <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${s.bg} ${s.color}`}>
-      {s.label}
-    </span>
-  );
-}
+const STATUS_LABELS: Record<ConcernStatus, string> = {
+  open: "Open",
+  in_progress: "In Progress",
+  resolved: "Resolved",
+  closed: "Closed",
+};
 
 function PriorityBadge({ priority }: { priority: "high" | "medium" | "low" }) {
   const s = PRIORITY_STYLE[priority];
@@ -89,7 +82,7 @@ function formatDateTime(iso: string) {
 }
 
 function formatShortDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
 }
 
 /* ---------- presentational helpers (UI only) ---------- */
@@ -177,6 +170,12 @@ const ghostBtn =
   "px-3 py-1.5 text-sm font-medium text-foreground bg-background border border-line rounded-lg hover:bg-line/50 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50";
 const accentBtn =
   "px-3 py-1.5 text-sm font-medium text-white bg-accent rounded-lg hover:bg-accent/90 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50";
+const resolveBtn =
+  "px-3 py-1.5 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50";
+const skyBtn =
+  "px-3 py-1.5 text-sm font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900/40 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50";
+
+const PAGE_SIZE = 25;
 
 export default function ComplaintsConcernPage() {
   const [concerns, setConcerns] = useState<Concern[]>([]);
@@ -188,6 +187,7 @@ export default function ComplaintsConcernPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [assignmentFilter, setAssignmentFilter] = useState<string>("all");
+  const [page, setPage] = useState(1);
 
   // Modal states
   const [showCustomerUpdateModal, setShowCustomerUpdateModal] = useState(false);
@@ -331,6 +331,18 @@ export default function ComplaintsConcernPage() {
     return true;
   });
 
+  // Client-side pagination over the already-fetched filtered list.
+  // (getStaffConcerns has no server pagination params, so this keeps the
+  // action contract unchanged while bounding the rendered DOM.)
+  const totalPages = Math.max(1, Math.ceil(filteredConcerns.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedConcerns = useMemo(
+    () => filteredConcerns.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredConcerns, safePage]
+  );
+  const rangeStart = filteredConcerns.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(filteredConcerns.length, safePage * PAGE_SIZE);
+
   if (loading) {
     return (
       <div className="mx-auto max-w-7xl space-y-5 py-6">
@@ -410,7 +422,7 @@ export default function ComplaintsConcernPage() {
               id="search"
               type="text"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search by subject, reference or customer…"
               className="w-full pl-8 pr-3 py-2 text-sm bg-foreground/5 border border-foreground/10 rounded-lg outline-none focus:border-accent/50 placeholder:text-foreground/30"
             />
@@ -418,7 +430,7 @@ export default function ComplaintsConcernPage() {
         </div>
         <div className="w-36">
           <label htmlFor="statusFilter" className="text-[11px] text-muted mb-1 block">Status</label>
-          <select id="statusFilter" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={selectCls}>
+          <select id="statusFilter" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }} className={selectCls}>
             <option value="all">All Statuses</option>
             <option value="open">Open</option>
             <option value="in_progress">In Progress</option>
@@ -428,7 +440,7 @@ export default function ComplaintsConcernPage() {
         </div>
         <div className="w-36">
           <label htmlFor="priorityFilter" className="text-[11px] text-muted mb-1 block">Priority</label>
-          <select id="priorityFilter" value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)} className={selectCls}>
+          <select id="priorityFilter" value={priorityFilter} onChange={e => { setPriorityFilter(e.target.value); setPage(1); }} className={selectCls}>
             <option value="all">All Priorities</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
@@ -437,7 +449,7 @@ export default function ComplaintsConcernPage() {
         </div>
         <div className="w-40">
           <label htmlFor="assignmentFilter" className="text-[11px] text-muted mb-1 block">Assignment</label>
-          <select id="assignmentFilter" value={assignmentFilter} onChange={e => setAssignmentFilter(e.target.value)} className={selectCls}>
+          <select id="assignmentFilter" value={assignmentFilter} onChange={e => { setAssignmentFilter(e.target.value); setPage(1); }} className={selectCls}>
             <option value="all">All</option>
             <option value="me">Assigned to Me</option>
             <option value="unassigned">Unassigned</option>
@@ -446,85 +458,112 @@ export default function ComplaintsConcernPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start">
-        {/* Concern queue (table) */}
-        <div className="xl:col-span-3 rounded-lg border border-line bg-background overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-line">
+        {/* Concern queue (table) — bounded, paginated, sticky header */}
+        <div className="xl:col-span-3 rounded-lg border border-line bg-background overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-line shrink-0">
             <p className="text-xs font-semibold uppercase tracking-widest text-muted">Queue</p>
             <p className="text-xs text-muted">
-              {filteredConcerns.length} concern{filteredConcerns.length !== 1 ? "s" : ""}
+              {filteredConcerns.length === 0
+                ? "0 concerns"
+                : `Showing ${rangeStart}–${rangeEnd} of ${filteredConcerns.length}`}
             </p>
           </div>
 
           {filteredConcerns.length === 0 ? (
             <div className="p-10 text-center">
-              <Package size={24} className="mx-auto text-muted mb-2" />
+              <LifeBuoy size={24} className="mx-auto text-muted mb-2" />
               <p className="text-sm text-muted">No concerns found</p>
               {search && <p className="text-xs text-muted mt-1">Try adjusting your search or filters</p>}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-[11px] uppercase tracking-wider text-muted">
-                    <th className="px-4 py-2 font-semibold">Concern</th>
-                    <th className="px-3 py-2 font-semibold">Priority</th>
-                    <th className="px-3 py-2 font-semibold">Status</th>
-                    <th className="px-3 py-2 font-semibold">Assignee</th>
-                    <th className="px-4 py-2 font-semibold text-right">Created</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {filteredConcerns.map(c => {
-                    const active = selected?.id === c.id;
-                    return (
-                      <tr
-                        key={c.id}
-                        onClick={() => loadConcernDetail(c.id)}
-                        className={`cursor-pointer transition-colors hover:bg-line/30 ${active ? "bg-line/40" : ""}`}
-                      >
-                        <td className={`px-4 py-3 border-l-2 ${active ? "border-l-accent" : "border-l-transparent"}`}>
-                          <p className="font-medium text-foreground leading-snug line-clamp-1">{c.subject}</p>
-                          <div className="mt-1 flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-[11px] text-muted">{c.concern_number}</span>
-                            <CategoryBadge category={c.category} />
-                            {c.customer?.full_name && (
-                              <span className="text-[11px] text-muted">· {c.customer.full_name}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-3"><PriorityBadge priority={c.priority} /></td>
-                        <td className="px-3 py-3"><StatusBadge status={c.status} /></td>
-                        <td className="px-3 py-3">
-                          {c.assigned_to_profile ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
-                              <Avatar name={c.assigned_to_profile.full_name ?? c.assigned_to_profile.email ?? "Staff"} size={20} />
-                              <span className="truncate min-w-55">
-                                {c.assigned_to_profile.full_name ?? c.assigned_to_profile.email}
+            <>
+              <div className="overflow-x-auto overflow-y-auto max-h-140">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-background z-10">
+                    <tr className="border-b border-line text-[11px] uppercase tracking-wider text-muted">
+                      <th className="px-4 py-2 font-semibold">Concern</th>
+                      <th className="px-3 py-2 font-semibold">Priority</th>
+                      <th className="px-3 py-2 font-semibold">Status</th>
+                      <th className="px-3 py-2 font-semibold">Assignee</th>
+                      <th className="px-4 py-2 font-semibold text-right">Updated</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {pagedConcerns.map(c => {
+                      const active = selected?.id === c.id;
+                      return (
+                        <tr
+                          key={c.id}
+                          onClick={() => loadConcernDetail(c.id)}
+                          className={`cursor-pointer transition-colors hover:bg-line/30 ${active ? "bg-line/40" : ""}`}
+                        >
+                          <td className={`px-4 py-3 border-l-2 ${active ? "border-l-accent" : "border-l-transparent"}`}>
+                            <p className="font-medium text-foreground leading-snug line-clamp-1">{c.subject}</p>
+                            <div className="mt-1 flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-[11px] text-muted">{c.concern_number}</span>
+                              <CategoryBadge category={c.category} />
+                              {c.customer?.full_name && (
+                                <span className="text-[11px] text-muted">· {c.customer.full_name}</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3"><PriorityBadge priority={c.priority} /></td>
+                          <td className="px-3 py-3"><StatusPill status={c.status} label={STATUS_LABELS[c.status]} /></td>
+                          <td className="px-3 py-3">
+                            {c.assigned_to_profile ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                                <Avatar name={c.assigned_to_profile.full_name ?? c.assigned_to_profile.email ?? "Staff"} size={20} />
+                                <span className="truncate max-w-40">
+                                  {c.assigned_to_profile.full_name ?? c.assigned_to_profile.email}
+                                </span>
                               </span>
-                            </span>
-                          ) : (
-                            <span className="text-xs text-muted italic">Unassigned</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right text-xs text-muted whitespace-nowrap">{formatShortDate(c.created_at)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            ) : (
+                              <span className="text-xs text-muted italic">Unassigned</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right text-xs text-muted whitespace-nowrap">{formatShortDate(c.updated_at)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-line shrink-0">
+                <p className="text-xs text-muted">
+                  Page {safePage} of {totalPages}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-line/50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft size={13} /> Prev
+                  </button>
+                  <button
+                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages}
+                    className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-line/50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Next <ChevronRight size={13} />
+                  </button>
+                </div>
+              </div>
+            </>
           )}
         </div>
 
-        {/* Concern detail */}
-        <div className="xl:col-span-2 space-y-4">
+        {/* Concern detail — bounded scroll so page height stays fixed */}
+        <div className="xl:col-span-2 space-y-4 xl:sticky xl:top-5">
           {selected ? (
-            <>
+            <div className="max-h-190 overflow-y-auto space-y-4 pr-0.5">
               {/* Header + actions */}
               <div className="bg-background border border-line rounded-lg p-4 space-y-4">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <StatusBadge status={selected.status} />
+                    <StatusPill status={selected.status} label={STATUS_LABELS[selected.status]} />
                     <PriorityBadge priority={selected.priority} />
                     <CategoryBadge category={selected.category} />
                   </div>
@@ -532,31 +571,31 @@ export default function ComplaintsConcernPage() {
                   <p className="font-mono text-xs text-muted mt-0.5">{selected.concern_number}</p>
                 </div>
 
+                {/* Primary actions first, secondary grouped below */}
                 <div className="flex items-center gap-2 flex-wrap">
                   <button onClick={() => setShowCustomerUpdateModal(true)} className={accentBtn}>
                     <Send size={13} /> Reply to Customer
                   </button>
-                  <button onClick={() => setShowInternalNoteModal(true)} className={ghostBtn}>
-                    <MessageSquare size={13} /> Internal Note
-                  </button>
+                  {!isFinal && (
+                    <button onClick={() => setShowResolutionModal(true)} className={resolveBtn}>
+                      <CheckCircle2 size={13} /> Resolve
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
                   <button onClick={() => setShowStatusModal(true)} className={ghostBtn}>
                     <Edit size={13} /> Change Status
                   </button>
                   <button onClick={() => setShowAssignModal(true)} className={ghostBtn}>
                     <User size={13} /> Assign
                   </button>
-                  {!isFinal && (
-                    <button
-                      onClick={() => setShowResolutionModal(true)}
-                      className="px-3 py-1.5 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 size={13} /> Resolve
-                    </button>
-                  )}
+                  <button onClick={() => setShowInternalNoteModal(true)} className={ghostBtn}>
+                    <MessageSquare size={13} /> Internal Note
+                  </button>
                   {!isFinal && !hasActiveInvestigation && (
                     <button
                       onClick={() => { setInvestigationError(null); setShowInvestigationModal(true); }}
-                      className="px-3 py-1.5 text-sm font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900/40 transition-colors inline-flex items-center gap-1.5"
+                      className={skyBtn}
                     >
                       <SearchCode size={13} /> Request Investigation
                     </button>
@@ -687,28 +726,30 @@ export default function ComplaintsConcernPage() {
                 </div>
               </SectionCard>
 
-              {/* Timeline */}
+              {/* Timeline — customer_update rows excluded (same events as Customer Updates) */}
               {(selected.timeline && selected.timeline.length > 0) && (
                 <SectionCard title="Timeline">
                   <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                    {selected.timeline.map(entry => (
-                      <div key={entry.id} className="flex gap-3">
-                        <TimelineDot type={entry.type} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-foreground">{entry.text}</p>
-                          <p className="text-[11px] text-muted mt-0.5">
-                            {entry.author} · {formatDateTime(entry.time)}
-                          </p>
+                    {selected.timeline
+                      .filter(entry => entry.type !== "customer_update")
+                      .map(entry => (
+                        <div key={entry.id} className="flex gap-3">
+                          <TimelineDot type={entry.type} />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm text-foreground">{entry.text}</p>
+                            <p className="text-[11px] text-muted mt-0.5">
+                              {entry.author} · {formatDateTime(entry.time)}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
                   </div>
                 </SectionCard>
               )}
-            </>
+            </div>
           ) : (
             <div className="bg-background border border-line rounded-lg flex flex-col items-center justify-center text-muted min-h-100">
-              <Package size={32} className="mb-2 opacity-50" />
+              <LifeBuoy size={32} className="mb-2 opacity-50" />
               <p className="text-sm">Select a concern to view details</p>
             </div>
           )}
