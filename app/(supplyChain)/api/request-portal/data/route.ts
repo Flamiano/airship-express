@@ -182,6 +182,8 @@ export async function POST(request: Request) {
             needed_by_date: body.needed_by_date || undefined,
             urgency_reason: priority !== 'Normal' ? String(body.urgency_reason || '').trim() : undefined,
             requester_notes: String(body.requester_notes || '').trim(),
+            branch: typeof body.branch === 'string' ? body.branch.trim() : undefined,
+            delivery_location: typeof body.delivery_location === 'string' ? body.delivery_location.trim() : undefined,
         });
 
         if (!result.success) {

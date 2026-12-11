@@ -136,6 +136,22 @@ export const RequestDetailModal = memo(function RequestDetailModal({
                                 {request.needed_by_date ? new Date(request.needed_by_date).toLocaleDateString() : 'Flexible / Not specified'}
                             </span>
                         </div>
+                        {(request.branch || request.delivery_location) && (
+                            <>
+                                <div>
+                                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Branch</span>
+                                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                                        {request.branch || '—'}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Location</span>
+                                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                                        {request.delivery_location || '—'}
+                                    </span>
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {request.purpose && (

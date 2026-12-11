@@ -1029,11 +1029,22 @@ export const RequestsTab = memo(function RequestsTab({
                                             </td>
 
                                             {/* 4. Department */}
-                                            <td className="px-4 py-3.5 w-36 min-w-[140px] whitespace-nowrap" data-label="Department">
+                                            <td className="px-4 py-3.5 w-36 min-w-[140px]" data-label="Department">
                                                 <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium">
                                                     <Building2 className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                                                     <span className="truncate" title={req.department || 'General'}>{req.department || 'General'}</span>
                                                 </div>
+                                                {((req as any).branch || (req as any).delivery_location) && (
+                                                    <div
+                                                        className="mt-1 flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 max-w-[160px]"
+                                                        title={[(req as any).branch, (req as any).delivery_location].filter(Boolean).join(' • ')}
+                                                    >
+                                                        <MapPin className="w-3 h-3 text-pink-500 shrink-0" />
+                                                        <span className="truncate">
+                                                            {[(req as any).branch, (req as any).delivery_location].filter(Boolean).join(' • ')}
+                                                        </span>
+                                                    </div>
+                                                )}
                                             </td>
 
                                             {/* 5. Requester */}

@@ -1207,6 +1207,8 @@ export async function createPurchaseRequest(formData: {
     urgency_reason?: string;
     advance_reason?: string;
     requester_notes?: string;
+    branch?: string;
+    delivery_location?: string;
 }) {
     try {
         if (!formData.requested_by?.trim()) {
@@ -1258,6 +1260,8 @@ export async function createPurchaseRequest(formData: {
             urgency_reason: formData.priority !== 'Normal' ? (formData.urgency_reason?.trim() || 'Urgent requirement for operations') : null,
             advance_reason: formData.request_type === 'Advance' ? (formData.advance_reason?.trim() || 'Advance procurement needed') : null,
             requester_notes: formData.requester_notes?.trim() || null,
+            ...(formData.branch?.trim() ? { branch: formData.branch.trim() } : {}),
+            ...(formData.delivery_location?.trim() ? { delivery_location: formData.delivery_location.trim() } : {}),
             status: 'Pending',
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),

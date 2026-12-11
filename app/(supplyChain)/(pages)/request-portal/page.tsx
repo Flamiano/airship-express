@@ -83,6 +83,8 @@ function RequestPortalContent() {
     const [urgencyReason, setUrgencyReason] = useState('');
     const [neededByDate, setNeededByDate] = useState('');
     const [purpose, setPurpose] = useState('');
+    const [branch, setBranch] = useState('');
+    const [deliveryLocation, setDeliveryLocation] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const todayStr = new Date().toISOString().split('T')[0];
@@ -213,6 +215,8 @@ function RequestPortalContent() {
                     (req.request_number || '').toLowerCase().includes(q) ||
                     (req.requested_by || '').toLowerCase().includes(q) ||
                     (req.department || '').toLowerCase().includes(q) ||
+                    (req.branch || '').toLowerCase().includes(q) ||
+                    (req.delivery_location || '').toLowerCase().includes(q) ||
                     (req.requested_for || '').toLowerCase().includes(q) ||
                     (req.status || '').toLowerCase().includes(q) ||
                     (req.purpose || '').toLowerCase().includes(q) ||
@@ -292,6 +296,14 @@ function RequestPortalContent() {
                 toast.warning('Add at least one item from the inventory or the unlisted item form.');
                 return;
             }
+            if (!branch.trim()) {
+                toast.warning('Please enter the branch.');
+                return;
+            }
+            if (!deliveryLocation.trim()) {
+                toast.warning('Please enter the location.');
+                return;
+            }
             if (priority !== 'Normal' && !urgencyReason.trim()) {
                 toast.warning('Please provide an urgency reason for Urgent/Critical requests.');
                 return;
@@ -338,6 +350,8 @@ function RequestPortalContent() {
                         urgency_reason: urgencyReason.trim(),
                         needed_by_date: neededByDate || undefined,
                         purpose: purpose.trim(),
+                        branch: branch.trim(),
+                        delivery_location: deliveryLocation.trim(),
                     }),
                 });
 
@@ -350,6 +364,8 @@ function RequestPortalContent() {
                 setUrgencyReason('');
                 setNeededByDate('');
                 setPurpose('');
+                setBranch('');
+                setDeliveryLocation('');
                 await loadPortalData(token);
                 handleTabChange('requests');
             } catch (err: any) {
@@ -358,7 +374,7 @@ function RequestPortalContent() {
                 setIsSubmitting(false);
             }
         },
-        [cart, priority, urgencyReason, neededByDate, todayStr, purpose, confirm, router, loadPortalData, handleTabChange]
+        [cart, priority, urgencyReason, neededByDate, todayStr, purpose, branch, deliveryLocation, confirm, router, loadPortalData, handleTabChange]
     );
 
     if (isAuthLoading) {
@@ -655,6 +671,10 @@ function RequestPortalContent() {
                             onNeededByDateChange={setNeededByDate}
                             purpose={purpose}
                             onPurposeChange={setPurpose}
+                            branch={branch}
+                            onBranchChange={setBranch}
+                            deliveryLocation={deliveryLocation}
+                            onDeliveryLocationChange={setDeliveryLocation}
                             todayStr={todayStr}
                             isSubmitting={isSubmitting}
                             onSubmit={handleSubmitRequest}

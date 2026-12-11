@@ -160,6 +160,8 @@ export async function GET(req: NextRequest) {
                 request_number: row.request_number,
                 status: row.status,
                 department: row.department,
+                branch: row.branch || null,
+                delivery_location: row.delivery_location || null,
                 requested_by: row.requested_by,
                 requester_contact: row.requester_contact || null,
                 requested_for: row.requested_for || null,

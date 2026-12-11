@@ -43,6 +43,10 @@ interface RequestCartSidebarProps {
     onNeededByDateChange: (val: string) => void;
     purpose: string;
     onPurposeChange: (val: string) => void;
+    branch: string;
+    onBranchChange: (val: string) => void;
+    deliveryLocation: string;
+    onDeliveryLocationChange: (val: string) => void;
     todayStr: string;
     isSubmitting: boolean;
     onSubmit: (e: React.FormEvent) => void;
@@ -66,6 +70,10 @@ export const RequestCartSidebar = memo(function RequestCartSidebar({
     onNeededByDateChange,
     purpose,
     onPurposeChange,
+    branch,
+    onBranchChange,
+    deliveryLocation,
+    onDeliveryLocationChange,
     todayStr,
     isSubmitting,
     onSubmit,
@@ -456,6 +464,31 @@ export const RequestCartSidebar = memo(function RequestCartSidebar({
                 )}
 
                 <div className="space-y-2.5 pt-2 border-t border-slate-300/60 dark:border-white/10">
+                    <div className="grid grid-cols-2 gap-2">
+                        <div>
+                            <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Branch *</label>
+                            <input
+                                type="text"
+                                required
+                                value={branch}
+                                onChange={(e) => onBranchChange(e.target.value)}
+                                placeholder="e.g. Manila HQ"
+                                className={`${NEU_INSET} w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none`}
+                            />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Location *</label>
+                            <input
+                                type="text"
+                                required
+                                value={deliveryLocation}
+                                onChange={(e) => onDeliveryLocationChange(e.target.value)}
+                                placeholder="e.g. Bldg A, 3rd Floor"
+                                className={`${NEU_INSET} w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none`}
+                            />
+                        </div>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-2">
                         <div>
                             <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Priority</label>

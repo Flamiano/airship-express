@@ -633,6 +633,22 @@ export function PurchaseRequestFormModal({
                                                 </span>
                                             )}
                                         </div>
+                                        {((request as any).branch || (request as any).delivery_location) && (
+                                            <>
+                                                <div>
+                                                    <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">Branch</span>
+                                                    <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate mt-0.5">
+                                                        {(request as any).branch || '—'}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">Location</span>
+                                                    <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate mt-0.5">
+                                                        {(request as any).delivery_location || '—'}
+                                                    </span>
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
 
                                     {/* Purpose & Dates */}

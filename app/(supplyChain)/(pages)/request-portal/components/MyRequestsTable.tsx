@@ -10,6 +10,7 @@ import {
     AlertTriangle,
     Eye,
     X,
+    MapPin,
 } from 'lucide-react';
 import { Pagination } from '../../../components/global/pagination';
 import { SkeletonBlock } from '../../../components/ui/SkeletonLoader';
@@ -195,11 +196,22 @@ export const MyRequestsTable = memo(function MyRequestsTable({
                                                     )}
                                                 </td>
 
-                                                <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                                                <td className="px-4 py-3.5 align-top max-w-[180px]">
                                                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-pink-100/80 text-pink-700 dark:bg-pink-950/50 dark:text-pink-300">
-                                                        <Building2 className="w-3 h-3" />
+                                                        <Building2 className="w-3 h-3 shrink-0" />
                                                         {req.requested_for || req.department || 'General'}
                                                     </span>
+                                                    {(req.branch || req.delivery_location) && (
+                                                        <div
+                                                            title={[req.branch, req.delivery_location].filter(Boolean).join(' • ')}
+                                                            className="mt-1 text-[10px] text-slate-600 dark:text-slate-300 flex items-center gap-1 truncate"
+                                                        >
+                                                            <MapPin className="w-3 h-3 text-pink-500 shrink-0" />
+                                                            <span className="truncate">
+                                                                {[req.branch, req.delivery_location].filter(Boolean).join(' • ')}
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </td>
 
                                                 <td className="px-4 py-3.5 align-top max-w-[170px] sm:max-w-[240px]">
