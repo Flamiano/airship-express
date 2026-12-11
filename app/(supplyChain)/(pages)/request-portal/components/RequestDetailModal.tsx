@@ -12,6 +12,20 @@ interface RequestDetailModalProps {
 function getItemStatusMeta(itemStatus?: string, parentStatus?: string) {
     const raw = (itemStatus || parentStatus || 'Pending').trim();
     const low = raw.toLowerCase();
+    if (low === 'delivery requested') {
+        return {
+            label: 'Delivery Requested',
+            cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
+            icon: 'pending' as const,
+        };
+    }
+    if (low === 'on the way' || low === 'picked up') {
+        return {
+            label: low === 'picked up' ? 'Picked Up' : 'On the Way',
+            cls: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
+            icon: 'pending' as const,
+        };
+    }
     if (low.includes('reject') || low.includes('declin') || low.includes('cancel')) {
         return {
             label: raw,

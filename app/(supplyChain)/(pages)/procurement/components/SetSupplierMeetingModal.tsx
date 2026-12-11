@@ -247,6 +247,32 @@ export function SetSupplierMeetingModal({
         }
     }, [isOpen, meeting, supplier, group, initialQuote]);
 
+    // Lock background scroll & support Escape to close
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const prevBodyOverflow = document.body.style.overflow;
+        const prevHtmlOverflow = document.documentElement.style.overflow;
+        document.body.style.overflow = "hidden";
+        document.documentElement.style.overflow = "hidden";
+        const lenis = (window as unknown as { __lenis?: { stop?: () => void; start?: () => void } }).__lenis;
+        lenis?.stop?.();
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && !isSubmitting && !isRemoving) {
+                onClose();
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+
+        return () => {
+            window.removeEventListener("keydown", handleKeyDown);
+            document.body.style.overflow = prevBodyOverflow;
+            document.documentElement.style.overflow = prevHtmlOverflow;
+            lenis?.start?.();
+        };
+    }, [isOpen, isSubmitting, isRemoving, onClose]);
+
     if (!isOpen) return null;
 
     // Direct clipboard paste handler
@@ -387,30 +413,30 @@ export function SetSupplierMeetingModal({
     return (
         <Portal>
             <div 
-                className="fixed inset-0 bg-slate-950/75 dark:bg-black/85 backdrop-blur-md z-[120] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+                className="fixed inset-0 bg-slate-950/65 dark:bg-black/80 backdrop-blur-md z-[120] flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
                 onClick={!isBusy ? onClose : undefined}
             >
                 <div 
-                    className="relative w-full max-w-2xl bg-[#ebf0f7] dark:bg-[#161826] rounded-3xl border border-white/80 dark:border-white/10 shadow-[-8px_-8px_20px_rgba(255,255,255,0.9),_8px_8px_20px_rgba(163,177,198,0.45)] dark:shadow-[-4px_-4px_12px_rgba(255,255,255,0.03),_6px_6px_16px_rgba(0,0,0,0.6)] overflow-hidden my-auto flex flex-col max-h-[92vh]"
+                    className="relative w-full max-w-2xl bg-[#f0f3f8] dark:bg-[#161722] rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-none overflow-hidden my-auto flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
                     onClick={(e) => e.stopPropagation()}
                 >
                     {/* Prominent Loading Overlay during Saving, Updating, or Deleting */}
                     {isBusy && (
-                        <div className="absolute inset-0 z-50 bg-[#ebf0f7]/90 dark:bg-[#161826]/95 backdrop-blur-sm rounded-3xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200 select-none">
+                        <div className="absolute inset-0 z-50 bg-[#f0f3f8]/92 dark:bg-[#161722]/95 backdrop-blur-sm rounded-3xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200 select-none">
                             <div className="relative mb-4">
-                                <div className={`w-16 h-16 rounded-3xl flex items-center justify-center shadow-[-3px_-3px_8px_rgba(255,255,255,0.9),_3px_3px_8px_rgba(163,177,198,0.35)] dark:shadow-none ${
+                                <div className={`w-16 h-16 rounded-3xl flex items-center justify-center border ${
                                     isDeleting 
-                                        ? "bg-rose-500/15 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400" 
-                                        : "bg-pink-500/15 dark:bg-pink-500/20 text-pink-600 dark:text-pink-400"
+                                        ? "bg-rose-500/15 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/25" 
+                                        : "bg-pink-500/15 dark:bg-pink-500/20 text-pink-600 dark:text-pink-400 border-pink-500/25"
                                 }`}>
                                     <RefreshCw className={`w-8 h-8 animate-spin ${isDeleting ? "text-rose-600 dark:text-rose-400" : "text-pink-600 dark:text-pink-400"}`} />
                                 </div>
                                 {isDeleting ? (
-                                    <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow">
+                                    <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center">
                                         <Trash2 className="w-3.5 h-3.5" />
                                     </div>
                                 ) : (
-                                    <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-pink-600 text-white flex items-center justify-center shadow">
+                                    <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-pink-500 text-white flex items-center justify-center">
                                         <Calendar className="w-3.5 h-3.5" />
                                     </div>
                                 )}
@@ -434,7 +460,7 @@ export function SetSupplierMeetingModal({
                                     : "Registering meeting schedule, generating calendar invitation, and syncing with Supplier Portal..."}
                             </p>
 
-                            <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-[#12131e] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm">
+                            <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ebf0f7] dark:bg-[#12131b] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold">
                                 <span className={`w-2 h-2 rounded-full animate-ping ${isDeleting ? "bg-rose-500" : "bg-pink-500"}`} />
                                 <span className="text-[11px]">
                                     {isDeleting 
@@ -447,14 +473,14 @@ export function SetSupplierMeetingModal({
                         </div>
                     )}
 
-                    {/* Header - Solid Pink Theme, No Gradients */}
-                    <div className="p-5 border-b border-slate-300/80 dark:border-white/10 flex items-center justify-between bg-[#ebf0f7] dark:bg-[#141624]">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-2xl bg-pink-500/15 dark:bg-pink-500/20 text-pink-600 dark:text-pink-400 flex items-center justify-center shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.3)] dark:shadow-none">
+                    {/* Header */}
+                    <div className="px-6 py-4 border-b border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0 bg-[#f0f3f8] dark:bg-[#161722]">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                            <div className="w-11 h-11 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.9)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.65)] text-pink-500 flex items-center justify-center shrink-0">
                                 <Calendar className="w-5 h-5 stroke-[2.2]" />
                             </div>
-                            <div>
-                                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                            <div className="min-w-0">
+                                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap tracking-tight">
                                     <span>{meeting ? "Update Meeting with Supplier" : "Schedule Meeting with Supplier"}</span>
                                     {isDeleting ? (
                                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40 flex items-center gap-1">
@@ -472,12 +498,12 @@ export function SetSupplierMeetingModal({
                                             Saving...
                                         </span>
                                     ) : (
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/40">
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20">
                                             Stage 3 Negotiation
                                         </span>
                                     )}
                                 </h3>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                     {meeting 
                                         ? "Update date, time, video link or cancel this scheduled meeting" 
                                         : "Send calendar invitation to vendor email & post notice in Supplier Portal"}
@@ -489,441 +515,439 @@ export function SetSupplierMeetingModal({
                             type="button"
                             onClick={onClose}
                             disabled={isBusy}
-                            className="p-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#141624] text-slate-500 hover:text-pink-600 dark:hover:text-pink-400 shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.3)] dark:shadow-[-2px_-2px_4px_rgba(255,255,255,0.02),_2px_2px_4px_rgba(0,0,0,0.5)] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            aria-label="Close modal"
+                            className="w-8 h-8 rounded-full bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 shrink-0"
                         >
                             <X className="w-4 h-4" />
                         </button>
                     </div>
 
-                    {/* Form Body */}
-                    <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs">
-                        <fieldset disabled={isBusy} className="space-y-4 contents">
-                            {/* 1. Supplier & Requisition Overview or Searchable Selector */}
-                            {allowSupplierSelection && !meeting ? (
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300">
-                                            Select Supplier Partner <span className="text-pink-600">*</span>
-                                        </label>
-                                        {!selectedSupplierFromList && (
-                                            <span className="text-[10px] text-slate-400">
-                                                Showing {filteredSuppliers.length} of {availableSuppliers.length} vendors (including inactive)
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    {selectedSupplierFromList || supplierName ? (
-                                        /* Selected Supplier Card */
-                                        <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#12131f]/80 border border-pink-500/30 dark:border-pink-500/40 shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_6px_rgba(219,39,119,0.15)] flex items-center justify-between gap-3 flex-wrap">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 flex items-center justify-center font-bold text-sm shrink-0">
-                                                    <Building2 className="w-5 h-5" />
-                                                </div>
-                                                <div>
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className="font-extrabold text-slate-900 dark:text-white text-xs sm:text-sm">
-                                                            {selectedSupplierFromList?.name || supplierName}
-                                                        </span>
-                                                        {selectedSupplierFromList?.category && (
-                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/40">
-                                                                {selectedSupplierFromList.category}
-                                                            </span>
-                                                        )}
-                                                        {selectedSupplierFromList?.is_active !== undefined && (
-                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                                selectedSupplierFromList.is_active
-                                                                    ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800"
-                                                                    : "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800"
-                                                            }`}>
-                                                                {selectedSupplierFromList.is_active ? "Registered Partner" : "Potential / Inactive"}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-3 mt-0.5 flex-wrap">
-                                                        {contactPerson && <span>Contact: <strong>{contactPerson}</strong></span>}
-                                                        {supplierEmail && <span>Email: <strong>{supplierEmail}</strong></span>}
-                                                        {contactPhone && <span>Phone: <strong>{contactPhone}</strong></span>}
-                                                    </div>
-                                                </div>
+                    {/* Form Wrapper with Scrollable Body & Pinned Footer */}
+                    <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+                        <div data-lenis-prevent className="p-5 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-4 text-xs custom-scrollbar">
+                            <fieldset disabled={isBusy} className="space-y-4 contents">
+                                {/* 1. Supplier Partner & Contact Section */}
+                                <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.28),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_4px_rgba(0,0,0,0.6)] space-y-3.5">
+                                    {allowSupplierSelection && !meeting ? (
+                                        <div className="space-y-2.5">
+                                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                                    <Building2 className="w-3.5 h-3.5 text-pink-500" />
+                                                    <span>Supplier Partner <span className="text-pink-600">*</span></span>
+                                                </label>
+                                                {!selectedSupplierFromList && (
+                                                    <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+                                                        Showing {filteredSuppliers.length} of {availableSuppliers.length} vendors
+                                                    </span>
+                                                )}
                                             </div>
 
-                                            <button
-                                                type="button"
-                                                onClick={handleClearSelectedSupplier}
-                                                className="px-3 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#181a2b] hover:bg-pink-50 dark:hover:bg-pink-950/50 text-slate-600 dark:text-slate-300 hover:text-pink-600 dark:hover:text-pink-400 border border-slate-200/80 dark:border-white/10 text-xs font-bold transition-all shadow-[-2px_-2px_4px_rgba(255,255,255,0.7),_2px_2px_4px_rgba(163,177,198,0.3)] active:scale-95 flex items-center gap-1.5 cursor-pointer ml-auto"
-                                            >
-                                                <RefreshCw className="w-3.5 h-3.5 text-pink-500" />
-                                                <span>Change Supplier</span>
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        /* Open Visible Supplier Selector with Filters & Search */
-                                        <div className="space-y-2.5 p-3 rounded-2xl bg-white/60 dark:bg-[#141624] border border-slate-200/80 dark:border-white/10 shadow-[inset_1.5px_1.5px_3px_rgba(163,177,198,0.25)]">
-                                            {/* Search Bar & Filter Chips */}
-                                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                                <div className="relative flex-1">
-                                                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                                                    <input
-                                                        type="text"
-                                                        value={supplierSearchQuery}
-                                                        onChange={(e) => setSupplierSearchQuery(e.target.value)}
-                                                        placeholder="Search supplier by name, category, contact, email..."
-                                                        className="w-full bg-[#ebf0f7] dark:bg-[#10121b] border-0 rounded-xl pl-9 pr-9 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_4px_rgba(163,177,198,0.35),_inset_-2px_-2px_4px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.6)] focus:outline-none focus:ring-2 focus:ring-pink-500/40"
-                                                    />
-                                                    {supplierSearchQuery && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setSupplierSearchQuery("")}
-                                                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                                                        >
-                                                            <X className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    )}
-                                                </div>
-
-                                                <div className="flex items-center gap-1.5 shrink-0">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSupplierStatusFilter("all")}
-                                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                                                            supplierStatusFilter === "all"
-                                                                ? "bg-pink-600 text-white shadow-xs"
-                                                                : "bg-[#ebf0f7] dark:bg-[#1a1c2d] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#25283d]"
-                                                        }`}
-                                                    >
-                                                        All ({availableSuppliers.length})
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSupplierStatusFilter("active")}
-                                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                                                            supplierStatusFilter === "active"
-                                                                ? "bg-emerald-600 text-white shadow-xs"
-                                                                : "bg-[#ebf0f7] dark:bg-[#1a1c2d] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#25283d]"
-                                                        }`}
-                                                    >
-                                                        Active ({availableSuppliers.filter(s => s.is_active).length})
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSupplierStatusFilter("inactive")}
-                                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                                                            supplierStatusFilter === "inactive"
-                                                                ? "bg-amber-600 text-white shadow-xs"
-                                                                : "bg-[#ebf0f7] dark:bg-[#1a1c2d] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#25283d]"
-                                                        }`}
-                                                    >
-                                                        Inactive ({availableSuppliers.filter(s => !s.is_active).length})
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            {/* Scrollable Supplier Directory List */}
-                                            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
-                                                {isLoadingSuppliers ? (
-                                                    <div className="p-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-                                                        <RefreshCw className="w-4 h-4 animate-spin text-pink-500" />
-                                                        <span>Loading all registered & inactive suppliers...</span>
-                                                    </div>
-                                                ) : filteredSuppliers.length === 0 ? (
-                                                    <div className="p-6 text-center text-xs text-slate-500 rounded-xl bg-slate-50 dark:bg-black/20">
-                                                        No suppliers found matching your filter &quot;{supplierSearchQuery}&quot;
-                                                    </div>
-                                                ) : (
-                                                    filteredSuppliers.map((s) => (
-                                                        <div
-                                                            key={s.id}
-                                                            className="p-2.5 rounded-xl bg-[#ebf0f7] dark:bg-[#191b2c] border border-slate-200/80 dark:border-white/5 flex items-center justify-between gap-3 transition-all hover:border-pink-500/40"
-                                                        >
-                                                            <div className="min-w-0 flex-1">
-                                                                <div className="flex items-center gap-2 flex-wrap">
-                                                                    <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
-                                                                        {s.name}
+                                            {selectedSupplierFromList || supplierName ? (
+                                                <div className="p-3 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-pink-500/25 flex items-center justify-between gap-3 flex-wrap">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20 flex items-center justify-center shrink-0">
+                                                            <Building2 className="w-4 h-4" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                                                    {selectedSupplierFromList?.name || supplierName}
+                                                                </span>
+                                                                {selectedSupplierFromList?.category && (
+                                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20">
+                                                                        {selectedSupplierFromList.category}
                                                                     </span>
-                                                                    {s.category && (
-                                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300">
-                                                                            {s.category}
-                                                                        </span>
-                                                                    )}
-                                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                                                        s.is_active
-                                                                            ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
-                                                                            : "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300"
+                                                                )}
+                                                                {selectedSupplierFromList?.is_active !== undefined && (
+                                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                                        selectedSupplierFromList.is_active
+                                                                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                                                                            : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
                                                                     }`}>
-                                                                        {s.is_active ? "Registered" : "Inactive / Potential"}
+                                                                        {selectedSupplierFromList.is_active ? "Registered" : "Potential / Inactive"}
                                                                     </span>
-                                                                </div>
-                                                                <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-2.5 mt-0.5 truncate">
-                                                                    {s.contact_person && <span>Contact: <strong>{s.contact_person}</strong></span>}
-                                                                    {s.email && <span>Email: <strong>{s.email}</strong></span>}
-                                                                    {s.location && <span>Loc: {s.location}</span>}
-                                                                </div>
+                                                                )}
                                                             </div>
+                                                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-3 mt-0.5 flex-wrap">
+                                                                {contactPerson && <span>Contact: <strong>{contactPerson}</strong></span>}
+                                                                {supplierEmail && <span>Email: <strong>{supplierEmail}</strong></span>}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleClearSelectedSupplier}
+                                                        className="px-3 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#12131b] hover:text-pink-600 dark:hover:text-pink-400 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/[0.08] text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer ml-auto"
+                                                    >
+                                                        <RefreshCw className="w-3 h-3 text-pink-500" />
+                                                        <span>Change</span>
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <div className="space-y-2.5">
+                                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                                        <div className="relative flex-1">
+                                                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                                                            <input
+                                                                type="text"
+                                                                value={supplierSearchQuery}
+                                                                onChange={(e) => setSupplierSearchQuery(e.target.value)}
+                                                                placeholder="Search supplier by name, category, contact, email..."
+                                                                className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/70 dark:border-white/[0.07] rounded-xl pl-8.5 pr-8 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500"
+                                                            />
+                                                            {supplierSearchQuery && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSupplierSearchQuery("")}
+                                                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                                                >
+                                                                    <X className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        <div className="flex items-center gap-1 bg-[#e3e9f2] dark:bg-[#0d0e14] p-1 rounded-xl shrink-0">
                                                             <button
                                                                 type="button"
-                                                                onClick={() => handleSelectSupplier(s)}
-                                                                className="px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs shadow-[-1px_-1px_3px_rgba(255,255,255,0.4),_1px_1px_4px_rgba(219,39,119,0.3)] transition-all cursor-pointer shrink-0 active:scale-95"
+                                                                onClick={() => setSupplierStatusFilter("all")}
+                                                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                                                    supplierStatusFilter === "all"
+                                                                        ? "bg-pink-500 text-white"
+                                                                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                                                                }`}
                                                             >
-                                                                Select
+                                                                All ({availableSuppliers.length})
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSupplierStatusFilter("active")}
+                                                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                                                    supplierStatusFilter === "active"
+                                                                        ? "bg-emerald-600 text-white"
+                                                                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                                                                }`}
+                                                            >
+                                                                Active ({availableSuppliers.filter(s => s.is_active).length})
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSupplierStatusFilter("inactive")}
+                                                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                                                    supplierStatusFilter === "inactive"
+                                                                        ? "bg-amber-600 text-white"
+                                                                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                                                                }`}
+                                                            >
+                                                                Inactive ({availableSuppliers.filter(s => !s.is_active).length})
                                                             </button>
                                                         </div>
-                                                    ))
+                                                    </div>
+
+                                                    <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                                                        {isLoadingSuppliers ? (
+                                                            <div className="p-5 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                                                                <RefreshCw className="w-4 h-4 animate-spin text-pink-500" />
+                                                                <span>Loading suppliers...</span>
+                                                            </div>
+                                                        ) : filteredSuppliers.length === 0 ? (
+                                                            <div className="p-5 text-center text-xs text-slate-500 rounded-xl bg-[#f0f3f8] dark:bg-[#161722]">
+                                                                No suppliers found matching &quot;{supplierSearchQuery}&quot;
+                                                            </div>
+                                                        ) : (
+                                                            filteredSuppliers.map((s) => (
+                                                                <div
+                                                                    key={s.id}
+                                                                    className="p-2.5 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-3 transition-colors hover:border-pink-400/50"
+                                                                >
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                                            <span className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                                                                                {s.name}
+                                                                            </span>
+                                                                            {s.category && (
+                                                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-pink-500/10 text-pink-600 dark:text-pink-400">
+                                                                                    {s.category}
+                                                                                </span>
+                                                                            )}
+                                                                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                                                                s.is_active
+                                                                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                                                                    : "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                                                            }`}>
+                                                                                {s.is_active ? "Registered" : "Inactive"}
+                                                                            </span>
+                                                                        </div>
+                                                                        <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-2.5 mt-0.5 truncate">
+                                                                            {s.contact_person && <span>{s.contact_person}</span>}
+                                                                            {s.email && <span className="font-mono">{s.email}</span>}
+                                                                        </div>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleSelectSupplier(s)}
+                                                                        className="px-3 py-1.5 rounded-xl bg-pink-500 hover:bg-pink-600 text-white font-bold text-xs transition-all cursor-pointer shrink-0 active:scale-95"
+                                                                    >
+                                                                        Select
+                                                                    </button>
+                                                                </div>
+                                                            ))
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20 flex items-center justify-center shrink-0">
+                                                    <Building2 className="w-4 h-4" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                                                        {supplierName || "Selected Vendor"}
+                                                    </div>
+                                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                                        {contactPerson ? `Contact: ${contactPerson}` : "Procurement Vendor Partner"}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {(group?.requestNumber || meeting?.request_number) && (
+                                                <div className="px-2.5 py-1 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.06] font-mono text-[10px] text-slate-700 dark:text-slate-300">
+                                                    Ref: <span className="font-bold text-pink-600 dark:text-pink-400">{group?.requestNumber || meeting?.request_number}</span>
+                                                    {(group?.itemName || meeting?.item_name) && ` (${group?.itemName || meeting?.item_name})`}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Contact Email & Phone Row */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200/70 dark:border-white/[0.06]">
+                                        <div>
+                                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
+                                                <Mail className="w-3 h-3 text-pink-500" />
+                                                <span>Supplier Email <span className="text-pink-600">*</span></span>
+                                            </label>
+                                            <input
+                                                type="email"
+                                                value={supplierEmail}
+                                                onChange={(e) => setSupplierEmail(e.target.value)}
+                                                placeholder="sales@supplier.com"
+                                                required
+                                                disabled={isBusy}
+                                                className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3.5 py-2 text-xs font-mono font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500 disabled:opacity-60"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
+                                                <Phone className="w-3 h-3 text-pink-500" />
+                                                <span>Contact Phone</span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={contactPhone}
+                                                onChange={(e) => setContactPhone(e.target.value)}
+                                                placeholder={contactPerson ? `${contactPerson} • +63 917...` : "e.g. +63 917 123 4567"}
+                                                disabled={isBusy}
+                                                className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500 disabled:opacity-60"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* 2. Schedule & Format Section */}
+                                <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.28),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_4px_rgba(0,0,0,0.6)] space-y-3.5">
+                                    <div>
+                                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                            Meeting Subject / Title <span className="text-pink-600">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={title}
+                                            onChange={(e) => setTitle(e.target.value)}
+                                            placeholder="e.g. Quotation Review & Price Negotiation Session"
+                                            required
+                                            disabled={isBusy}
+                                            className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500 disabled:opacity-60"
+                                        />
+                                    </div>
+
+                                    {/* Meeting Format Segmented Control */}
+                                    <div>
+                                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                            Meeting Format <span className="text-pink-600">*</span>
+                                        </label>
+                                        <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-[#e3e9f2] dark:bg-[#0d0e14] border border-slate-200/60 dark:border-white/[0.05]">
+                                            {(["Video Conference", "On-Site / In-Person", "Phone Call"] as const).map((type) => {
+                                                const isSelected = meetingType === type;
+                                                return (
+                                                    <button
+                                                        key={type}
+                                                        type="button"
+                                                        onClick={() => setMeetingType(type)}
+                                                        disabled={isBusy}
+                                                        className={`py-2 px-2.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 ${
+                                                            isSelected
+                                                                ? "bg-pink-500 text-white"
+                                                                : "text-slate-600 dark:text-slate-300 hover:text-pink-600 dark:hover:text-pink-400"
+                                                        }`}
+                                                    >
+                                                        {type === "Video Conference" && <Video className="w-3.5 h-3.5 shrink-0" />}
+                                                        {type === "On-Site / In-Person" && <MapPin className="w-3.5 h-3.5 shrink-0" />}
+                                                        {type === "Phone Call" && <Phone className="w-3.5 h-3.5 shrink-0" />}
+                                                        <span className="truncate">{type}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    {/* Date, Time & Duration */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        <div>
+                                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                                Date <span className="text-pink-600">*</span>
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={meetingDate}
+                                                onChange={(e) => setMeetingDate(e.target.value)}
+                                                required
+                                                disabled={isBusy}
+                                                className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500 disabled:opacity-60"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                                Start Time (GMT+8) <span className="text-pink-600">*</span>
+                                            </label>
+                                            <input
+                                                type="time"
+                                                value={startTime}
+                                                onChange={(e) => setStartTime(e.target.value)}
+                                                required
+                                                disabled={isBusy}
+                                                className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500 disabled:opacity-60"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                                Duration
+                                            </label>
+                                            <select
+                                                value={duration}
+                                                onChange={(e) => setDuration(e.target.value)}
+                                                disabled={isBusy}
+                                                className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500 cursor-pointer disabled:opacity-60"
+                                            >
+                                                <option value="15 mins">15 minutes</option>
+                                                <option value="30 mins">30 minutes</option>
+                                                <option value="45 mins">45 minutes</option>
+                                                <option value="1 hour">1 hour</option>
+                                                <option value="1.5 hours">1.5 hours</option>
+                                                <option value="2 hours">2 hours</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    {/* Video Link or Physical Location */}
+                                    {meetingType === "Video Conference" ? (
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                                    Video Call Link (Google Meet / Zoom / Teams) <span className="text-pink-600">*</span>
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={handlePasteLink}
+                                                    disabled={isBusy}
+                                                    className="text-[10px] text-pink-600 dark:text-pink-400 font-bold hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                    title="Paste link from clipboard"
+                                                >
+                                                    <Clipboard className="w-3 h-3" />
+                                                    <span>Paste Link</span>
+                                                </button>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="url"
+                                                    value={meetingLink}
+                                                    onChange={(e) => setMeetingLink(e.target.value)}
+                                                    placeholder="https://meet.google.com/xyz-abcd-efg or https://zoom.us/j/..."
+                                                    required
+                                                    disabled={isBusy}
+                                                    className="flex-1 bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3.5 py-2 text-xs font-mono font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-pink-500 disabled:opacity-60"
+                                                />
+                                                {meetingLink && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCopyLink}
+                                                        disabled={isBusy}
+                                                        className="p-2 rounded-xl bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-pink-600 dark:hover:text-pink-400 transition-colors cursor-pointer disabled:opacity-50"
+                                                        title="Copy link"
+                                                    >
+                                                        {copiedLink ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                                                    </button>
                                                 )}
                                             </div>
                                         </div>
-                                    )}
-                                </div>
-                            ) : (
-                                /* Standard Supplier & Requisition Overview Banner */
-                                <div className="p-3.5 rounded-2xl bg-white/70 dark:bg-[#12131f]/70 border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 flex-wrap">
-                                    <div className="flex items-center gap-2.5">
-                                        <div className="w-8 h-8 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 flex items-center justify-center font-bold text-xs">
-                                            <Building2 className="w-4 h-4" />
-                                        </div>
+                                    ) : meetingType === "On-Site / In-Person" ? (
                                         <div>
-                                            <div className="font-extrabold text-slate-900 dark:text-white text-xs">
-                                                {supplierName || "Selected Vendor"}
-                                            </div>
-                                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                                                {contactPerson ? `Contact: ${contactPerson}` : "Procurement Vendor Partner"}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {(group?.requestNumber || meeting?.request_number) && (
-                                        <div className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-[#181926] border border-slate-200 dark:border-white/[0.06] font-mono text-[10px] text-slate-700 dark:text-slate-300">
-                                            Ref: <span className="font-bold text-pink-600 dark:text-pink-400">{group?.requestNumber || meeting?.request_number}</span>
-                                            {(group?.itemName || meeting?.item_name) && ` (${group?.itemName || meeting?.item_name})`}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* 2. Meeting Title */}
-                            <div>
-                                <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                    Meeting Subject / Title <span className="text-pink-600">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={title}
-                                    onChange={(e) => setTitle(e.target.value)}
-                                    placeholder="e.g. Quotation Review & Price Negotiation Session"
-                                    required
-                                    disabled={isBusy}
-                                    className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
-                                />
-                            </div>
-
-                            {/* 3. Meeting Type Tabs */}
-                            <div>
-                                <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                    Meeting Format <span className="text-pink-600">*</span>
-                                </label>
-                                <div className="grid grid-cols-3 gap-2">
-                                    {(["Video Conference", "On-Site / In-Person", "Phone Call"] as const).map((type) => {
-                                        const isSelected = meetingType === type;
-                                        return (
-                                            <button
-                                                key={type}
-                                                type="button"
-                                                onClick={() => setMeetingType(type)}
+                                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                                Physical Office / Warehouse Location
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={location}
+                                                onChange={(e) => setLocation(e.target.value)}
+                                                placeholder="e.g. Airship Express Central Logistics Hub, Conference Room 2"
                                                 disabled={isBusy}
-                                                className={`p-2.5 rounded-2xl border text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                                                    isSelected
-                                                        ? "bg-pink-600 text-white border-pink-500 shadow-[-2px_-2px_6px_rgba(255,255,255,0.4),_2px_2px_8px_rgba(236,72,153,0.4)]"
-                                                        : "bg-[#ebf0f7] dark:bg-[#141624] text-slate-700 dark:text-slate-300 border-white/80 dark:border-white/10 hover:text-pink-600 dark:hover:text-pink-400 shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.3)] dark:shadow-[-2px_-2px_4px_rgba(255,255,255,0.02),_2px_2px_4px_rgba(0,0,0,0.4)]"
-                                                }`}
-                                            >
-                                                {type === "Video Conference" && <Video className="w-4 h-4" />}
-                                                {type === "On-Site / In-Person" && <MapPin className="w-4 h-4" />}
-                                                {type === "Phone Call" && <Phone className="w-4 h-4" />}
-                                                <span className="text-[11px]">{type}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-
-                            {/* 4. Date, Time & Duration */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                        Date <span className="text-pink-600">*</span>
-                                    </label>
-                                    <div className="relative">
-                                        <input
-                                            type="date"
-                                            value={meetingDate}
-                                            onChange={(e) => setMeetingDate(e.target.value)}
-                                            required
-                                            disabled={isBusy}
-                                            className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
-                                        />
-                                    </div>
+                                                className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-pink-500 disabled:opacity-60"
+                                            />
+                                        </div>
+                                    ) : null}
                                 </div>
 
-                                <div>
-                                    <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                        Start Time <span className="text-pink-600">*</span>
-                                    </label>
-                                    <input
-                                        type="time"
-                                        value={startTime}
-                                        onChange={(e) => setStartTime(e.target.value)}
-                                        required
-                                        disabled={isBusy}
-                                        className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                        Duration
-                                    </label>
-                                    <select
-                                        value={duration}
-                                        onChange={(e) => setDuration(e.target.value)}
-                                        disabled={isBusy}
-                                        className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                                    >
-                                        <option value="15 mins">15 minutes</option>
-                                        <option value="30 mins">30 minutes</option>
-                                        <option value="45 mins">45 minutes</option>
-                                        <option value="1 hour">1 hour</option>
-                                        <option value="1.5 hours">1.5 hours</option>
-                                        <option value="2 hours">2 hours</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            {/* 5. Video Call Link */}
-                            {meetingType === "Video Conference" ? (
-                                <div>
-                                    <div className="flex items-center justify-between mb-1.5">
-                                        <label className="text-[11px] font-black uppercase text-slate-700 dark:text-slate-300">
-                                            Video Call Link (Google Meet / Zoom / Teams) <span className="text-pink-600">*</span>
+                                {/* 3. Agenda & Automated Delivery Notice */}
+                                <div className="p-4 rounded-2xl bg-[#ebf0f7] dark:bg-[#12131b] border border-white/80 dark:border-white/[0.06] shadow-[inset_1.5px_1.5px_3px_rgba(166,175,195,0.28),inset_-1.5px_-1.5px_3px_rgba(255,255,255,0.85)] dark:shadow-[inset_1.5px_1.5px_4px_rgba(0,0,0,0.6)] space-y-3">
+                                    <div>
+                                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                            Discussion Agenda &amp; Objectives <span className="text-pink-600">*</span>
                                         </label>
-                                        <button
-                                            type="button"
-                                            onClick={handlePasteLink}
-                                            disabled={isBusy}
-                                            className="text-[10px] text-pink-600 dark:text-pink-400 font-bold hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                            title="Paste link from clipboard"
-                                        >
-                                            <Clipboard className="w-3 h-3" />
-                                            <span>Paste Link</span>
-                                        </button>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <input
-                                            type="url"
-                                            value={meetingLink}
-                                            onChange={(e) => setMeetingLink(e.target.value)}
-                                            placeholder="Paste video conference URL (e.g. https://meet.google.com/xyz-abcd-efg or https://zoom.us/j/...)"
+                                        <textarea
+                                            value={agenda}
+                                            onChange={(e) => setAgenda(e.target.value)}
+                                            rows={4}
                                             required
                                             disabled={isBusy}
-                                            className="flex-1 bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-4 py-2.5 text-xs font-mono font-bold text-slate-900 dark:text-white placeholder-slate-400 shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
+                                            placeholder="List agenda items, quotation discussion points, delivery commitments..."
+                                            className="w-full bg-[#f0f3f8] dark:bg-[#161722] border border-slate-200/80 dark:border-white/[0.08] rounded-xl p-3 text-xs font-medium text-slate-900 dark:text-white leading-relaxed focus:outline-none focus:border-pink-500 disabled:opacity-60"
                                         />
-                                        {meetingLink && (
-                                            <button
-                                                type="button"
-                                                onClick={handleCopyLink}
-                                                disabled={isBusy}
-                                                className="p-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#141624] text-slate-700 dark:text-slate-300 hover:text-pink-600 dark:hover:text-pink-400 shadow-[-2px_-2px_5px_rgba(255,255,255,0.8),_2px_2px_5px_rgba(163,177,198,0.3)] dark:shadow-[-2px_-2px_4px_rgba(255,255,255,0.02),_2px_2px_4px_rgba(0,0,0,0.4)] transition-all cursor-pointer disabled:opacity-50"
-                                                title="Copy link"
-                                            >
-                                                {copiedLink ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                                            </button>
-                                        )}
                                     </div>
-                                    <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-                                        Paste your meeting link above. It will be emailed to the vendor and displayed in their Supplier Portal.
-                                    </p>
-                                </div>
-                            ) : meetingType === "On-Site / In-Person" ? (
-                                <div>
-                                    <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                        Physical Office / Warehouse Location
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={location}
-                                        onChange={(e) => setLocation(e.target.value)}
-                                        placeholder="e.g. Airship Express Central Logistics Hub, Conference Room 2"
-                                        disabled={isBusy}
-                                        className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
-                                    />
-                                </div>
-                            ) : null}
 
-                            {/* 6. Supplier Contact Email & Phone */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                        Supplier Email <span className="text-pink-600">*</span>
-                                    </label>
-                                    <input
-                                        type="email"
-                                        value={supplierEmail}
-                                        onChange={(e) => setSupplierEmail(e.target.value)}
-                                        placeholder="sales@supplier.com"
-                                        required
-                                        disabled={isBusy}
-                                        className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-4 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
-                                    />
+                                    <div className="p-3 rounded-xl bg-pink-500/8 dark:bg-pink-950/25 border border-pink-500/20 text-[11px] text-slate-700 dark:text-slate-300 flex items-start gap-2.5">
+                                        <Send className="w-3.5 h-3.5 text-pink-500 shrink-0 mt-0.5" />
+                                        <div className="space-y-0.5 leading-relaxed">
+                                            <span className="font-bold text-pink-600 dark:text-pink-400">Automated Delivery:</span>{" "}
+                                            Invitation email sent to <strong>{supplierEmail || "supplier"}</strong> &amp; posted to the Supplier Portal.
+                                        </div>
+                                    </div>
                                 </div>
+                            </fieldset>
+                        </div>
 
-                                <div>
-                                    <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                        Contact Person / Phone
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={contactPhone || contactPerson}
-                                        onChange={(e) => setContactPhone(e.target.value)}
-                                        placeholder="e.g. +63 917 123 4567"
-                                        disabled={isBusy}
-                                        className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl px-4 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* 7. Discussion Agenda */}
-                            <div>
-                                <label className="block text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 mb-1.5">
-                                    Discussion Agenda &amp; Objectives <span className="text-pink-600">*</span>
-                                </label>
-                                <textarea
-                                    value={agenda}
-                                    onChange={(e) => setAgenda(e.target.value)}
-                                    rows={4}
-                                    required
-                                    disabled={isBusy}
-                                    placeholder="List agenda items, quotation discussion points, delivery commitments..."
-                                    className="w-full bg-[#ebf0f7] dark:bg-[#12131e] border-0 rounded-2xl p-3.5 text-xs font-medium text-slate-900 dark:text-white leading-relaxed shadow-[inset_2px_2px_5px_rgba(163,177,198,0.4),_inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.6),_inset_-1px_-1px_3px_rgba(255,255,255,0.04)] focus:outline-none focus:ring-2 focus:ring-pink-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
-                                />
-                            </div>
-
-                            {/* 8. Notification Channels Badge */}
-                            <div className="p-3.5 rounded-2xl bg-pink-50/70 dark:bg-pink-950/20 border border-pink-200/70 dark:border-pink-900/30 text-[11px] text-slate-800 dark:text-slate-200 flex items-start gap-2.5">
-                                <Send className="w-4 h-4 text-pink-600 dark:text-pink-400 shrink-0 mt-0.5" />
-                                <div className="space-y-0.5 leading-relaxed">
-                                    <span className="font-bold text-pink-700 dark:text-pink-300">Automated Delivery Channels:</span>
-                                    <div>• Formal calendar invitation email will be dispatched to <strong>{supplierEmail || "supplier"}</strong>.</div>
-                                    <div>• Meeting announcement &amp; link will be posted to the supplier&apos;s <strong>Portal Inbox &amp; Meetings</strong> tab.</div>
-                                </div>
-                            </div>
-                        </fieldset>
-
-                        {/* Footer Buttons */}
-                        <div className="pt-2 flex items-center justify-end gap-3 flex-wrap">
+                        {/* Pinned Footer */}
+                        <div className="px-6 py-4 border-t border-slate-200/70 dark:border-white/[0.06] bg-[#f0f3f8] dark:bg-[#161722] flex items-center justify-end gap-3 flex-wrap shrink-0">
                             {meeting && (
                                 <button
                                     type="button"
                                     onClick={handleRemoveMeeting}
                                     disabled={isBusy}
-                                    className="mr-auto px-4 py-2.5 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-[-2px_-2px_5px_rgba(255,255,255,0.7),_2px_2px_5px_rgba(244,63,94,0.15)] active:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.2)]"
+                                    className="mr-auto px-4 py-2 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/25 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
                                     title="Cancel and remove this scheduled meeting"
                                 >
                                     {isDeleting ? (
@@ -931,7 +955,7 @@ export function SetSupplierMeetingModal({
                                     ) : (
                                         <Trash2 className="w-3.5 h-3.5" />
                                     )}
-                                    <span>{isDeleting ? "Deleting Meeting..." : "Remove Meeting"}</span>
+                                    <span>{isDeleting ? "Deleting..." : "Remove Meeting"}</span>
                                 </button>
                             )}
 
@@ -939,7 +963,7 @@ export function SetSupplierMeetingModal({
                                 type="button"
                                 onClick={onClose}
                                 disabled={isBusy}
-                                className="px-4 py-2.5 rounded-2xl bg-[#ebf0f7] dark:bg-[#161826] text-slate-700 dark:text-slate-300 text-xs font-bold border border-white/80 dark:border-white/10 shadow-[-2px_-2px_5px_rgba(255,255,255,0.85),_2px_2px_5px_rgba(163,177,198,0.35)] dark:shadow-[-2px_-2px_5px_rgba(255,255,255,0.03),_2px_2px_5px_rgba(0,0,0,0.4)] active:shadow-[inset_1px_1px_3px_rgba(163,177,198,0.4)] hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="px-4 py-2 rounded-2xl bg-[#ebf0f7] dark:bg-[#191a24] text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200/80 dark:border-white/[0.08] hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
                             >
                                 Cancel
                             </button>
@@ -947,7 +971,7 @@ export function SetSupplierMeetingModal({
                             <button
                                 type="submit"
                                 disabled={isBusy || !supplierEmail.trim()}
-                                className="px-5 py-2.5 rounded-2xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-[-2px_-2px_6px_rgba(255,255,255,0.5),_3px_3px_8px_rgba(236,72,153,0.4)] active:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.3)] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="px-5 py-2 rounded-2xl bg-pink-500 hover:bg-pink-600 text-white text-xs font-bold border border-pink-400/70 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
                             >
                                 {isSubmitting ? (
                                     <RefreshCw className="w-4 h-4 animate-spin" />
@@ -956,7 +980,7 @@ export function SetSupplierMeetingModal({
                                 )}
                                 <span>
                                     {isSubmitting 
-                                        ? (meeting ? "Updating Meeting..." : "Saving Meeting...") 
+                                        ? (meeting ? "Updating..." : "Saving...") 
                                         : (meeting ? "Update Meeting" : "Schedule & Send Meeting")}
                                 </span>
                             </button>

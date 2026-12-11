@@ -6,6 +6,11 @@ import { isRateLimited } from '../../../components/global/rateLimit';
 import { sanitizeSearch } from '../../../components/global/sanitize';
 import { evaluateItemMatch } from '../utils/itemMatching';
 import { logStockMovement } from './stock-movements';
+import { deductStockForRequest } from '../../../lib/services/stockDeduction';
+import {
+    getItemFleetStage,
+    isItemInFleetDelivery,
+} from '../../warehousing/server/warehouse-stock-utils';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || '';
 const serviceRoleKey = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_SERVICE_ROLE_KEY || 
@@ -302,6 +307,46 @@ async function attachLatestPOToItems(items: any[]) {
             }
         } catch (reqErr) {
             console.warn('Error fetching inventory_requests for stock metadata:', reqErr);
+        }
+
+        // Also count un-deducted Fleet 'Delivery Requested' purchase_requests (or per-item 'Delivery Requested') as reserved/exporting stock
+        try {
+            const { data: fleetPrData } = await (dbClient || supabase)
+                .from('purchase_requests')
+                .select('status, stock_deducted, items')
+                .in('status', ['Approved', 'Partially Released', 'Delivery Requested']);
+
+            if (Array.isArray(fleetPrData) && fleetPrData.length > 0) {
+                for (const req of fleetPrData) {
+                    const reqStatusLower = String((req as any).status || '').trim().toLowerCase();
+                    const isLegacyDeliveryRequested =
+                        reqStatusLower === 'delivery requested' && (req as any).stock_deducted !== true;
+                    const reqItems = Array.isArray(req.items)
+                        ? req.items
+                        : typeof req.items === 'string'
+                        ? JSON.parse(req.items || '[]')
+                        : [];
+                    for (const it of reqItems) {
+                        const isRej =
+                            String(it?.status || '').trim().toLowerCase() === 'rejected' ||
+                            it?.is_rejected === true;
+                        if (isRej) continue;
+                        const isPerItemReserved =
+                            getItemFleetStage(it) === 'delivery_requested' &&
+                            it?.fleet_stock_deducted !== true;
+                        if (!isPerItemReserved && !isLegacyDeliveryRequested) continue;
+                        const qty = Number(it?.fleet_qty ?? it?.remaining_quantity ?? it?.quantity ?? 0);
+                        if (qty <= 0) continue;
+                        const catId = it?.catalog_item_id ?? it?.item_id;
+                        const idKey = catId ? String(catId) : null;
+                        const nameKey = String(it?.item_name || it?.name || '').toLowerCase().trim();
+                        if (idKey) exportingMap.set(idKey, (exportingMap.get(idKey) || 0) + qty);
+                        if (nameKey) exportingMap.set(nameKey, (exportingMap.get(nameKey) || 0) + qty);
+                    }
+                }
+            }
+        } catch (prReserveErr) {
+            console.warn('Error fetching Delivery Requested purchase_requests for stock metadata:', prReserveErr);
         }
 
         return items.map(item => {
@@ -883,13 +928,30 @@ export async function fetchInventoryRequests(params: {
                     itemApprovedQty = (req.status || '').toLowerCase() === 'approved' ? qty : 0;
                 }
 
-                const reqStatusLower = (req.status || '').toLowerCase();
+                const reqStatusLower = (req.status || '').trim().toLowerCase();
+                const itemFleetStage = getItemFleetStage(itemEntry);
+                const isLegacyFleetReq =
+                    reqStatusLower === 'delivery requested' ||
+                    reqStatusLower === 'on the way' ||
+                    reqStatusLower === 'picked up';
                 const isReqDelivered = reqStatusLower === 'delivered' || reqStatusLower === 'completed' || reqStatusLower === 'fulfilled' || reqStatusLower === 'received' || Boolean(req.completed_at);
-                const isItemReleased = itemEntry.is_released === true || itemEntry.is_issued === true || (itemEntry.status || '').toLowerCase() === 'delivered' || (itemEntry.status || '').toLowerCase() === 'released' || isReqDelivered;
+                const isItemReleased =
+                    itemFleetStage === null &&
+                    !isLegacyFleetReq &&
+                    (itemEntry.is_released === true || itemEntry.is_issued === true || (itemEntry.status || '').toLowerCase() === 'delivered' || (itemEntry.status || '').toLowerCase() === 'released' || isReqDelivered);
 
                 const itemRemaining = isItemReleased ? 0 : Math.max(0, qty - (itemApprovedQty || 0));
-                const normalizedItemStatus = isItemReleased ? 'Released' : itemEntry.status || (itemEntry.is_approved === true || itemEntry.is_approve === true ? 'Approved' : (req.status || '').toLowerCase() === 'approved' ? 'Approved' : 'Pending');
-                const isItemApproved = isItemReleased || normalizedItemStatus === 'Approved' || Boolean(itemEntry.is_approved || itemEntry.is_approve);
+                const normalizedItemStatus =
+                    itemFleetStage === 'delivery_requested'
+                        ? 'Delivery Requested'
+                        : itemFleetStage === 'on_the_way'
+                        ? 'On the Way'
+                        : itemFleetStage === 'picked_up'
+                        ? 'Picked Up'
+                        : isItemReleased
+                        ? 'Released'
+                        : itemEntry.status || (itemEntry.is_approved === true || itemEntry.is_approve === true ? 'Approved' : reqStatusLower === 'approved' ? 'Approved' : 'Pending');
+                const isItemApproved = isItemReleased || itemFleetStage !== null || normalizedItemStatus === 'Approved' || Boolean(itemEntry.is_approved || itemEntry.is_approve);
 
                 return {
                     ...itemEntry,
@@ -943,9 +1005,47 @@ export async function fetchInventoryRequests(params: {
                 return acc + deficit;
             }, 0);
 
-            const reqStatusLower = (req.status || '').toLowerCase();
-            const anyItemReleased = parsedItems.length > 0 && parsedItems.some((pi: any) => pi.is_released === true || pi.is_issued === true || (pi.status || '').toLowerCase() === 'released' || (pi.status || '').toLowerCase() === 'delivered');
-            const isReqDelivered = reqStatusLower === 'delivered' || reqStatusLower === 'completed' || reqStatusLower === 'fulfilled' || reqStatusLower === 'received' || Boolean(req.completed_at) || anyItemReleased;
+            const reqStatusLower = (req.status || '').trim().toLowerCase();
+            const isLegacyFleetReq =
+                reqStatusLower === 'delivery requested' ||
+                reqStatusLower === 'on the way' ||
+                reqStatusLower === 'picked up';
+            const hasFleetActiveItems =
+                parsedItems.some((pi: any) => isItemInFleetDelivery(pi)) || isLegacyFleetReq;
+            const anyItemReleased =
+                parsedItems.length > 0 &&
+                parsedItems.some(
+                    (pi: any) =>
+                        !isItemInFleetDelivery(pi) &&
+                        (pi.is_released === true ||
+                            pi.is_issued === true ||
+                            (pi.status || '').toLowerCase() === 'released' ||
+                            (pi.status || '').toLowerCase() === 'delivered')
+                );
+            const activeNonRejectedParsed = parsedItems.filter(
+                (pi: any) =>
+                    String(pi?.status || '').trim().toLowerCase() !== 'rejected' &&
+                    pi?.is_rejected !== true
+            );
+            const allActiveItemsReleased =
+                activeNonRejectedParsed.length > 0 &&
+                activeNonRejectedParsed.every(
+                    (pi: any) =>
+                        !isItemInFleetDelivery(pi) &&
+                        Number(pi.deficit_quantity ?? 0) === 0 &&
+                        (pi.is_released === true ||
+                            pi.is_issued === true ||
+                            (pi.status || '').toLowerCase() === 'released' ||
+                            (pi.status || '').toLowerCase() === 'delivered')
+                );
+            const isReqDelivered =
+                !hasFleetActiveItems &&
+                (reqStatusLower === 'delivered' ||
+                    reqStatusLower === 'completed' ||
+                    reqStatusLower === 'fulfilled' ||
+                    reqStatusLower === 'received' ||
+                    Boolean(req.completed_at) ||
+                    allActiveItemsReleased);
             const isPartialHandover = isReqDelivered && (totalDeficitQty > 0 || (totalIssuedQty > 0 && totalIssuedQty < totalQty));
             const isApprovedStatus = reqStatusLower === 'approved' || reqStatusLower.includes('approved');
             const isPartial = isApprovedStatus && totalApprovedQty < totalQty && totalApprovedQty > 0;
@@ -956,14 +1056,20 @@ export async function fetchInventoryRequests(params: {
             const primaryReleasingOfficer = parsedItems.find((pi: any) => pi.released_by)?.released_by || null;
             const primaryReleaseDate = parsedItems.find((pi: any) => pi.released_at)?.released_at || req.completed_at || null;
 
-            const statusNormalized = isReqDelivered
+            const statusNormalized = hasFleetActiveItems
+                ? reqStatusLower === 'partially released' || anyItemReleased
+                    ? 'Partially Released'
+                    : 'Approved'
+                : isReqDelivered
                 ? 'Completed'
+                : reqStatusLower === 'partially released' || anyItemReleased
+                ? 'Partially Released'
                 : isApprovedStatus
                 ? 'Approved'
                 : (req.status || 'Pending');
 
             let formattedAdminNotes = req.admin_notes;
-            if (isReqDelivered && formattedAdminNotes) {
+            if (isReqDelivered && !hasFleetActiveItems && formattedAdminNotes) {
                 if (isPartialHandover) {
                     formattedAdminNotes = formattedAdminNotes
                         .replace(
@@ -1000,9 +1106,9 @@ export async function fetchInventoryRequests(params: {
                 is_zero_exported: isZeroExported,
                 is_released: isReqDelivered,
                 is_issued: isReqDelivered,
-                fulfilled_at: primaryReleaseDate,
-                fulfilled_by: primaryReleasingOfficer,
-                completed_at: primaryReleaseDate,
+                fulfilled_at: isReqDelivered ? primaryReleaseDate : null,
+                fulfilled_by: isReqDelivered ? primaryReleasingOfficer : null,
+                completed_at: isReqDelivered ? primaryReleaseDate : null,
                 unit: parsedItems[0]?.unit || 'units',
                 inventory_item: primaryMatchedItem,
                 matched_inventory_items: parsedItems.map((pi: any) => pi.matched_item).filter(Boolean),
@@ -2230,239 +2336,30 @@ export async function issueRequisitionSupplies(payload: {
     items: any[];
 }) {
     try {
-        const client = dbClient || supabase;
-
-        // 1. Fetch current inventory items to decrement stock accurately
-        const { data: invCatalog, error: catalogErr } = await client
-            .from('inventory_items')
-            .select('*');
-
-        if (catalogErr) {
-            console.error('Error fetching inventory_items catalog:', catalogErr);
-        }
-
-        const catalog = Array.isArray(invCatalog) ? invCatalog : [];
-        const itemsList = Array.isArray(payload.items) ? payload.items : [];
-
-        // Decrement stock for issued quantities
-        const hasIssuedItemsMap = Boolean(payload.issuedItems && typeof payload.issuedItems === 'object');
-        for (let i = 0; i < itemsList.length; i++) {
-            const reqItem = itemsList[i];
-            const key = reqItem.id || `item-${i}`;
-            
-            // Resolve quantity to issue
-            let qtyToIssue = 0;
-            if (hasIssuedItemsMap) {
-                const mapVal = payload.issuedItems[key] ?? payload.issuedItems[`item-${i}`] ?? payload.issuedItems[String(reqItem.id)];
-                qtyToIssue = mapVal !== undefined ? Number(mapVal) || 0 : 0;
-            } else {
-                qtyToIssue = Number(reqItem.issued_quantity) || Number(reqItem.available_quantity) || Number(reqItem.approved_quantity) || Number(reqItem.quantity || reqItem.quantity_requested) || 0;
-            }
-
-            // Skip rejected or unapproved items
-            const isRejected = String(reqItem.status || '').trim().toLowerCase() === 'rejected' || reqItem.is_rejected === true;
-            const isItemApproved =
-                !isRejected &&
-                (reqItem.is_approved === true ||
-                    reqItem.is_approve === true ||
-                    String(reqItem.status || '').toLowerCase() === 'approved' ||
-                    String(reqItem.status || '').toLowerCase() === 'partially released' ||
-                    Number(reqItem.approved_quantity) > 0) &&
-                String(reqItem.status || '').trim().toLowerCase() !== 'pending';
-            if (hasIssuedItemsMap && !isItemApproved) {
-                qtyToIssue = 0;
-            }
-
-            if (qtyToIssue > 0) {
-                const itemName = (reqItem.name || reqItem.item_name || '').trim();
-                const itemCode = (reqItem.item_code || '').trim();
-                const catItemId = reqItem.catalog_item_id || reqItem.item_id || reqItem.inventory_items_id;
-
-                // Match against inventory_items
-                const matchedInv = catalog.find((inv: any) => {
-                    if (catItemId && String(inv.id) === String(catItemId)) return true;
-                    if (reqItem.id && String(inv.id) === String(reqItem.id)) return true;
-                    if (itemCode && inv.item_code && String(inv.item_code).trim().toLowerCase() === itemCode.toLowerCase()) return true;
-                    if (inv.item_name && itemName && String(inv.item_name).trim().toLowerCase() === itemName.toLowerCase()) return true;
-                    if (inv.item_name && itemName && (
-                        String(inv.item_name).toLowerCase().includes(itemName.toLowerCase()) || 
-                        itemName.toLowerCase().includes(String(inv.item_name).toLowerCase())
-                    )) return true;
-                    return false;
-                });
-
-                if (matchedInv) {
-                    const curStock = Number(matchedInv.current_stock) || 0;
-                    const newStock = Math.max(0, curStock - qtyToIssue);
-                    const minStock = Number(matchedInv.minimum_stock) || 0;
-                    const newStatus = newStock === 0 ? 'out-of-stock' : newStock <= minStock ? 'low-stock' : 'available';
-
-                    // Update inventory_items with valid schema fields
-                    const { error: updateErr } = await client
-                        .from('inventory_items')
-                        .update({
-                            current_stock: newStock,
-                            status: newStatus,
-                            updated_at: new Date().toISOString(),
-                        })
-                        .eq('id', matchedInv.id);
-
-                    if (updateErr) {
-                        console.error(`Failed to update stock for item ${matchedInv.id} (${matchedInv.item_name}):`, updateErr);
-                    }
-
-                    // Log stock movement with exact item_id and request_id in metadata
-                    await logStockMovement({
-                        item_id: String(matchedInv.id),
-                        item_code: matchedInv.item_code || `ITM-${matchedInv.id}`,
-                        item_name: matchedInv.item_name,
-                        movement_type: 'Stock Out',
-                        quantity: qtyToIssue,
-                        previous_stock: curStock,
-                        new_stock: newStock,
-                        reference_number: payload.requestNumber || `REQ-${payload.requestId}`,
-                        reason: `Issued to ${payload.department || 'Department'} (Recipient: ${payload.recipientName})`,
-                        notes: payload.handoverNotes || `Requisition fulfilled by ${payload.releasingOfficer}`,
-                        department: payload.department || 'Warehouse',
-                        performed_by: payload.releasingOfficer,
-                        metadata: {
-                            request_id: payload.requestId,
-                            request_number: payload.requestNumber,
-                            item_id: String(matchedInv.id),
-                            catalog_item_id: String(matchedInv.id),
-                            requisition_item_id: reqItem.id || reqItem.item_id || key,
-                            recipient_name: payload.recipientName,
-                            recipient_id: payload.recipientEmployeeId,
-                            action: 'DEPARTMENT_ISSUE_FULFILLMENT',
-                        },
-                    });
-                }
-            }
-        }
-
-        const releaseTimestamp = new Date().toISOString();
-        const releaseNotes = payload.handoverNotes
-            ? `[Released by ${payload.releasingOfficer} to ${payload.recipientName}]: ${payload.handoverNotes}`
-            : `Released by ${payload.releasingOfficer} to ${payload.recipientName}`;
-
-        const isRejectedItem = (it: any) =>
-            String(it?.status || '').trim().toLowerCase() === 'rejected' || it?.is_rejected === true;
-
-        const updatedItems = itemsList.map((it: any, idx: number) => {
-            if (isRejectedItem(it)) {
-                return {
-                    ...it,
-                    status: 'Rejected',
-                    is_rejected: true,
-                    is_released: false,
-                    is_issued: false,
-                    issued_quantity: 0,
-                    deficit_quantity: 0,
-                    remaining_quantity: 0,
-                };
-            }
-
-            const key = it.id || `item-${idx}`;
-            const reqQty = Number(it.quantity || it.quantity_requested || 0);
-            const prevIssued = Number(it.issued_quantity) || 0;
-            
-            // Resolve newly issued quantity from payload
-            let newlyIssued = 0;
-            if (hasIssuedItemsMap) {
-                const mapVal = payload.issuedItems[key] ?? payload.issuedItems[`item-${idx}`] ?? payload.issuedItems[String(it.id)];
-                newlyIssued = mapVal !== undefined ? Number(mapVal) || 0 : 0;
-            } else {
-                newlyIssued = Number(it.available_quantity) || Number(it.approved_quantity) || reqQty;
-            }
-
-            const totalIssued = Math.min(reqQty, prevIssued + Math.max(0, newlyIssued));
-            const deficitQty = Math.max(0, reqQty - totalIssued);
-            const isItemFullyIssued = totalIssued >= reqQty && reqQty > 0;
-            const prevItemStatus = it.status || (it.is_approved || it.is_approve ? 'Approved' : 'Pending');
-            const itemFinalStatus = isItemFullyIssued 
-                ? 'Released' 
-                : totalIssued > 0 
-                ? 'Partially Released' 
-                : prevItemStatus;
-
-            return {
-                ...it,
-                is_released: totalIssued > 0,
-                is_issued: totalIssued > 0,
-                status: itemFinalStatus,
-                issued_quantity: totalIssued,
-                deficit_quantity: deficitQty,
-                remaining_quantity: deficitQty,
-                approved_quantity: it.approved_quantity !== undefined ? it.approved_quantity : totalIssued,
-                exported_quantity: totalIssued,
-                released_by: totalIssued > 0 ? payload.releasingOfficer : it.released_by || null,
-                released_at: totalIssued > 0 ? releaseTimestamp : it.released_at || null,
-                recipient_name: totalIssued > 0 ? payload.recipientName : it.recipient_name || null,
-                recipient_employee_id: totalIssued > 0 ? payload.recipientEmployeeId : it.recipient_employee_id || null,
-                handover_notes: totalIssued > 0 ? (payload.handoverNotes || it.handover_notes || null) : it.handover_notes || null,
-            };
+        const result = await deductStockForRequest({
+            requestId: payload.requestId,
+            mode: 'direct',
+            performedBy: payload.releasingOfficer,
+            recipientName: payload.recipientName,
+            recipientEmployeeId: payload.recipientEmployeeId,
+            handoverLocation: payload.handoverLocation,
+            handoverNotes: payload.handoverNotes,
+            issuedItemsMap: payload.issuedItems,
+            overrideItems: payload.items,
         });
 
-        const activeNonRejectedItems = updatedItems.filter((it: any) => !isRejectedItem(it));
-        const anyItemIssued = activeNonRejectedItems.some((it: any) => (Number(it.issued_quantity) || 0) > 0);
-        const totalDeficitRemaining = activeNonRejectedItems.reduce((acc: number, it: any) => acc + (Number(it.deficit_quantity) || 0), 0);
-        const allApprovedReleased =
-            activeNonRejectedItems.length > 0 &&
-            activeNonRejectedItems.every((it: any) => {
-                const reqQ = Number(it.quantity || it.quantity_requested || 0);
-                const isQ = Number(it.issued_quantity) || 0;
-                const st = String(it.status || '').trim().toLowerCase();
-                return st === 'released' || st === 'delivered' || it.is_released === true || (isQ >= reqQ && reqQ > 0);
-            });
-        const isFullyFulfilled = totalDeficitRemaining === 0 && anyItemIssued && allApprovedReleased;
-        const finalStatus = isFullyFulfilled ? 'Completed' : anyItemIssued ? 'Partially Released' : 'Approved';
-
-        // 1. Update purchase_requests
-        const { error: prErr } = await client
-            .from('purchase_requests')
-            .update({
-                status: finalStatus,
-                completed_at: isFullyFulfilled ? releaseTimestamp : null,
-                items: updatedItems,
-                admin_notes: releaseNotes,
-                updated_at: releaseTimestamp,
-            })
-            .eq('id', payload.requestId);
-
-        if (prErr) {
-            console.error('Error updating purchase_requests on supply issuance:', prErr);
-        }
-
-        // 2. Update inventory_requests if table exists
-        try {
-            await client
-                .from('inventory_requests')
-                .update({
-                    status: isFullyFulfilled ? 'received' : 'partially received',
-                    items: updatedItems,
-                    admin_notes: releaseNotes,
-                    updated_at: releaseTimestamp,
-                })
-                .eq('id', payload.requestId);
-        } catch (irErr) {
-            console.warn('inventory_requests update skipped:', irErr);
+        if (!result.success) {
+            return {
+                success: false,
+                error: result.error || 'Failed to issue supplies',
+                code: result.code,
+            };
         }
 
         return {
             success: true,
-            message: isFullyFulfilled
-                ? `Supplies successfully issued and requisition fully fulfilled!`
-                : `Supplies issued! ${totalDeficitRemaining} units remaining in deficit.`,
-            data: {
-                id: payload.requestId,
-                status: finalStatus,
-                isFullyFulfilled,
-                totalDeficitRemaining,
-                completed_at: isFullyFulfilled ? releaseTimestamp : null,
-                fulfilled_at: releaseTimestamp,
-                fulfilled_by: payload.releasingOfficer,
-                items: updatedItems,
-            },
+            message: result.message,
+            data: result.data,
         };
     } catch (err: any) {
         console.error('Error in issueRequisitionSupplies:', err);

@@ -33,7 +33,8 @@ import {
     Bell,
     Compass,
     MapPin,
-    Loader2
+    Loader2,
+    Truck
 } from 'lucide-react';
 import Portal from '../../../../components/client/Portal';
 import { approveInventoryRequest, rejectInventoryRequest } from '../../server/query';
@@ -42,6 +43,10 @@ import { PurchaseRequestFormModal } from '../modals/PurchaseRequestFormModal';
 import { SupplierMessageModal } from '../../../suppliers/components/modals/SupplierMessageModal';
 import { evaluateItemMatch } from '../../utils/itemMatching';
 import { findBestMatchingPO, getPOStatusIndicator } from '../../../../lib/utils';
+import {
+    getRequestFleetStage,
+    isItemInFleetDelivery,
+} from '../../../warehousing/server/warehouse-stock-utils';
 
 interface RequestsTabProps {
     requests: InventoryRequest[];
@@ -885,6 +890,7 @@ export const RequestsTab = memo(function RequestsTab({
                                         ? Number(req.issued_quantity)
                                         : activeNonRejectedItems.length > 0
                                         ? activeNonRejectedItems.reduce((acc, it) => {
+                                              if (isItemInFleetDelivery(it)) return acc;
                                               const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
                                               const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;
                                               return acc + qty;
@@ -895,6 +901,7 @@ export const RequestsTab = memo(function RequestsTab({
                                         ? Number(req.deficit_quantity)
                                         : activeNonRejectedItems.length > 0
                                         ? activeNonRejectedItems.reduce((acc, it) => {
+                                              if (isItemInFleetDelivery(it)) return acc;
                                               const reqQ = Number(it.quantity || it.quantity_requested || 0);
                                               const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
                                               const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;
@@ -903,10 +910,11 @@ export const RequestsTab = memo(function RequestsTab({
                                           }, 0)
                                         : Math.max(0, requestedQty - issuedQty);
 
-                                    const hasItemReleased = reqItems.length > 0 && reqItems.some((it: any) => it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released' || (it.status || '').toLowerCase() === 'delivered');
-                                    const isReceived = rawStatus === 'received' || rawStatus === 'fulfilled' || rawStatus === 'delivered' || rawStatus === 'completed' || Boolean(req.completed_at) || Boolean(req.fulfilled_at) || req.is_released === true || req.is_issued === true || hasItemReleased;
+                                    const fleetStage = getRequestFleetStage(req);
+                                    const hasItemReleased = reqItems.length > 0 && reqItems.some((it: any) => !isItemInFleetDelivery(it) && (it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released' || (it.status || '').toLowerCase() === 'delivered'));
+                                    const isReceived = !(fleetStage !== null && !hasItemReleased) && (rawStatus === 'received' || rawStatus === 'fulfilled' || rawStatus === 'delivered' || rawStatus === 'completed' || Boolean(req.completed_at) || Boolean(req.fulfilled_at) || req.is_released === true || req.is_issued === true || hasItemReleased);
                                     const isPartialHandover = isReceived && (deficitQty > 0 || (issuedQty > 0 && issuedQty < requestedQty));
-                                    const isApproved = !isReceived && !isPartiallyReviewed && (rawStatus === 'approved');
+                                    const isApproved = !isReceived && !isPartiallyReviewed && (rawStatus === 'approved' || rawStatus === 'partially released' || fleetStage !== null);
                                     const isPartiallyApproved = isApproved && approvedQty < requestedQty && approvedQty > 0;
                                     const isRoutedToProcurement = isApproved && approvedQty === 0;
                                     const isPending = !isReceived && (isPartiallyReviewed || rawStatus === 'pending') && !isOptimisticallyApproved && !isOptimisticallyRejected;
@@ -1177,6 +1185,22 @@ export const RequestsTab = memo(function RequestsTab({
                                                             <span>Handover Fulfilled</span>
                                                         </p>
                                                     )
+                                                )}
+                                                {fleetStage !== null && !isReceived && !isRowLoading && (
+                                                    <p className={`text-[10px] font-bold mt-1 truncate max-w-[150px] flex items-center gap-1 ${
+                                                        fleetStage === 'delivery_requested'
+                                                            ? 'text-indigo-600 dark:text-indigo-400'
+                                                            : 'text-sky-600 dark:text-sky-400'
+                                                    }`}>
+                                                        <Truck className="w-2.5 h-2.5 inline shrink-0" />
+                                                        <span>
+                                                            {fleetStage === 'delivery_requested'
+                                                                ? 'Fleet: Delivery Requested'
+                                                                : fleetStage === 'picked_up'
+                                                                ? 'Fleet: Picked Up'
+                                                                : 'Fleet: On the Way'}
+                                                        </span>
+                                                    </p>
                                                 )}
                                                 {isPartiallyReviewed && !isReceived && !isRowLoading && (
                                                     <p className="text-[10px] font-medium text-amber-600 dark:text-amber-400 mt-1 truncate max-w-[140px]" title={`${approvedItemsCount} approved, ${rejectedItemsCount} rejected, ${pendingItemsCount} pending`}>

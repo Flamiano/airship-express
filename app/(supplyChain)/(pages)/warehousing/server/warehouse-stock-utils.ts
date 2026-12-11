@@ -1,5 +1,173 @@
 // app/(supplyChain)/(pages)/warehousing/server/warehouse-stock-utils.ts
 
+export type FleetItemStatus = 'Delivery Requested' | 'On the Way' | 'Picked Up';
+export type FleetDeliveryStage = 'delivery_requested' | 'on_the_way' | 'picked_up';
+export type PurchaseRequestStatus =
+    | 'Pending'
+    | 'Approved'
+    | 'Partially Released'
+    | 'Rejected'
+    | 'Completed';
+
+function parseItemsArray(items: any): any[] {
+    if (Array.isArray(items)) return items;
+    if (typeof items === 'string') {
+        try {
+            const parsed = JSON.parse(items || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+    return [];
+}
+
+/**
+ * Resolves the Fleet delivery stage for a single item inside `purchase_requests.items`.
+ */
+export function getItemFleetStage(item: any): FleetDeliveryStage | null {
+    const st = String(item?.status || '').trim().toLowerCase();
+    if (st === 'delivery requested') return 'delivery_requested';
+    if (st === 'on the way') return 'on_the_way';
+    if (st === 'picked up') return 'picked_up';
+    return null;
+}
+
+/**
+ * Returns true when an item is currently in any active Fleet delivery stage.
+ */
+export function isItemInFleetDelivery(item: any): boolean {
+    return getItemFleetStage(item) !== null;
+}
+
+/**
+ * Returns true when an item is in Fleet transit ("On the Way" or "Picked Up").
+ */
+export function isItemInFleetTransit(item: any): boolean {
+    const stage = getItemFleetStage(item);
+    return stage === 'on_the_way' || stage === 'picked_up';
+}
+
+/**
+ * Resolves the highest-priority active Fleet delivery stage across a requisition's items
+ * (`picked_up` > `on_the_way` > `delivery_requested`), falling back to legacy row-level
+ * status only for unmigrated rows.
+ */
+export function getRequestFleetStage(req: any): FleetDeliveryStage | null {
+    if (!req) return null;
+    const rawItems = parseItemsArray(req.items);
+    let hasOnTheWay = false;
+    let hasDeliveryRequested = false;
+
+    for (const it of rawItems) {
+        const stage = getItemFleetStage(it);
+        if (stage === 'picked_up') return 'picked_up';
+        if (stage === 'on_the_way') hasOnTheWay = true;
+        if (stage === 'delivery_requested') hasDeliveryRequested = true;
+    }
+
+    if (hasOnTheWay) return 'on_the_way';
+    if (hasDeliveryRequested) return 'delivery_requested';
+
+    const st = String(req?.raw_status || req?.status || '').trim().toLowerCase();
+    if (st === 'picked up') return 'picked_up';
+    if (st === 'on the way') return 'on_the_way';
+    if (st === 'delivery requested') return 'delivery_requested';
+    return null;
+}
+
+/**
+ * Computes the strict DB-valid `purchase_requests.status` from per-item states.
+ * Only returns: 'Pending' | 'Approved' | 'Partially Released' | 'Rejected' | 'Completed'.
+ */
+export function computePurchaseRequestStatus(
+    items: any[],
+    fallbackStatus?: string
+): PurchaseRequestStatus {
+    const list = parseItemsArray(items);
+    const activeItems = list.filter(
+        (it: any) =>
+            String(it?.status || '').trim().toLowerCase() !== 'rejected' &&
+            it?.is_rejected !== true
+    );
+
+    if (list.length > 0 && activeItems.length === 0) {
+        return 'Rejected';
+    }
+
+    if (activeItems.length > 0) {
+        let allCompleted = true;
+        let anyDelivered = false;
+        let anyApprovedOrFleet = false;
+
+        for (const it of activeItems) {
+            const st = String(it?.status || '').trim().toLowerCase();
+            const reqQty = Number(it?.quantity || it?.quantity_requested || 0);
+            const issuedQty = Number(it?.issued_quantity) || 0;
+            const deficitQty =
+                it?.deficit_quantity !== undefined
+                    ? Number(it.deficit_quantity)
+                    : Math.max(0, reqQty - issuedQty);
+
+            const inFleet = isItemInFleetDelivery(it);
+            const inTransitQty = isItemInFleetTransit(it)
+                ? Number(it?.fleet_dispatched_qty) || 0
+                : 0;
+            const deliveredQty = Math.max(0, issuedQty - inTransitQty);
+
+            const itemCompleted =
+                !inFleet &&
+                deficitQty === 0 &&
+                (it?.is_released === true ||
+                    it?.is_issued === true ||
+                    st === 'released' ||
+                    st === 'delivered' ||
+                    (deliveredQty >= reqQty && reqQty > 0));
+
+            if (!itemCompleted) {
+                allCompleted = false;
+            }
+
+            if (
+                deliveredQty > 0 ||
+                (!inFleet &&
+                    (it?.is_released === true ||
+                        it?.is_issued === true ||
+                        st === 'released' ||
+                        st === 'partially released' ||
+                        st === 'delivered'))
+            ) {
+                anyDelivered = true;
+            }
+
+            if (
+                inFleet ||
+                it?.is_approved === true ||
+                it?.is_approve === true ||
+                st === 'approved' ||
+                Number(it?.approved_quantity) > 0
+            ) {
+                anyApprovedOrFleet = true;
+            }
+        }
+
+        if (allCompleted) return 'Completed';
+        if (anyDelivered) return 'Partially Released';
+        if (anyApprovedOrFleet) return 'Approved';
+    }
+
+    const fb = String(fallbackStatus || '').trim().toLowerCase();
+    if (fb === 'pending') return 'Pending';
+    if (fb === 'approved') return 'Approved';
+    if (fb === 'partially released') return 'Partially Released';
+    if (fb === 'rejected') return 'Rejected';
+    if (fb === 'completed') return 'Completed';
+    if (fb === 'delivery requested' || fb === 'on the way' || fb === 'picked up') {
+        return 'Approved';
+    }
+    return 'Pending';
+}
+
 /**
  * Helper to match an item from a requisition with the warehouse inventory catalog.
  */
@@ -63,11 +231,17 @@ export function getItemAvailableStock(item: any, inventoryItems: any[]): {
         ? Number(item.deficit_quantity)
         : Math.max(0, reqQty - prevIssued);
 
+    const isFleetActive = isItemInFleetDelivery(item);
+    if (isFleetActive) {
+        return { matchedItem: matched, inStock, availableToIssue: 0, remainingDeficit };
+    }
+
     const isItemCompleted =
-        item.is_released === true ||
-        item.is_issued === true ||
-        item.status === "Delivered" ||
-        item.status === "Released";
+        !isFleetActive &&
+        (item.is_released === true ||
+            item.is_issued === true ||
+            item.status === "Delivered" ||
+            item.status === "Released");
 
     // If item is already 100% issued/released with no remaining deficit
     if (isItemCompleted && remainingDeficit === 0) {
@@ -114,8 +288,9 @@ export function checkRequestHasAvailableStock(req: any, inventoryItems: any[]): 
 
     // Check if at least one approved item has stock available to issue
     return rawItems.some((item: any) => {
-        // Skip explicitly rejected or unapproved items
+        // Skip explicitly rejected, Fleet-handled, or unapproved items
         if (item.status === "Rejected" || item.is_rejected === true) return false;
+        if (isItemInFleetDelivery(item)) return false;
 
         const isItemApproved =
             item.is_approved === true ||

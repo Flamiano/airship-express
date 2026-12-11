@@ -25,7 +25,11 @@ import { StorageLocationsTab } from "./components/tabs/StorageLocationsTab";
 import { DamagedMissingSuppliesTab } from "./components/tabs/DamagedMissingSuppliesTab";
 import { supabaseWarehouseDb } from "./server/warehouse-db";
 import { fetchInventoryRequests } from "../inventory/server/query";
-import { checkRequestHasAvailableStock } from "./server/warehouse-stock-utils";
+import {
+    checkRequestHasAvailableStock,
+    getRequestFleetStage,
+    isItemInFleetDelivery,
+} from "./server/warehouse-stock-utils";
 
 function WarehousingContent() {
     const searchParams = useSearchParams();
@@ -140,16 +144,17 @@ function WarehousingContent() {
                 if (!seenReqIds.has(key)) {
                     seenReqIds.add(key);
                     const st = String(req.status || "").trim().toLowerCase();
+                    const isFleetActive = getRequestFleetStage(req) !== null;
                     const rawItems = Array.isArray(req.items) ? req.items : (typeof req.items === "string" ? JSON.parse(req.items || "[]") : []);
-                    const hasReleasedItems = rawItems.some((it: any) => it.is_released || it.is_issued || it.status === "Released" || it.status === "Delivered");
+                    const hasReleasedItems = rawItems.some((it: any) => !isItemInFleetDelivery(it) && (it.is_released || it.is_issued || it.status === "Released" || it.status === "Delivered"));
                     const hasApprovedItems = rawItems.some((it: any) => it.is_approved || it.is_approve || it.status === "Approved" || Number(it.approved_quantity) > 0 || Number(it.available_quantity) > 0);
-                    const isCompleted = st === "completed" || st === "delivered" || st === "received" || Boolean(req.completed_at) || hasReleasedItems;
+                    const isCompleted = !isFleetActive && (st === "completed" || st === "delivered" || st === "received" || Boolean(req.completed_at) || hasReleasedItems);
                     const isApproved = (st === "approved" || st.includes("approved") || st === "partially approved" || st === "partially released" || hasApprovedItems) && st !== "rejected";
 
                     const hasAvailableStock = checkRequestHasAvailableStock(req, liveInv);
 
-                    // Requisitions with approved items (or partially approved) and available stock, or completed records
-                    if (isCompleted || (isApproved && hasAvailableStock)) {
+                    // Requisitions with approved items (or partially approved) and available stock, active Fleet deliveries, or completed records
+                    if (isCompleted || isFleetActive || (isApproved && hasAvailableStock)) {
                         mergedReqs.push(req);
                     }
                 }
@@ -225,15 +230,16 @@ function WarehousingContent() {
 
         const approvedRequests = departmentRequests.filter((r) => {
             const st = String(r.status || "").trim().toLowerCase();
+            const isFleetActive = getRequestFleetStage(r) !== null;
             const isCompleted = st === "delivered" || st === "completed" || st === "fulfilled" || st === "received";
             const isRejected = st === "rejected" || st === "cancelled";
-            if (isCompleted || isRejected) return false;
+            const hasAvailableStock = checkRequestHasAvailableStock(r, inventoryItems);
+            if (isCompleted || isRejected || (isFleetActive && !hasAvailableStock)) return false;
 
             const isApproved = st === "approved" || st.includes("approved") || st === "partially approved";
             const items = Array.isArray(r.items) ? r.items : (typeof r.items === "string" ? JSON.parse(r.items || "[]") : []);
             const hasApprovedItems = items.some((i: any) => i.is_approved === true || i.is_approve === true || String(i.status || "").toLowerCase() === "approved");
 
-            const hasAvailableStock = checkRequestHasAvailableStock(r, inventoryItems);
             return (isApproved || hasApprovedItems) && hasAvailableStock;
         }).length;
 

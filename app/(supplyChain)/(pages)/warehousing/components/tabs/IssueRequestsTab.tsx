@@ -21,7 +21,8 @@ import {
     ChevronUp,
     RefreshCw,
     Eye,
-    ArrowUpDown
+    ArrowUpDown,
+    Truck
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../../../lib/services/client/supabase";
@@ -33,7 +34,14 @@ import { user } from "../../../../lib/services/Class/user";
 import { PurchaseRequestFormModal } from "../../../inventory/components/modals/PurchaseRequestFormModal";
 import { issueRequisitionSupplies } from "../../../inventory/server/query";
 import { Pagination } from "../../../../components/global/pagination";
-import { checkRequestHasAvailableStock, getItemAvailableStock, getRequestApprovalInfo } from "../../server/warehouse-stock-utils";
+import {
+    checkRequestHasAvailableStock,
+    getItemAvailableStock,
+    getItemFleetStage,
+    getRequestApprovalInfo,
+    getRequestFleetStage,
+    isItemInFleetDelivery,
+} from "../../server/warehouse-stock-utils";
 
 interface IssueRequestsTabProps {
     requests: any[];
@@ -165,8 +173,12 @@ export function IssueRequestsTab({
     }, [requests]);
 
     const isRejectedItem = (it: any) => String(it?.status || "").trim().toLowerCase() === "rejected" || it?.is_rejected === true;
+    const getFleetDeliveryStage = (r: any): "delivery_requested" | "on_the_way" | "picked_up" | null => {
+        return getRequestFleetStage(r);
+    };
     // Helper to evaluate if a requisition is 100% completed/released (no deficit remaining)
     const checkIsCompleted = (r: any) => {
+        if (getFleetDeliveryStage(r) !== null) return false;
         const rawItems = Array.isArray(r.items) ? r.items : (typeof r.items === "string" ? JSON.parse(r.items || "[]") : []);
         const st = String(r.status || "").trim().toLowerCase();
 
@@ -181,6 +193,7 @@ export function IssueRequestsTab({
             if (hasRemainingDeficit) return false;
 
             const allItemsFullyIssued = activeItems.every((it: any) => {
+                if (isItemInFleetDelivery(it)) return false;
                 const reqQ = Number(it.quantity || it.quantity_requested || 0);
                 const isQ = Number(it.issued_quantity) || 0;
                 return (isQ >= reqQ && reqQ > 0) || String(it.status || "").toLowerCase() === "released" || it.status === "Delivered" || it.is_released === true || it.is_issued === true;
@@ -216,13 +229,16 @@ export function IssueRequestsTab({
                 rawItems.some((i: any) => (i.item_name || i.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()));
 
             const st = String(r.status || "").trim().toLowerCase();
+            const fleetStage = getFleetDeliveryStage(r);
+            const isFleetActive = fleetStage !== null;
             const isCompleted = checkIsCompleted(r);
-            const isPartial = checkIsPartiallyReleased(r);
+            const isPartial = !isFleetActive && checkIsPartiallyReleased(r);
             const isRejected = st === "rejected" || st === "cancelled";
 
             const hasApprovedItems = rawItems.some((i: any) => 
                 i.is_approved === true || 
                 i.is_approve === true || 
+                isItemInFleetDelivery(i) ||
                 String(i.status || "").toLowerCase() === "approved" ||
                 String(i.status || "").toLowerCase() === "released" ||
                 String(i.status || "").toLowerCase() === "partially released" ||
@@ -234,7 +250,7 @@ export function IssueRequestsTab({
             );
 
             // A request is only considered purely pending if NO item in it has been approved or released
-            const isPending = (st === "pending" || st === "review pending") && !isCompleted && !isPartial && !hasApprovedItems;
+            const isPending = (st === "pending" || st === "review pending") && !isCompleted && !isPartial && !isFleetActive && !hasApprovedItems;
             if (isRejected || isPending) return false;
 
             const isApproved = (
@@ -242,20 +258,21 @@ export function IssueRequestsTab({
                 st.includes("approved") || 
                 st === "partially approved" || 
                 st === "partially released" ||
+                isFleetActive ||
                 hasApprovedItems
             ) && !isRejected;
 
             // Strict requirement: Approved requisitions must have available warehouse stocks to be displayed for issuing
             const hasAvailableStock = checkRequestHasAvailableStock(r, inventoryItems);
-            if (!isCompleted && !hasAvailableStock) {
+            if (!isCompleted && !isFleetActive && !hasAvailableStock) {
                 return false;
             }
 
             const matchesStatus =
                 statusFilter === "All"
-                    ? (isCompleted || (isApproved && hasAvailableStock))
+                    ? (isCompleted || isFleetActive || (isApproved && hasAvailableStock))
                     : statusFilter === "Approved"
-                    ? (!isCompleted && hasAvailableStock)
+                    ? (!isCompleted && (isFleetActive || hasAvailableStock))
                     : isCompleted;
 
             const matchesDept = departmentFilter === "All" || r.department === departmentFilter;
@@ -323,6 +340,7 @@ export function IssueRequestsTab({
     // Quick Stats
     const stats = useMemo(() => {
         const approvedCount = requests.filter((r) => {
+            if (getFleetDeliveryStage(r) !== null) return false;
             const isCompleted = checkIsCompleted(r);
             if (isCompleted) return false;
             const st = String(r.status || "").trim().toLowerCase();
@@ -331,6 +349,7 @@ export function IssueRequestsTab({
             const hasApprovedItems = rawItems.some((i: any) => 
                 i.is_approved === true || 
                 i.is_approve === true || 
+                isItemInFleetDelivery(i) ||
                 String(i.status || "").toLowerCase() === "approved" ||
                 Number(i.approved_quantity) > 0 ||
                 Number(i.available_quantity) > 0
@@ -354,6 +373,10 @@ export function IssueRequestsTab({
 
     // Open Issue Modal
     const handleOpenIssueModal = (req: any) => {
+        if (getFleetDeliveryStage(req) !== null && !checkRequestHasAvailableStock(req, inventoryItems)) {
+            toast.warning("Direct issue is disabled while Fleet delivery is active for this request.");
+            return;
+        }
         setSelectedRequest(req);
         const initialMap: Record<string, number> = {};
         const itemsList = Array.isArray(req.items) ? req.items : (typeof req.items === "string" ? JSON.parse(req.items || "[]") : []);
@@ -361,6 +384,10 @@ export function IssueRequestsTab({
         if (Array.isArray(itemsList)) {
             itemsList.forEach((item: any, idx: number) => {
                 if (isRejectedItem(item)) return; const key = item.id || `item-${idx}`;
+                if (isItemInFleetDelivery(item)) {
+                    initialMap[key] = 0;
+                    return;
+                }
                 const stockInfo = getItemAvailableStock(item, inventoryItems);
                 const isApproved = item.is_approved === true || item.is_approve === true || String(item.status || "").toLowerCase() === "approved" || Number(item.available_quantity) > 0 || Number(item.approved_quantity) > 0 || (String(req.status || "").toLowerCase().includes("approved") && item.status !== "Rejected" && item.status !== "Pending");
                 
@@ -630,8 +657,10 @@ export function IssueRequestsTab({
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                 {paginatedRequests.map((req) => {
+                                    const fleetStage = getFleetDeliveryStage(req);
+                                    const isFleetActive = fleetStage !== null;
                                     const isCompleted = checkIsCompleted(req);
-                                    const isPartial = checkIsPartiallyReleased(req);
+                                    const isPartial = !isFleetActive && checkIsPartiallyReleased(req);
                                     const itemsList = Array.isArray(req.items) ? req.items : (typeof req.items === "string" ? JSON.parse(req.items || "[]") : []);
 
                                     // Approver info for the card
@@ -645,6 +674,7 @@ export function IssueRequestsTab({
                                         return (
                                             item.is_approved === true ||
                                             item.is_approve === true ||
+                                            isItemInFleetDelivery(item) ||
                                             item.status === "Approved" ||
                                             String(item.status || "").toLowerCase() === "approved" ||
                                             Number(item.approved_quantity) > 0 ||
@@ -684,7 +714,7 @@ export function IssueRequestsTab({
                                         const availQty = stockInfo.availableToIssue;
                                         totalAvailQty += availQty;
 
-                                        if (item.is_released || item.status === "Released" || item.status === "Delivered" || (itemIssued >= reqQty && reqQty > 0)) {
+                                        if (!isItemInFleetDelivery(item) && (item.is_released || item.status === "Released" || item.status === "Delivered" || (itemIssued >= reqQty && reqQty > 0))) {
                                             releasedItemsCount++;
                                         }
 
@@ -730,12 +760,16 @@ export function IssueRequestsTab({
                                                             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                                                                 isCompleted
                                                                     ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400"
+                                                                    : fleetStage === "delivery_requested"
+                                                                    ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400"
+                                                                    : isFleetActive
+                                                                    ? "bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400"
                                                                     : isPartial
                                                                     ? "bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400"
                                                                     : "bg-[#f0f4f9] dark:bg-[#14151c] text-slate-600 dark:text-slate-300"
                                                             }`}
                                                         >
-                                                            {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : isPartial ? <AlertTriangle className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                                                            {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : isFleetActive ? <Truck className="w-4 h-4" /> : isPartial ? <AlertTriangle className="w-4 h-4" /> : <Send className="w-4 h-4" />}
                                                         </div>
                                                         <div>
                                                             <span className="font-black text-slate-900 dark:text-white font-mono text-xs">
@@ -779,6 +813,21 @@ export function IssueRequestsTab({
                                                             <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                                                             <span>All Fulfilled</span>
                                                         </span>
+                                                    ) : isFleetActive ? (
+                                                        <span
+                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 border ${
+                                                                fleetStage === "delivery_requested"
+                                                                    ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/40"
+                                                                    : "bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800/40"
+                                                            }`}
+                                                        >
+                                                            <Truck className="w-3 h-3" />
+                                                            <span>
+                                                                {fleetStage === "delivery_requested"
+                                                                    ? "Reserved for Fleet"
+                                                                    : "Stock Deducted (Fleet)"}
+                                                            </span>
+                                                        </span>
                                                     ) : isPartial ? (
                                                         <span
                                                             className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
@@ -817,6 +866,10 @@ export function IssueRequestsTab({
                                                         className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
                                                             isCompleted
                                                                 ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40"
+                                                                : fleetStage === "delivery_requested"
+                                                                ? "bg-indigo-600 text-white"
+                                                                : isFleetActive
+                                                                ? "bg-sky-600 text-white"
                                                                 : isPartial
                                                                 ? "bg-amber-500 text-white"
                                                                 : "bg-pink-500 text-white"
@@ -824,6 +877,12 @@ export function IssueRequestsTab({
                                                     >
                                                         {isCompleted
                                                             ? "Released"
+                                                            : fleetStage === "delivery_requested"
+                                                            ? "Delivery Requested"
+                                                            : fleetStage === "on_the_way"
+                                                            ? "On the Way"
+                                                            : fleetStage === "picked_up"
+                                                            ? "Picked Up"
                                                             : isPartial
                                                             ? "Partially Released"
                                                             : approvedItemsCount > 0
@@ -868,6 +927,30 @@ export function IssueRequestsTab({
                                                                 <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                                                                 <span>Released</span>
                                                             </span>
+                                                        ) : isFleetActive && !isPartialAvailable ? (
+                                                            <button
+                                                                type="button"
+                                                                disabled
+                                                                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 border cursor-not-allowed opacity-75 ${
+                                                                    fleetStage === "delivery_requested"
+                                                                        ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/40"
+                                                                        : "bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800/40"
+                                                                }`}
+                                                                title={
+                                                                    fleetStage === "delivery_requested"
+                                                                        ? "Direct warehouse issue is disabled because Fleet delivery has been requested for this requisition."
+                                                                        : "Direct warehouse issue is disabled while Fleet delivery is in transit (stock already deducted)."
+                                                                }
+                                                            >
+                                                                <Truck className="w-3 h-3" />
+                                                                <span>
+                                                                    {fleetStage === "delivery_requested"
+                                                                        ? "Fleet Requested"
+                                                                        : fleetStage === "picked_up"
+                                                                        ? "Picked Up (Fleet)"
+                                                                        : "On the Way (Fleet)"}
+                                                                </span>
+                                                            </button>
                                                         ) : isPartial ? (
                                                             hasStockForRemaining ? (
                                                                 <button
@@ -1047,7 +1130,9 @@ export function IssueRequestsTab({
                                                 : Math.max(0, reqQty - prevIssued);
                                             const targetDeficit = remainingDeficit > 0 ? remainingDeficit : reqQty;
                                             const isPartialHandover = prevIssued > 0;
-                                            const isItemApproved = (item.is_approved === true || item.is_approve === true || item.status === "Approved" || String(item.status || "").toLowerCase() === "approved" || Number(item.approved_quantity) > 0 || (String(selectedRequest.status || "").toLowerCase().includes("approved") && item.status !== "Rejected")) && item.status !== "Pending" && item.status !== "Rejected";
+                                            const itemFleetStage = getItemFleetStage(item);
+                                            const isItemFleet = itemFleetStage !== null;
+                                            const isItemApproved = !isItemFleet && (item.is_approved === true || item.is_approve === true || item.status === "Approved" || String(item.status || "").toLowerCase() === "approved" || Number(item.approved_quantity) > 0 || (String(selectedRequest.status || "").toLowerCase().includes("approved") && item.status !== "Rejected")) && item.status !== "Pending" && item.status !== "Rejected";
                                             const maxAllowedToDispense = isItemApproved ? Math.min(inStock, targetDeficit) : 0;
                                             const curVal = issueForm.issuedItems[key] ?? maxAllowedToDispense;
 
@@ -1059,7 +1144,7 @@ export function IssueRequestsTab({
                                                     <div>
                                                         <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 flex-wrap">
                                                             <span>{itemName}</span>
-                                                            {isPartialHandover && (
+                                                            {isPartialHandover && !isItemFleet && (
                                                                 <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold uppercase">
                                                                     {prevIssued}/{reqQty} Given
                                                                 </span>
@@ -1067,7 +1152,20 @@ export function IssueRequestsTab({
                                                             {item.is_new_item && (
                                                                 <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-bold uppercase">New Item</span>
                                                             )}
-                                                            {!isItemApproved && (
+                                                            {isItemFleet && (
+                                                                <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
+                                                                    itemFleetStage === "delivery_requested"
+                                                                        ? "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300"
+                                                                        : "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
+                                                                }`}>
+                                                                    {itemFleetStage === "delivery_requested"
+                                                                        ? "Delivery Requested • Handled by Fleet"
+                                                                        : itemFleetStage === "picked_up"
+                                                                        ? "Picked Up • Handled by Fleet"
+                                                                        : "On the Way • Handled by Fleet"}
+                                                                </span>
+                                                            )}
+                                                            {!isItemApproved && !isItemFleet && (
                                                                 <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold uppercase">
                                                                     Pending Review • Cannot Dispense
                                                                 </span>

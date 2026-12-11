@@ -33,9 +33,15 @@ import {
     MapPin,
     Store,
     Loader2,
-    ArrowRight
+    ArrowRight,
+    Truck
 } from 'lucide-react';
 import { evaluateItemMatch } from '../../utils/itemMatching';
+import {
+    getItemFleetStage,
+    getRequestFleetStage,
+    isItemInFleetDelivery,
+} from '../../../warehousing/server/warehouse-stock-utils';
 
 const isCategoryMatch = (catA?: string, catB?: string) => {
     if (!catA || !catB) return false;
@@ -101,20 +107,24 @@ export function PurchaseRequestFormModal({
     }, [localItems, request]);
 
     const effectiveStatus = (localStatus || request?.status || '').toLowerCase();
-    const hasReleasedItems = Array.isArray(items) && items.length > 0 && items.some((it: any) => it.is_released === true || it.is_issued === true || it.status === 'Released' || it.status === 'Delivered');
-    const isReleased = 
-        effectiveStatus === 'delivered' || 
-        effectiveStatus === 'completed' || 
-        effectiveStatus === 'fulfilled' || 
-        effectiveStatus === 'received' || 
-        Boolean(request?.completed_at) ||
-        Boolean(request?.fulfilled_at) || 
-        Boolean(request?.fulfilled_by) ||
-        hasReleasedItems;
+    const fleetStage = getRequestFleetStage(request ? { ...request, items } : null);
+    const hasReleasedItems = Array.isArray(items) && items.length > 0 && items.some((it: any) => !isItemInFleetDelivery(it) && (it.is_released === true || it.is_issued === true || it.status === 'Released' || it.status === 'Delivered'));
+    const isReleased =
+        !(fleetStage !== null && !hasReleasedItems) &&
+        (effectiveStatus === 'delivered' ||
+            effectiveStatus === 'completed' ||
+            effectiveStatus === 'fulfilled' ||
+            effectiveStatus === 'received' ||
+            Boolean(request?.completed_at) ||
+            Boolean(request?.fulfilled_at) ||
+            Boolean(request?.fulfilled_by) ||
+            hasReleasedItems);
 
-    const itemWithRelease = items.find((it: any) => it.released_by || it.released_at);
+    const itemWithRelease = items.find((it: any) => !isItemInFleetDelivery(it) && (it.released_by || it.released_at));
     const releasingOfficer = itemWithRelease?.released_by || request?.fulfilled_by || 'Warehouse Releasing Custodian';
     const releaseTimestamp = itemWithRelease?.released_at || request?.completed_at || request?.fulfilled_at || null;
+    const fleetItemDriver = items.find((it: any) => isItemInFleetDelivery(it) && it.driver_name)?.driver_name || null;
+    const fleetDeliveryRef = (request as any)?.fleet_delivery_id || items.find((it: any) => it.fleet_delivery_id)?.fleet_delivery_id || null;
 
     const isRejectedItemFlag = (it: any) =>
         String(it?.status || '').trim().toLowerCase() === 'rejected' || it?.is_rejected === true;
@@ -122,11 +132,13 @@ export function PurchaseRequestFormModal({
 
     const totalRequestedQty = activeNonRejectedItems.reduce((a: number, b: any) => a + Number(b.quantity || b.quantity_requested || 1), 0) || (items.length === 0 ? Number(request?.quantity_requested || 1) : 0);
     const totalIssuedQty = activeNonRejectedItems.reduce((acc: number, it: any) => {
+        if (isItemInFleetDelivery(it)) return acc;
         const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
         const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;
         return acc + qty;
     }, 0) || (isReleased ? Number(request?.issued_quantity ?? request?.quantity_approved ?? totalRequestedQty) : 0);
     const totalDeficitQty = activeNonRejectedItems.reduce((acc: number, it: any) => {
+        if (isItemInFleetDelivery(it)) return acc;
         const reqQ = Number(it.quantity || it.quantity_requested || 1);
         const isItemReleased = it.is_released === true || it.is_issued === true || (it.status || '').toLowerCase() === 'released';
         const qty = it.issued_quantity !== undefined ? Number(it.issued_quantity) : isItemReleased ? Number(it.approved_quantity ?? it.quantity) : 0;
@@ -136,10 +148,10 @@ export function PurchaseRequestFormModal({
 
     const isPartialHandover = isReleased && (totalDeficitQty > 0 || (totalIssuedQty > 0 && totalIssuedQty < totalRequestedQty));
 
-    const pendingItemsCount = items.filter(it => (!it.status || it.status === 'Pending') && !it.is_approved && !it.is_approve && !it.is_released && !it.is_issued).length;
-    const approvedItemsCount = items.filter(it => it.status === 'Approved' || it.is_approved === true || it.is_approve === true).length;
+    const pendingItemsCount = items.filter(it => (!it.status || it.status === 'Pending') && !it.is_approved && !it.is_approve && !it.is_released && !it.is_issued && !isItemInFleetDelivery(it)).length;
+    const approvedItemsCount = items.filter(it => it.status === 'Approved' || it.is_approved === true || it.is_approve === true || isItemInFleetDelivery(it)).length;
     const rejectedItemsCount = items.filter(it => isRejectedItemFlag(it)).length;
-    const isFullyApproved = activeNonRejectedItems.length > 0 && activeNonRejectedItems.every(it => it.status === 'Approved' || it.is_approved === true || it.is_approve === true || it.is_released || it.is_issued);
+    const isFullyApproved = activeNonRejectedItems.length > 0 && activeNonRejectedItems.every(it => it.status === 'Approved' || it.is_approved === true || it.is_approve === true || it.is_released || it.is_issued || isItemInFleetDelivery(it));
     const isFullyRejected = items.length > 0 && items.every(it => it.status === 'Rejected');
     const isPartiallyReviewed = !isReleased && items.length > 1 && (approvedItemsCount > 0 || rejectedItemsCount > 0) && pendingItemsCount > 0;
 
@@ -454,8 +466,38 @@ export function PurchaseRequestFormModal({
                                 <StatusBadge tone={request.priority === 'Critical' ? 'rose' : request.priority === 'Urgent' ? 'amber' : 'neutral'} size="xs">
                                     {request.priority || 'Normal'}
                                 </StatusBadge>
-                                <StatusBadge tone={isReleased ? (isPartialHandover ? 'amber' : 'emerald') : isApproved ? 'emerald' : isCompleted ? 'emerald' : isRejected ? 'rose' : 'amber'} size="xs" dot>
-                                    {isReleased ? (isPartialHandover ? `Partially Released (${totalIssuedQty}/${totalRequestedQty})` : 'Released & Fulfilled') : localStatus || request.status || 'Pending'}
+                                <StatusBadge
+                                    tone={
+                                        isReleased
+                                            ? isPartialHandover
+                                                ? 'amber'
+                                                : 'emerald'
+                                            : fleetStage === 'delivery_requested'
+                                            ? 'indigo'
+                                            : fleetStage !== null
+                                            ? 'blue'
+                                            : isApproved
+                                            ? 'emerald'
+                                            : isCompleted
+                                            ? 'emerald'
+                                            : isRejected
+                                            ? 'rose'
+                                            : 'amber'
+                                    }
+                                    size="xs"
+                                    dot
+                                >
+                                    {isReleased
+                                        ? isPartialHandover
+                                            ? `Partially Released (${totalIssuedQty}/${totalRequestedQty})`
+                                            : 'Released & Fulfilled'
+                                        : fleetStage === 'delivery_requested'
+                                        ? 'Delivery Requested (Fleet)'
+                                        : fleetStage === 'on_the_way'
+                                        ? 'On the Way (Fleet)'
+                                        : fleetStage === 'picked_up'
+                                        ? 'Picked Up (Fleet)'
+                                        : localStatus || request.status || 'Pending'}
                                 </StatusBadge>
                             </div>
 
@@ -469,6 +511,46 @@ export function PurchaseRequestFormModal({
                             </button>
                         </div>
                     </div>
+
+                    {/* Fleet Delivery Banner (if items are in Fleet delivery) */}
+                    {fleetStage !== null && (
+                        <div className={`mx-4 sm:mx-6 mt-4 p-3.5 rounded-2xl border flex items-center justify-between gap-3 flex-wrap ${
+                            fleetStage === 'delivery_requested'
+                                ? 'bg-indigo-500/10 dark:bg-indigo-500/15 border-indigo-500/30 text-indigo-900 dark:text-indigo-100'
+                                : 'bg-sky-500/10 dark:bg-sky-500/15 border-sky-500/30 text-sky-900 dark:text-sky-100'
+                        }`}>
+                            <div className="flex items-center gap-3">
+                                <div className={`w-8 h-8 rounded-xl text-white flex items-center justify-center shrink-0 shadow-md ${
+                                    fleetStage === 'delivery_requested' ? 'bg-indigo-600' : 'bg-sky-600'
+                                }`}>
+                                    <Truck className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className={`font-extrabold text-xs sm:text-sm ${fleetStage === 'delivery_requested' ? 'text-indigo-950 dark:text-indigo-50' : 'text-sky-950 dark:text-sky-50'}`}>
+                                            {fleetStage === 'delivery_requested'
+                                                ? 'Fleet Delivery Requested'
+                                                : fleetStage === 'on_the_way'
+                                                ? 'Fleet Delivery On the Way'
+                                                : 'Fleet Delivery Picked Up'}
+                                        </span>
+                                        {fleetDeliveryRef && (
+                                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider text-white ${
+                                                fleetStage === 'delivery_requested' ? 'bg-indigo-600' : 'bg-sky-600'
+                                            }`}>
+                                                Ref: {fleetDeliveryRef}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className={`text-[11px] mt-0.5 ${fleetStage === 'delivery_requested' ? 'text-indigo-700 dark:text-indigo-300' : 'text-sky-700 dark:text-sky-300'}`}>
+                                        {fleetStage === 'delivery_requested'
+                                            ? 'Reserved for Fleet dispatch. Warehouse stock will be deducted once Fleet picks up or goes on the way.'
+                                            : `In transit via Fleet${fleetItemDriver ? ` (Driver: ${fleetItemDriver})` : ''}. Pending delivery completion.`}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Warehouse Handover Banner (if already released) */}
                     {isReleased && (
@@ -634,8 +716,9 @@ export function PurchaseRequestFormModal({
                                                     const itemCategory = item.category || (item as any).category_name || (request as any).category || '';
                                                     const itemRemarks = item.specs || item.specifications || item.remarks || '';
                                                     const isItemRejected = String(item.status || '').trim().toLowerCase() === 'rejected' || item.is_rejected === true;
+                                                    const itemFleetStage = getItemFleetStage(item);
                                                     const itemStatus = isItemRejected ? 'Rejected' : (item.status || (item.is_approved === true || item.is_approve === true ? 'Approved' : 'Pending'));
-                                                    const isItemReleased = !isItemRejected && (item.is_released === true || item.is_issued === true || item.status === 'Released' || item.status === 'Delivered');
+                                                    const isItemReleased = !isItemRejected && itemFleetStage === null && (item.is_released === true || item.is_issued === true || item.status === 'Released' || item.status === 'Delivered');
                                                     const itemIssuedQty = item.issued_quantity !== undefined ? Number(item.issued_quantity) : isItemReleased ? Number(item.approved_quantity ?? itemQty) : 0;
                                                     const itemDeficitQty = item.deficit_quantity !== undefined ? Number(item.deficit_quantity) : isItemReleased ? Math.max(0, itemQty - itemIssuedQty) : 0;
 
@@ -688,6 +771,21 @@ export function PurchaseRequestFormModal({
                                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300/80">
                                                                         <X className="w-3 h-3 text-rose-500" />
                                                                         <span>Rejected</span>
+                                                                    </span>
+                                                                ) : itemFleetStage !== null ? (
+                                                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
+                                                                        itemFleetStage === 'delivery_requested'
+                                                                            ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-300/80'
+                                                                            : 'bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300/80'
+                                                                    }`}>
+                                                                        <Truck className="w-3 h-3" />
+                                                                        <span>
+                                                                            {itemFleetStage === 'delivery_requested'
+                                                                                ? 'Delivery Requested'
+                                                                                : itemFleetStage === 'picked_up'
+                                                                                ? 'Picked Up'
+                                                                                : 'On the Way'}
+                                                                        </span>
                                                                     </span>
                                                                 ) : isItemReleased ? (
                                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/80">
