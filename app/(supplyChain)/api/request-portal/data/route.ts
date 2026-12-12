@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { createPurchaseRequest } from '../../../(pages)/inventory/server/query';
 
+export const dynamic = 'force-dynamic';
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || '';
 const serviceRoleKey =
     process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_SERVICE_ROLE_KEY ||
@@ -111,12 +113,19 @@ export async function GET(request: Request) {
             ])
         ).sort((a, b) => a.localeCompare(b));
 
-        return NextResponse.json({
-            success: true,
-            items: invRes.data || [],
-            categories,
-            myRequests: reqRes.data || [],
-        });
+        return NextResponse.json(
+            {
+                success: true,
+                items: invRes.data || [],
+                categories,
+                myRequests: reqRes.data || [],
+            },
+            {
+                headers: {
+                    'Cache-Control': 'no-store, max-age=0',
+                },
+            }
+        );
     } catch (err: any) {
         return NextResponse.json(
             { message: err?.message || 'Failed to load portal data.' },

@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { InventoryItem } from '../../types';
+import { calculateItemStatus } from '../../utils/helpers';
 import { AppButton } from '../../../../components/ui/AppButton';
 import { useConfirm } from '../../../../components/ui/ConfirmModal';
 import Portal from '../../../../components/client/Portal';
@@ -123,13 +124,13 @@ export function StockOutModal({
                             <div className="flex items-center justify-between mb-1">
                                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Current Stock</span>
                                 <span className={`px-2 py-0.5 rounded-xl text-[10px] font-medium ${!currentItem ? 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400' :
-                                    currentItem.current_stock <= 0 ? 'bg-red-100 dark:bg-red-950/30 text-red-700 dark:text-red-400' :
-                                        currentItem.current_stock < currentItem.minimum_stock ? 'bg-amber-100 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400' :
+                                    calculateItemStatus(currentItem.current_stock, currentItem.minimum_stock) === 'out-of-stock' ? 'bg-red-100 dark:bg-red-950/30 text-red-700 dark:text-red-400' :
+                                        calculateItemStatus(currentItem.current_stock, currentItem.minimum_stock) === 'low-stock' ? 'bg-amber-100 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400' :
                                             'bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400'
                                     }`}>
                                     {!currentItem ? 'Unknown' :
-                                        currentItem.current_stock <= 0 ? 'Out of Stock' :
-                                            currentItem.current_stock < currentItem.minimum_stock ? 'Low Stock' :
+                                        calculateItemStatus(currentItem.current_stock, currentItem.minimum_stock) === 'out-of-stock' ? 'Out of Stock' :
+                                            calculateItemStatus(currentItem.current_stock, currentItem.minimum_stock) === 'low-stock' ? 'Low Stock' :
                                                 'Available'}
                                 </span>
                             </div>

@@ -225,7 +225,7 @@ export async function stockInItemAction(params: StockInParams): Promise<StockInR
 
         // 4. Update inventory_items
         const newStock = (item.current_stock || 0) + quantity;
-        const newStatus = calculateItemStatus(newStock, item.minimum_stock || 10);
+        const newStatus = calculateItemStatus(newStock, Number(item.minimum_stock) || 0);
 
         const inventoryUpdatePayload: Record<string, any> = {
             current_stock: newStock,

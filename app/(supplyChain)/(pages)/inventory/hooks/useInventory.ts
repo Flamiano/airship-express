@@ -3,6 +3,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../../../lib/services/client/supabase';
 import { toast } from 'sonner';
 import { InventoryItem, Supplier, AddItemFormData, EditItemFormData } from '../types';
+import { calculateItemStatus } from '../utils/helpers';
 import { logStockMovement } from '../server/stock-movements';
 
 let useInventoryCache: { items: InventoryItem[]; timestamp: number } | null = null;
@@ -30,7 +31,10 @@ export function useInventory() {
             ]);
 
             if (inventoryError) throw inventoryError;
-            const fetched = inventoryData || [];
+            const fetched = (inventoryData || []).map((item: any) => ({
+                ...item,
+                status: calculateItemStatus(item.current_stock, item.minimum_stock),
+            }));
             useInventoryCache = { items: fetched, timestamp: Date.now() };
             setItems(fetched);
         } catch (error) {
@@ -48,9 +52,7 @@ export function useInventory() {
 
         try {
             // calculate status
-            let status = 'available';
-            if (formData.current_stock <= 0) status = 'out-of-stock';
-            else if (formData.current_stock < formData.minimum_stock) status = 'low-stock';
+            const status = calculateItemStatus(formData.current_stock, formData.minimum_stock);
 
             const zoneCode = formData.storage_location ? formData.storage_location.trim() : null;
             let zoneId = formData.warehouse_storage_zone_id || null;
@@ -188,9 +190,7 @@ export function useInventory() {
         const toastId = toast.loading('Updating item...');
 
         try {
-            let status = 'available';
-            if (formData.current_stock <= 0) status = 'out-of-stock';
-            else if (formData.current_stock < formData.minimum_stock) status = 'low-stock';
+            const status = calculateItemStatus(formData.current_stock, formData.minimum_stock);
 
             let oldItem = items.find(i => String(i.id) === String(formData.id));
             if (!oldItem && formData.id) {

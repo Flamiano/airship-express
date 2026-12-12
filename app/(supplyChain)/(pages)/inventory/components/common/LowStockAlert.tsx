@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { InventoryItem } from '../../types';
+import { calculateItemStatus } from '../../utils/helpers';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { AppButton } from '../../../../components/ui/AppButton';
 
@@ -16,8 +17,10 @@ export function LowStockAlert({ items, onStockIn }: LowStockAlertProps) {
     // Sort out-of-stock items first, then lowest stock percentage relative to minimum requirement
     const sortedItems = useMemo(() => {
         return [...items].sort((a, b) => {
-            if (a.status === 'out-of-stock' && b.status !== 'out-of-stock') return -1;
-            if (a.status !== 'out-of-stock' && b.status === 'out-of-stock') return 1;
+            const aOut = calculateItemStatus(a.current_stock, a.minimum_stock) === 'out-of-stock';
+            const bOut = calculateItemStatus(b.current_stock, b.minimum_stock) === 'out-of-stock';
+            if (aOut && !bOut) return -1;
+            if (!aOut && bOut) return 1;
 
             const pctA = a.minimum_stock > 0 ? a.current_stock / a.minimum_stock : 0;
             const pctB = b.minimum_stock > 0 ? b.current_stock / b.minimum_stock : 0;
@@ -27,7 +30,7 @@ export function LowStockAlert({ items, onStockIn }: LowStockAlertProps) {
 
     const visibleItems = isExpanded ? sortedItems : sortedItems.slice(0, 6);
     const outOfStockCount = useMemo(
-        () => items.filter((item) => item.status === 'out-of-stock').length,
+        () => items.filter((item) => calculateItemStatus(item.current_stock, item.minimum_stock) === 'out-of-stock').length,
         [items]
     );
 
@@ -92,7 +95,7 @@ export function LowStockAlert({ items, onStockIn }: LowStockAlertProps) {
             <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
                     {visibleItems.map((item) => {
-                        const isOutOfStock = item.status === 'out-of-stock';
+                        const isOutOfStock = calculateItemStatus(item.current_stock, item.minimum_stock) === 'out-of-stock';
                         const rawPercentage =
                             item.minimum_stock > 0
                                 ? (item.current_stock / item.minimum_stock) * 100

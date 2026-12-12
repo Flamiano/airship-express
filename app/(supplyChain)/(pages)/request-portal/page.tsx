@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import Image from 'next/image';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { Package, LogOut, Building2, FileText } from 'lucide-react';
@@ -18,6 +18,7 @@ import {
 import ThemeToggle from '../../../components/ThemeToggle';
 import { cn } from '../../lib/utils';
 import { useDebounce } from '../../hooks/useDebounce';
+import { supabase } from '../../lib/services/client/supabase';
 import {
     TOKEN_KEY,
     NEU_CARD,
@@ -50,6 +51,10 @@ function RequestPortalContent() {
     );
     const [viewingRequest, setViewingRequest] = useState<any | null>(null);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [isRealtimeLive, setIsRealtimeLive] = useState(false);
+
+    const latestFetchIdRef = useRef(0);
+    const realtimeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const getInitials = (name?: string | null): string => {
         if (!name || !name.trim()) return 'U';
@@ -94,6 +99,56 @@ function RequestPortalContent() {
         else if (urlTab === 'browse') setActiveTab('browse');
     }, [urlTab]);
 
+    const loadPortalData = useCallback(async (token: string, options?: { silent?: boolean }) => {
+        const silent = Boolean(options?.silent);
+        const reqId = ++latestFetchIdRef.current;
+
+        if (!silent) {
+            setIsDataLoading(true);
+        }
+
+        try {
+            const res = await fetch('/api/request-portal/data', {
+                headers: { Authorization: `Bearer ${token}` },
+                cache: 'no-store',
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Failed to load portal data');
+
+            if (reqId !== latestFetchIdRef.current) return;
+
+            const nextRequests: Array<Record<string, unknown>> = Array.isArray(data.myRequests) ? data.myRequests : [];
+            setInventoryItems(data.items || []);
+            setCategories(data.categories || []);
+            setMyRequests(nextRequests);
+            setViewingRequest((prev: Record<string, unknown> | null) => {
+                if (!prev?.id) return prev;
+                return nextRequests.find((r) => r.id === prev.id) || prev;
+            });
+        } catch (err: unknown) {
+            if (!silent) {
+                const msg = err instanceof Error ? err.message : 'Could not load inventory catalog.';
+                toast.error(msg || 'Could not load inventory catalog.');
+            }
+        } finally {
+            if (!silent && reqId === latestFetchIdRef.current) {
+                setIsDataLoading(false);
+            }
+        }
+    }, []);
+
+    const scheduleSilentRefresh = useCallback(() => {
+        if (realtimeTimerRef.current) {
+            clearTimeout(realtimeTimerRef.current);
+        }
+        realtimeTimerRef.current = setTimeout(() => {
+            const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+            if (token) {
+                loadPortalData(token, { silent: true });
+            }
+        }, 300);
+    }, [loadPortalData]);
+
     const handleTabChange = useCallback(
         (tab: 'browse' | 'requests') => {
             setActiveTab(tab);
@@ -104,27 +159,13 @@ function RequestPortalContent() {
             } catch {
                 // ignore
             }
+            const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+            if (token) {
+                loadPortalData(token, { silent: true });
+            }
         },
-        [pathname, searchParams]
+        [pathname, searchParams, loadPortalData]
     );
-
-    const loadPortalData = useCallback(async (token: string) => {
-        setIsDataLoading(true);
-        try {
-            const res = await fetch('/api/request-portal/data', {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.message || 'Failed to load portal data');
-            setInventoryItems(data.items || []);
-            setCategories(data.categories || []);
-            setMyRequests(data.myRequests || []);
-        } catch (err: any) {
-            toast.error(err?.message || 'Could not load inventory catalog.');
-        } finally {
-            setIsDataLoading(false);
-        }
-    }, []);
 
     useEffect(() => {
         const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
@@ -152,6 +193,63 @@ function RequestPortalContent() {
                 router.replace('/request-login');
             });
     }, [router, loadPortalData]);
+
+    // Realtime updates for catalog items, categories, and department purchase requests
+    useEffect(() => {
+        if (!user) return;
+
+        const channelName = `request_portal_realtime_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const channel = supabase
+            .channel(channelName)
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'inventory_items' },
+                () => {
+                    scheduleSilentRefresh();
+                }
+            )
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'suppliers' },
+                () => {
+                    scheduleSilentRefresh();
+                }
+            )
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'purchase_requests' },
+                () => {
+                    scheduleSilentRefresh();
+                }
+            )
+            .subscribe((status) => {
+                setIsRealtimeLive(status === 'SUBSCRIBED');
+            });
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                scheduleSilentRefresh();
+            }
+        };
+
+        const handleOnline = () => {
+            scheduleSilentRefresh();
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('online', handleOnline);
+
+        return () => {
+            if (realtimeTimerRef.current) {
+                clearTimeout(realtimeTimerRef.current);
+                realtimeTimerRef.current = null;
+            }
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('online', handleOnline);
+            setIsRealtimeLive(false);
+            supabase.removeChannel(channel);
+        };
+    }, [user, scheduleSilentRefresh]);
 
     const handleSignOut = useCallback(async () => {
         const confirmed = await confirm({
@@ -636,6 +734,7 @@ function RequestPortalContent() {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-24 lg:pb-0">
                         <InventoryCatalogPanel
                             isDataLoading={isDataLoading}
+                            isRealtimeLive={isRealtimeLive}
                             searchQuery={searchQuery}
                             onSearchChange={setSearchQuery}
                             categoryFilter={categoryFilter}
@@ -684,6 +783,7 @@ function RequestPortalContent() {
                     <MyRequestsTable
                         departmentLabel={user?.department || 'Department'}
                         isDataLoading={isDataLoading}
+                        isRealtimeLive={isRealtimeLive}
                         searchQuery={myReqSearch}
                         onSearchChange={setMyReqSearch}
                         statusFilter={myReqStatusFilter}

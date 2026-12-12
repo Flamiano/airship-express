@@ -1528,9 +1528,9 @@ export function StorageLocationsTab({
                                             ) : (
                                                 filteredZoneItems.map((item) => {
                                                     const stock = Number(item.current_stock) || 0;
-                                                    const minStock = Number(item.minimum_stock) || 10;
+                                                    const minStock = Math.max(0, Number(item.minimum_stock) || 0);
                                                     const isOutOfStock = stock <= 0;
-                                                    const isLowStock = !isOutOfStock && stock < minStock;
+                                                    const isLowStock = !isOutOfStock && minStock > 0 && stock <= minStock;
 
                                                     return (
                                                         <tr key={item.id} className="hover:bg-pink-50/20 dark:hover:bg-pink-950/10">

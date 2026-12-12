@@ -795,7 +795,7 @@ export const RequestsTab = memo(function RequestsTab({
 
                 {/* Table Content */}
                 <div className="overflow-x-auto">
-                    <table className="table-pro min-w-full md:min-w-[1380px] w-full text-left border-collapse md:table-fixed">
+                    <table className="table-pro min-w-full md:min-w-[1520px] w-full text-left border-collapse md:table-fixed">
                         <thead>
                             <tr className="border-b border-slate-200/60 dark:border-white/[0.06] text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-[#ebf0f7]/40 dark:bg-[#12131b]/40">
                                 <th className="w-12 min-w-[48px] px-3.5 py-3.5 text-center">
@@ -820,7 +820,8 @@ export const RequestsTab = memo(function RequestsTab({
                                 <th className="px-4 py-3.5 w-60 min-w-[220px]">Requested Item</th>
                                 <th className="px-4 py-3.5 w-24 min-w-[90px] text-center whitespace-nowrap">Qty</th>
                                 <th className="px-4 py-3.5 w-44 min-w-[160px] whitespace-nowrap">Stock Feasibility</th>
-                                <th className="px-4 py-3.5 w-44 min-w-[160px] whitespace-nowrap">Status</th>
+                                <th className="px-4 py-3.5 w-36 min-w-[140px] whitespace-nowrap">Status</th>
+                                <th className="px-4 py-3.5 w-44 min-w-[165px] whitespace-nowrap">Fulfillment / PO</th>
                                 <th className="px-4 py-3.5 w-40 min-w-[150px] text-right whitespace-nowrap">Actions</th>
                             </tr>
                         </thead>
@@ -838,13 +839,14 @@ export const RequestsTab = memo(function RequestsTab({
                                         { type: 'text', width: 'w-60' },
                                         { type: 'mono', width: 'w-24', align: 'center' },
                                         { type: 'badge', width: 'w-44' },
+                                        { type: 'badge', width: 'w-36' },
                                         { type: 'badge', width: 'w-44' },
                                         { type: 'actions', align: 'right', width: 'w-40' },
                                     ]}
                                 />
                             ) : requests.length === 0 ? (
                                 <tr>
-                                    <td colSpan={11} className="py-20 text-center text-slate-400 dark:text-slate-500 block w-full md:table-cell">
+                                    <td colSpan={12} className="py-20 text-center text-slate-400 dark:text-slate-500 block w-full md:table-cell">
                                         <div className="flex flex-col items-center justify-center gap-3">
                                             <div className="w-14 h-14 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-center text-slate-400 dark:text-slate-500 shadow-inner">
                                                 <Inbox className="w-7 h-7" />
@@ -1142,8 +1144,8 @@ export const RequestsTab = memo(function RequestsTab({
                                                 </button>
                                             </td>
 
-                                            {/* 9. Status Badge */}
-                                            <td className="px-4 py-3.5 w-44 min-w-[160px] whitespace-nowrap" data-label="Status">
+                                            {/* 9. Status Badge (Primary Status Only) */}
+                                            <td className="px-4 py-3.5 w-36 min-w-[140px] whitespace-nowrap align-middle" data-label="Status">
                                                 {isRowLoading ? (
                                                     <StatusBadge tone="amber" dot size="xs">
                                                         <span className="inline-flex items-center gap-1.5 font-bold">
@@ -1156,14 +1158,12 @@ export const RequestsTab = memo(function RequestsTab({
                                                         tone={
                                                             isReceived
                                                                 ? isPartialHandover ? 'amber' : 'emerald'
-                                                                : isPartiallyReviewed
+                                                                : isPartiallyReviewed || isPartiallyApproved
                                                                 ? 'amber'
-                                                                : isPartiallyApproved 
-                                                                ? 'amber' 
-                                                                : isApproved 
-                                                                ? 'emerald' 
-                                                                : isRejected 
-                                                                ? 'rose' 
+                                                                : isApproved
+                                                                ? 'emerald'
+                                                                : isRejected
+                                                                ? 'rose'
                                                                 : 'amber'
                                                         }
                                                         dot
@@ -1184,26 +1184,21 @@ export const RequestsTab = memo(function RequestsTab({
                                                             : 'Pending'}
                                                     </StatusBadge>
                                                 )}
-                                                {isReceived && !isRowLoading && (
-                                                    isPartialHandover ? (
-                                                        <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-1 truncate max-w-[140px] flex items-center gap-1" title={`${issuedQty} of ${requestedQty} given, Deficit: ${deficitQty}`}>
-                                                            <AlertTriangle className="w-2.5 h-2.5 text-amber-500 inline shrink-0" />
-                                                            <span>{issuedQty}/{requestedQty} Given ({deficitQty} Deficit)</span>
-                                                        </p>
-                                                    ) : (
-                                                        <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mt-1 truncate max-w-[140px] flex items-center gap-1">
-                                                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500 inline shrink-0" />
-                                                            <span>Handover Fulfilled</span>
-                                                        </p>
-                                                    )
-                                                )}
-                                                {fleetStage !== null && !isReceived && !isRowLoading && (
-                                                    <p className={`text-[10px] font-bold mt-1 truncate max-w-[150px] flex items-center gap-1 ${
-                                                        fleetStage === 'delivery_requested'
-                                                            ? 'text-indigo-600 dark:text-indigo-400'
-                                                            : 'text-sky-600 dark:text-sky-400'
-                                                    }`}>
-                                                        <Truck className="w-2.5 h-2.5 inline shrink-0" />
+                                            </td>
+
+                                            {/* 10. Fulfillment / PO / Fleet Stage */}
+                                            <td className="px-4 py-3.5 w-44 min-w-[165px] whitespace-nowrap align-middle" data-label="Fulfillment / PO">
+                                                {isRowLoading ? (
+                                                    <span className="text-[11px] text-slate-400">—</span>
+                                                ) : fleetStage !== null && !isReceived ? (
+                                                    <span
+                                                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                                            fleetStage === 'delivery_requested'
+                                                                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                                                                : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                                                        }`}
+                                                    >
+                                                        <Truck className="w-3 h-3 shrink-0" />
                                                         <span>
                                                             {fleetStage === 'delivery_requested'
                                                                 ? 'Fleet: Delivery Requested'
@@ -1211,45 +1206,22 @@ export const RequestsTab = memo(function RequestsTab({
                                                                 ? 'Fleet: Picked Up'
                                                                 : 'Fleet: On the Way'}
                                                         </span>
-                                                    </p>
-                                                )}
-                                                {isPartiallyReviewed && !isReceived && !isRowLoading && (
-                                                    <p className="text-[10px] font-medium text-amber-600 dark:text-amber-400 mt-1 truncate max-w-[140px]" title={`${approvedItemsCount} approved, ${rejectedItemsCount} rejected, ${pendingItemsCount} pending`}>
-                                                        {approvedItemsCount} approved • {pendingItemsCount} pending
-                                                    </p>
-                                                )}
-                                                {isPartiallyApproved && !isReceived && !isPartiallyReviewed && !isRowLoading && (
-                                                    <p className="text-[10px] font-medium text-amber-600 dark:text-amber-400 mt-1 truncate max-w-[140px]" title={`${approvedQty} in warehouse • ${remainingQty} in procurement`}>
-                                                        {approvedQty} warehousing • {remainingQty} procurement
-                                                    </p>
-                                                )}
-                                                {isApproved && !isReceived && !isPartiallyApproved && !isPartiallyReviewed && !isRowLoading && (
-                                                    <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-1 truncate max-w-[140px]">
-                                                        {isRoutedToProcurement ? 'Routed to Procurement' : 'Routed to Warehousing'}
-                                                    </p>
-                                                )}
-                                                {isRejected && !isReceived && !isPartiallyReviewed && req.rejection_reason && !isRowLoading && (
-                                                    <p className="text-[10px] text-rose-500 dark:text-rose-400 mt-1 truncate max-w-[130px]" title={req.rejection_reason}>
-                                                        {req.rejection_reason}
-                                                    </p>
-                                                )}
-
-                                                {/* Matching Purchase Order Status Indicator */}
-                                                {matchingPO && poIndicator && !isRowLoading && (
-                                                    <div className="mt-1.5 flex items-center">
-                                                        <span 
-                                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
-                                                                poIndicator === 'Delivered'
-                                                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                                                                    : poIndicator === 'Waiting for Delivery'
-                                                                    ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-                                                                    : poIndicator === 'Rejected Purchase Order'
-                                                                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                                                                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                                                            }`}
-                                                            title={`Matching Purchase Order #${matchingPO.po_number || ''} (${poIndicator})`}
-                                                        >
-                                                            <span className={`w-1.5 h-1.5 rounded-full ${
+                                                    </span>
+                                                ) : matchingPO && poIndicator ? (
+                                                    <span
+                                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                                            poIndicator === 'Delivered'
+                                                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                                                : poIndicator === 'Waiting for Delivery'
+                                                                ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                                                                : poIndicator === 'Rejected Purchase Order'
+                                                                ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                                        }`}
+                                                        title={`Matching Purchase Order #${matchingPO.po_number || ''} (${poIndicator})`}
+                                                    >
+                                                        <span
+                                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                                                 poIndicator === 'Delivered'
                                                                     ? 'bg-emerald-500'
                                                                     : poIndicator === 'Waiting for Delivery'
@@ -1257,13 +1229,54 @@ export const RequestsTab = memo(function RequestsTab({
                                                                     : poIndicator === 'Rejected Purchase Order'
                                                                     ? 'bg-rose-500'
                                                                     : 'bg-amber-500'
-                                                            }`} />
-                                                            <span>{poIndicator}</span>
-                                                            {matchingPO.po_number && (
-                                                                <span className="font-mono text-[9px] opacity-75">#{matchingPO.po_number}</span>
-                                                            )}
+                                                            }`}
+                                                        />
+                                                        <span className="truncate max-w-[105px]">{poIndicator}</span>
+                                                        {matchingPO.po_number && (
+                                                            <span className="font-mono text-[9px] opacity-75">#{matchingPO.po_number}</span>
+                                                        )}
+                                                    </span>
+                                                ) : isReceived ? (
+                                                    isPartialHandover ? (
+                                                        <span
+                                                            className="text-[11px] font-bold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1 truncate max-w-[155px]"
+                                                            title={`${issuedQty} of ${requestedQty} given, Deficit: ${deficitQty}`}
+                                                        >
+                                                            <span>{issuedQty}/{requestedQty} Given ({deficitQty} Deficit)</span>
                                                         </span>
-                                                    </div>
+                                                    ) : (
+                                                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                                                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                                            <span>Handover Fulfilled</span>
+                                                        </span>
+                                                    )
+                                                ) : isPartiallyReviewed ? (
+                                                    <span
+                                                        className="text-[11px] font-medium text-amber-600 dark:text-amber-400 truncate block max-w-[155px]"
+                                                        title={`${approvedItemsCount} approved, ${rejectedItemsCount} rejected, ${pendingItemsCount} pending`}
+                                                    >
+                                                        {approvedItemsCount} approved · {pendingItemsCount} pending
+                                                    </span>
+                                                ) : isPartiallyApproved ? (
+                                                    <span
+                                                        className="text-[11px] font-medium text-amber-600 dark:text-amber-400 truncate block max-w-[155px]"
+                                                        title={`${approvedQty} in warehouse • ${remainingQty} in procurement`}
+                                                    >
+                                                        {approvedQty} warehouse · {remainingQty} proc.
+                                                    </span>
+                                                ) : isApproved ? (
+                                                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate block max-w-[155px]">
+                                                        {isRoutedToProcurement ? 'Routed to Procurement' : 'Routed to Warehousing'}
+                                                    </span>
+                                                ) : isRejected && req.rejection_reason ? (
+                                                    <span
+                                                        className="text-[11px] text-rose-500 dark:text-rose-400 truncate block max-w-[155px]"
+                                                        title={req.rejection_reason}
+                                                    >
+                                                        {req.rejection_reason}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[11px] text-slate-400">—</span>
                                                 )}
                                             </td>
 

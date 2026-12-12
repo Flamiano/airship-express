@@ -42,12 +42,27 @@ import {
     getRequestFleetStage,
     isItemInFleetDelivery,
 } from "../../server/warehouse-stock-utils";
+import {
+    NEU_TABLE_SHELL,
+    NEU_TABLE_WELL,
+    NEU_EMPTY_WELL,
+    NEU_ICON_WELL,
+    NEU_PILL_INSET,
+    NEU_PILL_RAISED,
+    NEU_ACTION_BTN_BASE,
+    NEU_ACTION_PRIMARY_BASE,
+    NEU_ACTION_STATUS_INSET_BASE,
+} from "../../lib/warehousingNeuStyles";
 
 interface IssueRequestsTabProps {
     requests: any[];
     inventoryItems: any[];
     onRefresh: () => void;
 }
+
+const NEU_ACTION_BTN = `${NEU_ACTION_BTN_BASE} w-[76px] px-2.5 text-slate-700 dark:text-slate-200 hover:text-pink-600 dark:hover:text-pink-400`;
+const NEU_ACTION_PRIMARY = `${NEU_ACTION_PRIMARY_BASE} min-w-[156px] px-3`;
+const NEU_ACTION_STATUS_INSET = `${NEU_ACTION_STATUS_INSET_BASE} min-w-[156px] px-3`;
 
 export function IssueRequestsTab({
     requests,
@@ -632,30 +647,33 @@ export function IssueRequestsTab({
                 </div>
             </div>
 
-                        {/* 3. Approved Department Requisitions Table */}
-            <div className="p-4 sm:p-5 rounded-3xl bg-[#f0f3f8] dark:bg-[#1d1e28] border border-white/70 dark:border-[#2a2b38] shadow-[3px_3px_7px_rgba(166,175,195,0.35),-3px_-3px_7px_rgba(255,255,255,0.9),inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-[3px_3px_8px_rgba(0,0,0,0.55),-2px_-2px_6px_rgba(255,255,255,0.04),inset_0_1px_1px_rgba(255,255,255,0.06)]">
+            {/* 3. Approved Department Requisitions Table */}
+            <div className={NEU_TABLE_SHELL}>
                 {filteredRequests.length === 0 ? (
-                    <div className="p-12 text-center">
-                        <Share2 className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-3" />
+                    <div className={`${NEU_EMPTY_WELL} p-12 text-center`}>
+                        <div className={`${NEU_ICON_WELL} w-14 h-14 mx-auto mb-3 text-slate-400 dark:text-slate-500`}>
+                            <Share2 className="w-6 h-6" />
+                        </div>
                         <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">No Department Requests Found</h4>
                         <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
                             No approved requisitions match your criteria. Approved requests from departments will appear here ready for warehouse issuing.
                         </p>
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="table-pro w-full text-left text-xs border-collapse">
-                            <thead>
-                                <tr className="text-[10px] uppercase font-bold text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                                    <th className="pb-3">Request #</th>
-                                    <th className="pb-3">Department &amp; Requester</th>
-                                    <th className="pb-3">Requested Items</th>
-                                    <th className="pb-3">Stock Readiness</th>
-                                    <th className="pb-3">Status</th>
-                                    <th className="pb-3 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <div className={NEU_TABLE_WELL}>
+                        <div className="overflow-x-auto">
+                            <table className="table-pro w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">
+                                        <th className="px-4 py-3.5">Request #</th>
+                                        <th className="px-4 py-3.5">Department &amp; Requester</th>
+                                        <th className="px-4 py-3.5">Requested Items</th>
+                                        <th className="px-4 py-3.5">Stock Readiness</th>
+                                        <th className="px-4 py-3.5">Status</th>
+                                        <th className="px-4 py-3.5 !text-right whitespace-nowrap w-[256px]">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
                                 {paginatedRequests.map((req) => {
                                     const fleetStage = getFleetDeliveryStage(req);
                                     const isFleetActive = fleetStage !== null;
@@ -753,20 +771,20 @@ export function IssueRequestsTab({
 
                                     return (
                                         <React.Fragment key={req.id}>
-                                            <tr className="hover:bg-pink-50/20 dark:hover:bg-pink-950/10 transition-colors">
-                                                <td data-label="Request #" className="py-3">
-                                                    <div className="flex items-center gap-2.5">
+                                            <tr className="transition-colors">
+                                                <td data-label="Request #" className="px-4 py-3.5 align-middle">
+                                                    <div className="flex items-center gap-3">
                                                         <div
-                                                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                                                            className={`${NEU_ICON_WELL} ${
                                                                 isCompleted
-                                                                    ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400"
+                                                                    ? "text-emerald-600 dark:text-emerald-400"
                                                                     : fleetStage === "delivery_requested"
-                                                                    ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400"
+                                                                    ? "text-indigo-600 dark:text-indigo-400"
                                                                     : isFleetActive
-                                                                    ? "bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400"
+                                                                    ? "text-sky-600 dark:text-sky-400"
                                                                     : isPartial
-                                                                    ? "bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400"
-                                                                    : "bg-[#f0f4f9] dark:bg-[#14151c] text-slate-600 dark:text-slate-300"
+                                                                    ? "text-amber-600 dark:text-amber-400"
+                                                                    : "text-pink-600 dark:text-pink-400"
                                                             }`}
                                                         >
                                                             {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : isFleetActive ? <Truck className="w-4 h-4" /> : isPartial ? <AlertTriangle className="w-4 h-4" /> : <Send className="w-4 h-4" />}
@@ -787,7 +805,7 @@ export function IssueRequestsTab({
                                                     </div>
                                                 </td>
 
-                                                <td data-label="Department" className="py-3">
+                                                <td data-label="Department" className="px-4 py-3.5 align-middle">
                                                     <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                                                         <Building2 className="w-3.5 h-3.5 text-pink-500 shrink-0" />
                                                         <span>{req.department || "General Operations"}</span>
@@ -798,30 +816,28 @@ export function IssueRequestsTab({
                                                     </div>
                                                 </td>
 
-                                                <td data-label="Items" className="py-3">
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className="font-bold text-slate-700 dark:text-slate-300">
-                                                            {activeList.length} {activeList.length === 1 ? "item" : "items"}
-                                                            {approvedItemsCount > 0 && approvedItemsCount < itemsList.length ? ` (${itemsList.length} req)` : ""}
-                                                        </span>
-                                                    </div>
+                                                <td data-label="Items" className="px-4 py-3.5 align-middle">
+                                                    <span className={`${NEU_PILL_INSET} px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center whitespace-nowrap`}>
+                                                        {activeList.length} {activeList.length === 1 ? "item" : "items"}
+                                                        {approvedItemsCount > 0 && approvedItemsCount < itemsList.length ? ` (${itemsList.length} req)` : ""}
+                                                    </span>
                                                 </td>
 
-                                                <td data-label="Stock Readiness" className="py-3">
+                                                <td data-label="Stock Readiness" className="px-4 py-3.5 align-middle whitespace-nowrap">
                                                     {isCompleted ? (
-                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 border border-emerald-200 dark:border-emerald-800/40 inline-flex items-center gap-1">
-                                                            <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                                                        <span className={`${NEU_PILL_INSET} px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1.5`}>
+                                                            <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
                                                             <span>All Fulfilled</span>
                                                         </span>
                                                     ) : isFleetActive ? (
                                                         <span
-                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 border ${
+                                                            className={`${NEU_PILL_INSET} px-2.5 py-1 text-[10px] font-bold inline-flex items-center gap-1.5 ${
                                                                 fleetStage === "delivery_requested"
-                                                                    ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/40"
-                                                                    : "bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800/40"
+                                                                    ? "text-indigo-600 dark:text-indigo-400"
+                                                                    : "text-sky-600 dark:text-sky-400"
                                                             }`}
                                                         >
-                                                            <Truck className="w-3 h-3" />
+                                                            <Truck className="w-3 h-3 shrink-0" />
                                                             <span>
                                                                 {fleetStage === "delivery_requested"
                                                                     ? "Reserved for Fleet"
@@ -830,69 +846,96 @@ export function IssueRequestsTab({
                                                         </span>
                                                     ) : isPartial ? (
                                                         <span
-                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                                            className={`${NEU_PILL_INSET} px-2.5 py-1 text-[10px] font-extrabold inline-flex items-center gap-1.5 ${
                                                                 hasStockForRemaining
-                                                                    ? "bg-amber-500 text-white shadow-xs"
-                                                                    : "bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300/50"
+                                                                    ? "text-amber-600 dark:text-amber-400"
+                                                                    : "text-amber-700 dark:text-amber-300"
                                                             }`}
                                                         >
-                                                            {hasStockForRemaining
-                                                                ? `Restocked (${totalAvailForDeficit} Ready)`
-                                                                : `Awaiting (${totalDeficitQty} Deficit)`}
+                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${hasStockForRemaining ? "bg-amber-500" : "bg-amber-400"}`} />
+                                                            <span>
+                                                                {hasStockForRemaining
+                                                                    ? `Restocked (${totalAvailForDeficit} Ready)`
+                                                                    : `Awaiting (${totalDeficitQty} Deficit)`}
+                                                            </span>
                                                         </span>
                                                     ) : (
                                                         <span
-                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                                            className={`${NEU_PILL_INSET} px-2.5 py-1 text-[10px] font-extrabold inline-flex items-center gap-1.5 ${
                                                                 isAllAvailable
-                                                                    ? "bg-pink-50 dark:bg-pink-950/40 text-pink-600 border border-pink-200 dark:border-pink-800/40"
+                                                                    ? "text-pink-600 dark:text-pink-400"
                                                                     : isPartialAvailable
-                                                                    ? "bg-amber-50 dark:bg-amber-950/40 text-amber-600 border border-amber-200 dark:border-amber-800/40"
-                                                                    : "bg-red-50 dark:bg-red-950/40 text-red-600 border border-red-200 dark:border-red-800/40"
+                                                                    ? "text-amber-600 dark:text-amber-400"
+                                                                    : "text-rose-600 dark:text-rose-400"
                                                             }`}
                                                         >
-                                                            {isAllAvailable ? (
-                                                                `In Stock (${targetFullCount}/${activeList.length})`
-                                                            ) : isPartialAvailable ? (
-                                                                `Partial (${targetFullCount}/${activeList.length})`
-                                                            ) : (
-                                                                `0/${activeList.length} In Stock`
-                                                            )}
+                                                            <span
+                                                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                                    isAllAvailable
+                                                                        ? "bg-pink-500"
+                                                                        : isPartialAvailable
+                                                                        ? "bg-amber-500"
+                                                                        : "bg-rose-500"
+                                                                }`}
+                                                            />
+                                                            <span>
+                                                                {isAllAvailable
+                                                                    ? `In Stock (${targetFullCount}/${activeList.length})`
+                                                                    : isPartialAvailable
+                                                                    ? `Partial (${targetFullCount}/${activeList.length})`
+                                                                    : `0/${activeList.length} In Stock`}
+                                                            </span>
                                                         </span>
                                                     )}
                                                 </td>
 
-                                                <td data-label="Status" className="py-3">
+                                                <td data-label="Status" className="px-4 py-3.5 align-middle whitespace-nowrap">
                                                     <span
-                                                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                                                        className={`${NEU_PILL_RAISED} px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap ${
                                                             isCompleted
-                                                                ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40"
+                                                                ? "text-emerald-600 dark:text-emerald-400"
                                                                 : fleetStage === "delivery_requested"
-                                                                ? "bg-indigo-600 text-white"
+                                                                ? "text-indigo-600 dark:text-indigo-400"
                                                                 : isFleetActive
-                                                                ? "bg-sky-600 text-white"
+                                                                ? "text-sky-600 dark:text-sky-400"
                                                                 : isPartial
-                                                                ? "bg-amber-500 text-white"
-                                                                : "bg-pink-500 text-white"
+                                                                ? "text-amber-600 dark:text-amber-400"
+                                                                : "text-pink-600 dark:text-pink-400"
                                                         }`}
                                                     >
-                                                        {isCompleted
-                                                            ? "Released"
-                                                            : fleetStage === "delivery_requested"
-                                                            ? "Delivery Requested"
-                                                            : fleetStage === "on_the_way"
-                                                            ? "On the Way"
-                                                            : fleetStage === "picked_up"
-                                                            ? "Picked Up"
-                                                            : isPartial
-                                                            ? "Partially Released"
-                                                            : approvedItemsCount > 0
-                                                            ? "Approved"
-                                                            : "Ready to Issue"}
+                                                        <span
+                                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                                isCompleted
+                                                                    ? "bg-emerald-500"
+                                                                    : fleetStage === "delivery_requested"
+                                                                    ? "bg-indigo-500"
+                                                                    : isFleetActive
+                                                                    ? "bg-sky-500"
+                                                                    : isPartial
+                                                                    ? "bg-amber-500"
+                                                                    : "bg-pink-500"
+                                                            }`}
+                                                        />
+                                                        <span>
+                                                            {isCompleted
+                                                                ? "Released"
+                                                                : fleetStage === "delivery_requested"
+                                                                ? "Delivery Requested"
+                                                                : fleetStage === "on_the_way"
+                                                                ? "On the Way"
+                                                                : fleetStage === "picked_up"
+                                                                ? "Picked Up"
+                                                                : isPartial
+                                                                ? "Partially Released"
+                                                                : approvedItemsCount > 0
+                                                                ? "Approved"
+                                                                : "Ready to Issue"}
+                                                        </span>
                                                     </span>
                                                 </td>
 
-                                                <td data-label="Actions" className="py-3 text-right">
-                                                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                                <td data-label="Actions" className="px-4 py-3.5 !text-right align-middle whitespace-nowrap">
+                                                    <div className="inline-flex items-center justify-end gap-2 flex-wrap sm:flex-nowrap">
                                                         <button
                                                             type="button"
                                                             onClick={() => {
@@ -912,29 +955,29 @@ export function IssueRequestsTab({
                                                                     : req;
                                                                 setSelectedRequestForView(enrichedReq);
                                                             }}
-                                                            className="px-2.5 py-1.5 rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] hover:bg-[#e1e7f0] dark:hover:bg-[#1c1d27] text-pink-600 dark:text-pink-400 text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border border-pink-200/60 dark:border-pink-900/40 active:scale-95"
+                                                            className={NEU_ACTION_BTN}
                                                             title="View Full Requisition Details"
                                                         >
-                                                            <Eye className="w-3 h-3" />
+                                                            <Eye className="w-3 h-3 text-pink-500 shrink-0" />
                                                             <span>View</span>
                                                         </button>
 
                                                         {isCompleted ? (
                                                             <span
-                                                                className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold border border-emerald-200 dark:border-emerald-800/40 flex items-center gap-1"
+                                                                className={`${NEU_ACTION_STATUS_INSET} text-emerald-600 dark:text-emerald-400`}
                                                                 title="Supplies have already been completely issued to department"
                                                             >
-                                                                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                                                                <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
                                                                 <span>Released</span>
                                                             </span>
                                                         ) : isFleetActive && !isPartialAvailable ? (
                                                             <button
                                                                 type="button"
                                                                 disabled
-                                                                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 border cursor-not-allowed opacity-75 ${
+                                                                className={`${NEU_ACTION_STATUS_INSET} cursor-not-allowed opacity-85 ${
                                                                     fleetStage === "delivery_requested"
-                                                                        ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/40"
-                                                                        : "bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800/40"
+                                                                        ? "text-indigo-600 dark:text-indigo-400"
+                                                                        : "text-sky-600 dark:text-sky-400"
                                                                 }`}
                                                                 title={
                                                                     fleetStage === "delivery_requested"
@@ -942,7 +985,7 @@ export function IssueRequestsTab({
                                                                         : "Direct warehouse issue is disabled while Fleet delivery is in transit (stock already deducted)."
                                                                 }
                                                             >
-                                                                <Truck className="w-3 h-3" />
+                                                                <Truck className="w-3 h-3 shrink-0" />
                                                                 <span>
                                                                     {fleetStage === "delivery_requested"
                                                                         ? "Fleet Requested"
@@ -956,18 +999,18 @@ export function IssueRequestsTab({
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleOpenIssueModal(req)}
-                                                                    className="px-3 py-1.5 rounded-xl bg-pink-500 hover:bg-pink-600 text-white text-[11px] font-bold shadow-xs active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+                                                                    className={NEU_ACTION_PRIMARY}
                                                                     title={`Issue restocked supplies (${totalAvailForDeficit} ready)`}
                                                                 >
-                                                                    <ArrowUpFromLine className="w-3 h-3" />
+                                                                    <ArrowUpFromLine className="w-3 h-3 shrink-0" />
                                                                     <span>Issue Remaining ({totalAvailForDeficit}/{totalDeficitQty})</span>
                                                                 </button>
                                                             ) : (
                                                                 <span
-                                                                    className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 text-[11px] font-bold border border-amber-200 dark:border-amber-800/40 flex items-center gap-1"
+                                                                    className={`${NEU_ACTION_STATUS_INSET} text-amber-600 dark:text-amber-400`}
                                                                     title={`Remaining unfulfilled deficit: ${totalDeficitQty}. Waiting for warehouse inventory restock from procurement.`}
                                                                 >
-                                                                    <AlertTriangle className="w-3 h-3 text-amber-500" />
+                                                                    <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
                                                                     <span>Awaiting Stock ({totalDeficitQty})</span>
                                                                 </span>
                                                             )
@@ -975,9 +1018,9 @@ export function IssueRequestsTab({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleOpenIssueModal(req)}
-                                                                className="px-3 py-1.5 rounded-xl bg-pink-500 hover:bg-pink-600 text-white text-[11px] font-bold shadow-xs active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+                                                                className={NEU_ACTION_PRIMARY}
                                                             >
-                                                                <ArrowUpFromLine className="w-3 h-3" />
+                                                                <ArrowUpFromLine className="w-3 h-3 shrink-0" />
                                                                 <span>Issue Supplies</span>
                                                             </button>
                                                         )}
@@ -990,13 +1033,14 @@ export function IssueRequestsTab({
                                 })}
                             </tbody>
                         </table>
+                        </div>
                     </div>
                 )}
 
                 {/* Pagination Controls */}
                 {filteredRequests.length > 0 && (
-                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 px-1 border-t border-slate-200/50 dark:border-white/[0.05] mt-4">
-                        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 px-1 mt-4">
+                        <p className={`${NEU_PILL_INSET} px-3.5 py-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium`}>
                             Showing <span className="font-bold text-slate-800 dark:text-slate-200">{(currentPage - 1) * pageSize + 1}</span> to{" "}
                             <span className="font-bold text-slate-800 dark:text-slate-200">{Math.min(currentPage * pageSize, filteredRequests.length)}</span> of{" "}
                             <span className="font-bold text-slate-800 dark:text-slate-200">{filteredRequests.length}</span> requisitions

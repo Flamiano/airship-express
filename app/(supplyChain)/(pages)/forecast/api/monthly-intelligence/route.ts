@@ -343,7 +343,7 @@ export async function POST(request: NextRequest) {
             const category = item.category || "General";
             categoryCounts[category] = (categoryCounts[category] || 0) + 1;
 
-            const isLowOrOut = item.status === "low-stock" || item.status === "out-of-stock" || curStock <= minStock;
+            const isLowOrOut = curStock <= 0 || (minStock > 0 && curStock <= minStock);
 
             // Fast-depleting equipment / critical stock
             if (isLowOrOut) {

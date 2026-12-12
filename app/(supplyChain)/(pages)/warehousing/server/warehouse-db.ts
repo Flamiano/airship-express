@@ -196,8 +196,8 @@ export async function restoreDamageIncidentStockInDB(
     if (invItem) {
         const prevStock = Number(invItem.current_stock) || 0;
         newStock = prevStock + qtyToRestore;
-        const minStock = Number(invItem.minimum_stock) || 0;
-        const newStatus = newStock === 0 ? "out-of-stock" : newStock <= minStock ? "low-stock" : "available";
+        const minStock = Math.max(0, Number(invItem.minimum_stock) || 0);
+        const newStatus = newStock <= 0 ? "out-of-stock" : (minStock > 0 && newStock <= minStock) ? "low-stock" : "available";
 
         // Update inventory_items
         await supabaseWarehouseDb
@@ -303,8 +303,8 @@ export async function writeOffDamageIncidentStockInDB(
         if (invItem) {
             const curStock = Number(invItem.current_stock) || 0;
             const newStock = Math.max(0, curStock - qtyToDeduct);
-            const minStock = Number(invItem.minimum_stock) || 0;
-            const newStatus = newStock === 0 ? "out-of-stock" : newStock <= minStock ? "low-stock" : "available";
+            const minStock = Math.max(0, Number(invItem.minimum_stock) || 0);
+            const newStatus = newStock <= 0 ? "out-of-stock" : (minStock > 0 && newStock <= minStock) ? "low-stock" : "available";
 
             await supabaseWarehouseDb
                 .from("inventory_items")

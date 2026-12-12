@@ -19,6 +19,7 @@ import { NEU_CARD, NEU_INSET, NEU_BTN, getRequestStatusBucket } from '../types';
 interface MyRequestsTableProps {
     departmentLabel: string;
     isDataLoading: boolean;
+    isRealtimeLive?: boolean;
     searchQuery: string;
     onSearchChange: (val: string) => void;
     statusFilter: 'all' | 'pending' | 'po_created' | 'rejected' | 'completed';
@@ -36,6 +37,7 @@ interface MyRequestsTableProps {
 export const MyRequestsTable = memo(function MyRequestsTable({
     departmentLabel,
     isDataLoading,
+    isRealtimeLive = false,
     searchQuery,
     onSearchChange,
     statusFilter,
@@ -60,14 +62,25 @@ export const MyRequestsTable = memo(function MyRequestsTable({
                         Track who requested items, department, and live fulfillment status ({departmentLabel})
                     </p>
                 </div>
-                <button
-                    type="button"
-                    onClick={onRefresh}
-                    className={`${NEU_BTN} px-3.5 py-2 rounded-2xl text-xs font-bold flex items-center gap-1.5 cursor-pointer self-start md:self-auto`}
-                >
-                    <RefreshCw className={`w-3.5 h-3.5 text-pink-600 ${isDataLoading ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
-                </button>
+                <div className="flex items-center gap-2 self-start md:self-auto">
+                    {isRealtimeLive && (
+                        <span
+                            className={`${NEU_INSET} inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl text-[11px] font-bold text-emerald-600 dark:text-emerald-400`}
+                            title="Realtime updates active"
+                        >
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>Live</span>
+                        </span>
+                    )}
+                    <button
+                        type="button"
+                        onClick={onRefresh}
+                        className={`${NEU_BTN} px-3.5 py-2 rounded-2xl text-xs font-bold flex items-center gap-1.5 cursor-pointer`}
+                    >
+                        <RefreshCw className={`w-3.5 h-3.5 text-pink-600 ${isDataLoading ? 'animate-spin' : ''}`} />
+                        <span>Refresh</span>
+                    </button>
+                </div>
             </div>
 
             {/* Search Bar & Status Filter Pills */}

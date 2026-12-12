@@ -4,6 +4,7 @@
 
 import { useState, memo } from 'react';
 import { InventoryItem } from '../../types';
+import { calculateItemStatus } from '../../utils/helpers';
 import { sanitizeSearch } from '../../../../components/global/sanitize';
 import { Pagination } from '../../../../components/global/pagination';
 import { TableContentLoader } from '../../../../components/global/Loader';
@@ -104,8 +105,8 @@ export const InventoryTab = memo(function InventoryTab({
         <div className="space-y-6">
             <StatsCards
                 totalItems={stats?.totalItems ?? totalItems}
-                lowStockItems={stats?.lowStock ?? items.filter(i => i.status === 'low-stock').length}
-                outOfStockItems={stats?.outOfStock ?? items.filter(i => i.status === 'out-of-stock').length}
+                lowStockItems={stats?.lowStock ?? items.filter(i => calculateItemStatus(i.current_stock, i.minimum_stock) === 'low-stock').length}
+                outOfStockItems={stats?.outOfStock ?? items.filter(i => calculateItemStatus(i.current_stock, i.minimum_stock) === 'out-of-stock').length}
                 availableItems={stats?.totalItems !== undefined
                     ? Math.max(0, (stats.totalItems || 0) - (stats.lowStock || 0) - (stats.outOfStock || 0))
                     : undefined}
@@ -381,7 +382,7 @@ export const InventoryTab = memo(function InventoryTab({
                                                 {item.current_stock} {item.unit}
                                             </span>
                                             <span className="text-[10px] text-slate-400 dark:text-slate-500 ml-1.5 font-sans">
-                                                (Min: {item.minimum_stock || 10})
+                                                (Min: {Number(item.minimum_stock) || 0})
                                             </span>
                                         </td>
 
@@ -402,23 +403,28 @@ export const InventoryTab = memo(function InventoryTab({
 
                                         {/* stock status */}
                                         <td data-label="Status" className="px-3.5 py-3 whitespace-nowrap">
-                                            <StatusBadge
-                                                tone={
-                                                    item.status === 'available'
-                                                        ? 'emerald'
-                                                        : item.status === 'low-stock'
-                                                            ? 'amber'
-                                                            : 'rose'
-                                                }
-                                                dot
-                                                size="xs"
-                                            >
-                                                {item.status === 'available'
-                                                    ? 'Available'
-                                                    : item.status === 'low-stock'
-                                                        ? 'Low Stock'
-                                                        : 'Out of Stock'}
-                                            </StatusBadge>
+                                            {(() => {
+                                                const computedStatus = calculateItemStatus(item.current_stock, item.minimum_stock);
+                                                return (
+                                                    <StatusBadge
+                                                        tone={
+                                                            computedStatus === 'available'
+                                                                ? 'emerald'
+                                                                : computedStatus === 'low-stock'
+                                                                    ? 'amber'
+                                                                    : 'rose'
+                                                        }
+                                                        dot
+                                                        size="xs"
+                                                    >
+                                                        {computedStatus === 'available'
+                                                            ? 'Available'
+                                                            : computedStatus === 'low-stock'
+                                                                ? 'Low Stock'
+                                                                : 'Out of Stock'}
+                                                    </StatusBadge>
+                                                );
+                                            })()}
                                         </td>
 
                                         {/* po */}

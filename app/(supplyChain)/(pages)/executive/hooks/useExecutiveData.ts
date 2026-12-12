@@ -501,7 +501,11 @@ export function useExecutiveData() {
             const pendingInboundOrders = purchaseOrders.filter(po => po.status !== 'Cancelled' && po.status !== 'Delivered').length;
             const sortingParcels = parcels.filter(p => p.status === 'sorting').length;
             const deliveredParcels = parcels.filter(p => p.status === 'delivered').length;
-            const anomaliesCount = inventory.filter(i => i.current_stock <= i.minimum_stock).length;
+            const anomaliesCount = inventory.filter(i => {
+                const cur = Number(i.current_stock) || 0;
+                const min = Math.max(0, Number(i.minimum_stock) || 0);
+                return cur <= 0 || (min > 0 && cur <= min);
+            }).length;
 
             // procurement summary
             const openPOs = purchaseOrders.filter(po => po.status !== 'Cancelled' && po.status !== 'Delivered').length;

@@ -397,10 +397,10 @@ export async function reportDefectiveItemAction(payload: DefectiveItemSubmission
                 };
                 if (shouldDeductUsableStock) {
                     updateData.current_stock = updatedStock;
-                    const reorderLevel = Number(invItem.reorder_level) || 0;
+                    const minStock = Math.max(0, Number(invItem.minimum_stock) || 0);
                     if (updatedStock <= 0) {
                         updateData.status = 'out-of-stock';
-                    } else if (updatedStock <= reorderLevel) {
+                    } else if (minStock > 0 && updatedStock <= minStock) {
                         updateData.status = 'low-stock';
                     } else {
                         updateData.status = 'available';

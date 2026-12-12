@@ -62,7 +62,9 @@ export const getStatusLabel = (status: string) => {
 };
 
 export const calculateItemStatus = (currentStock: number, minimumStock: number): 'available' | 'low-stock' | 'out-of-stock' => {
-    if (currentStock <= 0) return 'out-of-stock';
-    if (currentStock < minimumStock) return 'low-stock';
+    const stock = Number(currentStock) || 0;
+    const min = Math.max(0, Number(minimumStock) || 0);
+    if (stock <= 0) return 'out-of-stock';
+    if (min > 0 && stock <= min) return 'low-stock';
     return 'available';
 };

@@ -353,11 +353,11 @@ export async function deductStockForRequest(
             const actualDeducted =
                 params.mode === 'fleet' ? Math.min(curStock, qtyToIssue) : qtyToIssue;
             const newStock = Math.max(0, curStock - qtyToIssue);
-            const minStock = Number(matchedInv.minimum_stock) || 0;
+            const minStock = Math.max(0, Number(matchedInv.minimum_stock) || 0);
             const newStatus =
-                newStock === 0
+                newStock <= 0
                     ? 'out-of-stock'
-                    : newStock <= minStock
+                    : minStock > 0 && newStock <= minStock
                       ? 'low-stock'
                       : 'available';
 

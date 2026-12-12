@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
                     if (stock <= 0) {
                         stockStatus = 'Out of Stock';
                         outOfStockCount++;
-                    } else if (stock <= minStock) {
+                    } else if (minStock > 0 && stock <= minStock) {
                         stockStatus = 'Low Stock';
                         lowStockCount++;
                     }

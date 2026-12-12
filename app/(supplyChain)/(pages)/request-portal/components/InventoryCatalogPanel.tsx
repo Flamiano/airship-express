@@ -15,6 +15,7 @@ import {
 
 interface InventoryCatalogPanelProps {
     isDataLoading: boolean;
+    isRealtimeLive?: boolean;
     searchQuery: string;
     onSearchChange: (val: string) => void;
     categoryFilter: string;
@@ -35,6 +36,7 @@ interface InventoryCatalogPanelProps {
 
 export const InventoryCatalogPanel = memo(function InventoryCatalogPanel({
     isDataLoading,
+    isRealtimeLive = false,
     searchQuery,
     onSearchChange,
     categoryFilter,
@@ -127,6 +129,15 @@ export const InventoryCatalogPanel = memo(function InventoryCatalogPanel({
                         ))}
                     </div>
                     <div className="flex items-center gap-2.5">
+                        {isRealtimeLive && (
+                            <span
+                                className={`${NEU_INSET} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold text-emerald-600 dark:text-emerald-400`}
+                                title="Realtime inventory updates active"
+                            >
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                <span>Live</span>
+                            </span>
+                        )}
                         <span className="text-[11px] font-semibold text-slate-500">
                             {filteredItems.length} item{filteredItems.length === 1 ? '' : 's'} found
                         </span>

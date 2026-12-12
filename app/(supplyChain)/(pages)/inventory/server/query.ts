@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 import { isRateLimited } from '../../../components/global/rateLimit';
 import { sanitizeSearch } from '../../../components/global/sanitize';
 import { evaluateItemMatch } from '../utils/itemMatching';
+import { calculateItemStatus } from '../utils/helpers';
 import { logStockMovement } from './stock-movements';
 import { deductStockForRequest } from '../../../lib/services/stockDeduction';
 import {
@@ -581,25 +582,45 @@ export async function fetchInventoryItems(params: {
         if (category !== 'all') {
             query = query.eq('category', category);
         }
+
+        let pagedRows: any[] = [];
+        let totalCount = 0;
+
         if (status !== 'all') {
-            query = query.eq('status', status);
+            const { data: allMatchedRows, error } = await query.order('item_name');
+            if (error)
+                throw error;
+            const normalizedRows = (allMatchedRows || []).map((item: any) => ({
+                ...item,
+                status: calculateItemStatus(item.current_stock, item.minimum_stock),
+            }));
+            const filteredRows = normalizedRows.filter((item: any) => item.status === status);
+            totalCount = filteredRows.length;
+            pagedRows = filteredRows.slice(from, to + 1);
+        } else {
+            const { data, count, error } = await query
+                .order('item_name')
+                .range(from, to);
+            if (error)
+                throw error;
+            totalCount = count || 0;
+            pagedRows = (data || []).map((item: any) => ({
+                ...item,
+                status: calculateItemStatus(item.current_stock, item.minimum_stock),
+            }));
         }
-        const { data, count: totalCount, error } = await query
-            .order('item_name')
-            .range(from, to);
-        if (error)
-            throw error;
+
         // enrich items with latest po / poi and pr tracking
-        const itemsWithPo = await attachLatestPOToItems(data || []);
+        const itemsWithPo = await attachLatestPOToItems(pagedRows);
         const enrichedItems = await attachForceUpdateDetails(itemsWithPo);
         return {
             success: true,
             data: {
                 items: enrichedItems,
-                totalItems: totalCount || 0,
+                totalItems: totalCount,
                 page,
                 limit,
-                totalPages: Math.ceil((totalCount || 0) / limit),
+                totalPages: Math.ceil(totalCount / limit),
             },
             status: 200,
         };
@@ -660,48 +681,45 @@ export async function fetchDashboardStats() {
                 status: 429,
             };
         }
-        const { count: totalItems, error: totalError } = await supabase
+        const { data: allItems, error: itemsError } = await supabase
             .from('inventory_items')
-            .select('*', { count: 'exact', head: true });
-        if (totalError)
-            throw totalError;
-        const { count: lowStock, error: lowError } = await supabase
-            .from('inventory_items')
-            .select('*', { count: 'exact', head: true })
-            .eq('status', 'low-stock');
-        if (lowError)
-            throw lowError;
-        const { count: outOfStock, error: outError } = await supabase
-            .from('inventory_items')
-            .select('*', { count: 'exact', head: true })
-            .eq('status', 'out-of-stock');
-        if (outError)
-            throw outError;
-        const { data: categoryData, error: categoryError } = await supabase
-            .from('inventory_items')
-            .select('category', { count: 'exact' });
-        if (categoryError)
-            throw categoryError;
+            .select('id, item_name, category, current_stock, minimum_stock, unit, status');
+        if (itemsError)
+            throw itemsError;
+
+        const rows = allItems || [];
+        const totalItems = rows.length;
+        let lowStock = 0;
+        let outOfStock = 0;
         const categoryCounts: Record<string, number> = {};
-        categoryData?.forEach(item => {
-            categoryCounts[item.category] = (categoryCounts[item.category] || 0) + 1;
+        const alertCandidates: any[] = [];
+
+        rows.forEach(item => {
+            if (item.category) {
+                categoryCounts[item.category] = (categoryCounts[item.category] || 0) + 1;
+            }
+            const computedStatus = calculateItemStatus(item.current_stock, item.minimum_stock);
+            if (computedStatus === 'low-stock') {
+                lowStock++;
+                alertCandidates.push({ ...item, status: computedStatus });
+            } else if (computedStatus === 'out-of-stock') {
+                outOfStock++;
+                alertCandidates.push({ ...item, status: computedStatus });
+            }
         });
-        const { data: lowStockItems, error: lowItemsError } = await supabase
-            .from('inventory_items')
-            .select('id, item_name, current_stock, minimum_stock, unit, status')
-            .in('status', ['low-stock', 'out-of-stock'])
-            .order('current_stock', { ascending: true })
-            .limit(6);
-        if (lowItemsError)
-            throw lowItemsError;
+
+        const lowStockItems = alertCandidates
+            .sort((a, b) => (Number(a.current_stock) || 0) - (Number(b.current_stock) || 0))
+            .slice(0, 6);
+
         return {
             success: true,
             data: {
-                totalItems: totalItems || 0,
-                lowStock: lowStock || 0,
-                outOfStock: outOfStock || 0,
+                totalItems,
+                lowStock,
+                outOfStock,
                 categoryCounts,
-                lowStockItems: lowStockItems || [],
+                lowStockItems,
             },
             status: 200,
         };

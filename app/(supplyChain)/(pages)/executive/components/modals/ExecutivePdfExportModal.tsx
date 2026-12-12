@@ -21,12 +21,12 @@ interface ExecutivePdfExportModalProps {
 }
 
 const TAB_SCOPES: { id: ExecutiveExportScope; label: string; icon: string; desc: string }[] = [
-    { id: 'all', label: 'All Tabs (Master)', icon: 'fa-layer-group', desc: 'Unified briefing across all operational domains' },
-    { id: 'overview', label: 'Overview', icon: 'fa-chart-pie', desc: 'High-level scorecard, daily trends, and quick summaries' },
-    { id: 'operations', label: 'Operations', icon: 'fa-warehouse', desc: 'Warehouse stock, inventory categories, and status distribution' },
-    { id: 'kpis', label: 'KPI Deep Dive', icon: 'fa-tachometer-alt', desc: 'Complete 8-metric scorecard and strategic takeaways' },
-    { id: 'forecast', label: 'Forecast', icon: 'fa-chart-line', desc: '7-day warehouse inbound demand predictions and monthly spend forecast' },
-    { id: 'reports', label: 'Reports / Ledger', icon: 'fa-file-csv', desc: 'Verified warehouse manifests and purchase order audit transactions' },
+    { id: 'all', label: 'All Tabs (Master)', icon: 'fa-layer-group', desc: 'Complete Supply Chain briefing across all operational domains' },
+    { id: 'overview', label: 'Overview', icon: 'fa-chart-pie', desc: 'High-level scorecard, PO spend trend, and pipeline summaries' },
+    { id: 'operations', label: 'Operations', icon: 'fa-warehouse', desc: 'Inventory stock & valuation, low-stock alerts, and quality control' },
+    { id: 'kpis', label: 'KPI Deep Dive', icon: 'fa-tachometer-alt', desc: 'Complete KPI scorecard and strategic executive takeaways' },
+    { id: 'forecast', label: 'Forecast', icon: 'fa-chart-line', desc: 'Inventory valuation, monthly PO spend trend, and replenishment outlook' },
+    { id: 'reports', label: 'Reports / Ledger', icon: 'fa-file-csv', desc: 'Purchase orders, requisitions, inventory audit, and supplier ledger' },
 ];
 
 export default function ExecutivePdfExportModal({
@@ -300,7 +300,7 @@ export default function ExecutivePdfExportModal({
                                 <span>Export Scope Summary:</span>
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Target: <strong>{TAB_SCOPES.find(t => t.id === selectedScope)?.label}</strong> · {data.inventory?.length || 0} inventory items · {data.suppliers?.length || 0} suppliers.
+                                Target: <strong>{TAB_SCOPES.find(t => t.id === selectedScope)?.label}</strong> · {data.inventory?.length || 0} inventory SKUs · {data.purchaseOrders?.length || 0} purchase orders · {data.procurement?.length || 0} requisitions · {data.suppliers?.length || 0} suppliers.
                             </div>
                         </div>
                     </div>

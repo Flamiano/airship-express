@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Chart, DoughnutController, ArcElement, Tooltip, Legend } from 'chart.js';
 import { InventoryItem } from '../../types';
+import { calculateItemStatus } from '../../utils/helpers';
 
 // Guard against multiple registrations during hot-reloads
 let isRegistered = false;
@@ -68,9 +69,9 @@ export function StatusChart({ items, onStatusClick }: StatusChartProps) {
         if (items.length === 0) return;
 
         const statusData = {
-            'Available': items.filter((i) => i.status === 'available').length,
-            'Low Stock': items.filter((i) => i.status === 'low-stock').length,
-            'Out of Stock': items.filter((i) => i.status === 'out-of-stock').length,
+            'Available': items.filter((i) => calculateItemStatus(i.current_stock, i.minimum_stock) === 'available').length,
+            'Low Stock': items.filter((i) => calculateItemStatus(i.current_stock, i.minimum_stock) === 'low-stock').length,
+            'Out of Stock': items.filter((i) => calculateItemStatus(i.current_stock, i.minimum_stock) === 'out-of-stock').length,
         };
 
         const labels = Object.keys(statusData);
@@ -248,7 +249,7 @@ export function StatusChart({ items, onStatusClick }: StatusChartProps) {
                                 Available
                             </span>
                             <span className="font-semibold text-slate-800 dark:text-white">
-                                {items.filter((i) => i.status === 'available').length}
+                                {items.filter((i) => calculateItemStatus(i.current_stock, i.minimum_stock) === 'available').length}
                             </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px]">
@@ -257,7 +258,7 @@ export function StatusChart({ items, onStatusClick }: StatusChartProps) {
                                 Low Stock
                             </span>
                             <span className="font-semibold text-slate-800 dark:text-white">
-                                {items.filter((i) => i.status === 'low-stock').length}
+                                {items.filter((i) => calculateItemStatus(i.current_stock, i.minimum_stock) === 'low-stock').length}
                             </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px]">
@@ -266,7 +267,7 @@ export function StatusChart({ items, onStatusClick }: StatusChartProps) {
                                 Out of Stock
                             </span>
                             <span className="font-semibold text-slate-800 dark:text-white">
-                                {items.filter((i) => i.status === 'out-of-stock').length}
+                                {items.filter((i) => calculateItemStatus(i.current_stock, i.minimum_stock) === 'out-of-stock').length}
                             </span>
                         </div>
                     </div>

@@ -592,12 +592,10 @@ export function calculateGroupedStockShortages({
         }
 
         if (!groupMap.has(canonicalKey)) {
-            const rawStatus = String(invData.invRecord?.status || "").toLowerCase().trim();
-            const isDbShortage = rawStatus === "out-of-stock" || rawStatus === "out_of_stock" || rawStatus === "low-stock" || rawStatus === "low_stock";
-            const isZeroStock = invData.usableStock === 0;
+            const isZeroStock = invData.usableStock <= 0;
             const isBelowMin = invData.minStock > 0 && invData.usableStock <= invData.minStock;
 
-            if (isDbShortage || isZeroStock || isBelowMin) {
+            if (isZeroStock || isBelowMin) {
                 groupMap.set(canonicalKey, {
                     canonicalKey,
                     representativeName: invData.displayName,
@@ -652,22 +650,14 @@ export function calculateGroupedStockShortages({
             }
         }
 
-        // Determine effective minimum stock threshold:
-        // 1. If configured min_stock exists (> 0), honor it as the authoritative threshold.
-        // 2. If official supplier assigned without explicit min_stock, use standard safety buffer (10).
-        // 3. If item is marked low-stock/out-of-stock in warehouse inventory or stock is 0, provide standard buffer (10) so procurement can take action.
-        // 4. Otherwise default to 0.
-        const rawStatus = String(invData?.invRecord?.status || "").toLowerCase().trim();
-        const isWarehouseShortage = rawStatus === "out-of-stock" || rawStatus === "out_of_stock" || rawStatus === "low-stock" || rawStatus === "low_stock" || usableStock === 0;
-
-        let effectiveMinStock = 0;
-        if (invData?.configuredMinStock && invData.configuredMinStock > 0) {
-            effectiveMinStock = invData.configuredMinStock;
-        } else if (hasOfficialSupplier || isWarehouseShortage) {
-            effectiveMinStock = 10;
-        } else {
-            effectiveMinStock = 0;
-        }
+        // Determine effective minimum stock threshold strictly from configured minimum_stock (> 0).
+        const effectiveMinStock =
+            invData?.configuredMinStock && invData.configuredMinStock > 0
+                ? invData.configuredMinStock
+                : 0;
+        const isWarehouseShortage =
+            usableStock <= 0 ||
+            (effectiveMinStock > 0 && usableStock <= effectiveMinStock);
 
         const poCoverageEntry = activePoCoverageMap.get(canonicalKey);
         const activePoCoverage = poCoverageEntry ? poCoverageEntry.activeCoverageQty : 0;
@@ -691,17 +681,17 @@ export function calculateGroupedStockShortages({
                 replenishmentBuffer = 0;
             } else {
                 // Immediate shortage exists
-                replenishmentBuffer = (hasOfficialSupplier || isWarehouseShortage) ? effectiveMinStock : 0;
+                replenishmentBuffer = effectiveMinStock > 0 ? effectiveMinStock : 0;
                 grossRequirement = immediateShortage + replenishmentBuffer;
             }
         } else {
-            // No demand: warehouse stock replenishment (low-stock or out-of-stock items)
+            // No demand: warehouse stock replenishment (only when below configured minimum_stock > 0, or genuinely 0 stock)
             if (effectiveMinStock > 0 && usableStock < effectiveMinStock) {
                 replenishmentBuffer = Math.max(0, effectiveMinStock - usableStock);
                 grossRequirement = replenishmentBuffer;
-            } else if (isWarehouseShortage) {
-                replenishmentBuffer = Math.max(1, (effectiveMinStock || 10) - usableStock);
-                grossRequirement = replenishmentBuffer;
+            } else if (usableStock <= 0) {
+                replenishmentBuffer = 1;
+                grossRequirement = 1;
             } else {
                 grossRequirement = 0;
                 replenishmentBuffer = 0;
@@ -815,10 +805,12 @@ export function calculateGroupedStockShortages({
             ? [officialSupplier.name] 
             : matchingCategorySuppliers.map((s: any) => s.name || s.company_name).filter(Boolean);
 
-        const status: 'available' | 'low-stock' | 'out-of-stock' = 
-            usableStock === 0 || rawStatus === "out-of-stock" || rawStatus === "out_of_stock"
+        const status: 'available' | 'low-stock' | 'out-of-stock' =
+            usableStock <= 0
                 ? "out-of-stock"
-                : "low-stock";
+                : effectiveMinStock > 0 && usableStock <= effectiveMinStock
+                    ? "low-stock"
+                    : "available";
 
         const rowItem: StockShortageItem = {
             id: `grouped_${canonicalKey}`,

@@ -43,9 +43,9 @@ export interface RequestCartItem {
 
 export function getAvailability(item: InventoryItem): 'in_stock' | 'low_stock' | 'out_of_stock' {
     const stock = Number(item.current_stock || 0);
-    const min = Number(item.minimum_stock || 0);
-    if (stock <= 0 || (item.status || '').toLowerCase() === 'out of stock') return 'out_of_stock';
-    if (stock <= min || (item.status || '').toLowerCase() === 'low stock') return 'low_stock';
+    const min = Math.max(0, Number(item.minimum_stock || 0));
+    if (stock <= 0) return 'out_of_stock';
+    if (min > 0 && stock <= min) return 'low_stock';
     return 'in_stock';
 }
 

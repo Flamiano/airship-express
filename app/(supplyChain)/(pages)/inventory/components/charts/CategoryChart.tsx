@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
 import { InventoryItem } from '../../types';
+import { calculateItemStatus } from '../../utils/helpers';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 
 // Guard against duplicate registrations during Next.js Hot Reloads
@@ -63,9 +64,8 @@ function buildCategoryData(items: InventoryItem[]): Record<string, CategoryStats
             bucket.totalValue += item.current_stock * item.purchase_price;
         }
 
-        if (item.status === 'available' || item.status === 'low-stock' || item.status === 'out-of-stock') {
-            bucket.statusCounts[item.status] += 1;
-        }
+        const computedStatus = calculateItemStatus(item.current_stock, item.minimum_stock);
+        bucket.statusCounts[computedStatus] += 1;
     }
 
     return data;
@@ -476,10 +476,11 @@ function CategoryTooltipContent({
                     </div>
                     <div className="space-y-1 max-h-[110px] overflow-y-auto scrollbar-hide">
                         {topItems.map((item) => {
+                            const computedStatus = calculateItemStatus(item.current_stock, item.minimum_stock);
                             const statusDot =
-                                item.status === 'available'
+                                computedStatus === 'available'
                                     ? 'bg-emerald-500'
-                                    : item.status === 'low-stock'
+                                    : computedStatus === 'low-stock'
                                         ? 'bg-amber-500'
                                         : 'bg-rose-500';
 

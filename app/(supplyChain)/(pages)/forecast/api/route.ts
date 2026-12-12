@@ -919,7 +919,7 @@ export async function GET(request: NextRequest) {
             let stockStatus: 'Out of Stock' | 'Low Stock' | 'Adequate Stock' = 'Adequate Stock';
             if (availableStock <= 0) {
                 stockStatus = 'Out of Stock';
-            } else if (availableStock <= minimumStock) {
+            } else if (minimumStock > 0 && availableStock <= minimumStock) {
                 stockStatus = 'Low Stock';
             }
 

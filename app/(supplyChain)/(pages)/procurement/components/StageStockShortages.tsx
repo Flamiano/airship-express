@@ -105,7 +105,7 @@ export function StageStockShortages({
         }).length;
         const lowStockCount = shortages.filter((s) => {
             const stock = s.usable_stock !== undefined ? s.usable_stock : s.current_stock;
-            return stock > 0 && (stock <= s.minimum_stock || s.status === "low-stock");
+            return stock > 0 && ((s.minimum_stock > 0 && stock <= s.minimum_stock) || s.status === "low-stock");
         }).length;
         const totalShortageCost = shortages.reduce((sum, s) => {
             const hasAnySupplier = Boolean(

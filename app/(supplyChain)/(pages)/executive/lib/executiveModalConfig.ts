@@ -67,7 +67,11 @@ export function buildExecutiveModalConfig(
 
     if (reportType === 'parcels' || reportType === 'warehouse') {
         const totalStock = inventory.reduce((acc, i) => acc + (Number(i.current_stock) || 0), 0);
-        const lowStockCount = inventory.filter(i => (Number(i.current_stock) || 0) <= (Number(i.minimum_stock) || 0)).length;
+        const lowStockCount = inventory.filter(i => {
+            const cur = Number(i.current_stock) || 0;
+            const min = Math.max(0, Number(i.minimum_stock) || 0);
+            return cur <= 0 || (min > 0 && cur <= min);
+        }).length;
 
         return {
             title: "Warehouse Inbound & Storage Manifest",
@@ -85,15 +89,17 @@ export function buildExecutiveModalConfig(
             maxDisplayCount: 10,
             items: inventory.map((i, idx) => {
                 const cur = Number(i.current_stock) || 0;
-                const min = Number(i.minimum_stock) || 0;
-                const isLow = cur <= min;
+                const min = Math.max(0, Number(i.minimum_stock) || 0);
+                const isOut = cur <= 0;
+                const isLow = !isOut && min > 0 && cur <= min;
+                const isAlert = isOut || isLow;
                 return {
                     title: i.item_name || `Item #${i.id || idx + 1}`,
                     subtitle: `SKU: ${i.item_code || 'N/A'} | Category: ${i.category || 'General'} | Bin: ${i.storage_location || 'Main Storage'}`,
                     value: `${cur} units`,
                     icon: "fa-boxes-stacked",
-                    badge: isLow ? 'Low Stock' : 'In Stock',
-                    badgeColor: isLow
+                    badge: isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock',
+                    badgeColor: isAlert
                         ? "bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300"
                         : "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300",
                     category: i.category || 'warehouse',
@@ -120,19 +126,25 @@ export function buildExecutiveModalConfig(
             description: "Complete inventory catalog audit listing current stock, minimum safety limits, and replenishment statuses.",
             metrics: [
                 { label: "Total SKUs", value: inventory.length, sublabel: "Catalogued", color: "text-amber-600 dark:text-amber-400" },
-                { label: "Low Stock Items", value: inventory.filter(i => (Number(i.current_stock) || 0) <= (Number(i.minimum_stock) || 0)).length, sublabel: "Restock required", color: "text-rose-600 dark:text-rose-400" },
+                { label: "Low Stock Items", value: inventory.filter(i => {
+                    const cur = Number(i.current_stock) || 0;
+                    const min = Math.max(0, Number(i.minimum_stock) || 0);
+                    return cur <= 0 || (min > 0 && cur <= min);
+                }).length, sublabel: "Restock required", color: "text-rose-600 dark:text-rose-400" },
             ],
             items: inventory.map((item) => {
                 const cur = Number(item.current_stock) || 0;
-                const min = Number(item.minimum_stock) || 0;
-                const isLow = cur <= min;
+                const min = Math.max(0, Number(item.minimum_stock) || 0);
+                const isOut = cur <= 0;
+                const isLow = !isOut && min > 0 && cur <= min;
+                const isAlert = isOut || isLow;
                 return {
                     title: item.item_name || 'Inventory SKU',
                     subtitle: `SKU Code: ${item.item_code || 'N/A'} | Category: ${item.category || 'General'} | Stock: ${cur} / Min: ${min}`,
                     value: `${cur} units`,
                     icon: "fa-boxes-stacked",
-                    badge: isLow ? 'Low Stock' : 'In Stock',
-                    badgeColor: isLow ? "bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/40" : "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/40",
+                    badge: isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock',
+                    badgeColor: isAlert ? "bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/40" : "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/40",
                 };
             }),
             onDownload: () => {
