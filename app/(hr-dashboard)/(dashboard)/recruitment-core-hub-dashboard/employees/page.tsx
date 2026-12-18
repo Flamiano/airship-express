@@ -20,6 +20,8 @@ type Employee = {
   status: string;
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
+  license_expiry_date: string | null;
+  medical_cert_expiry_date: string | null;
   created_at: string;
   updated_at: string;
   manager_id: string | null;
@@ -68,6 +70,8 @@ export default function EmployeesPage() {
           status,
           emergency_contact_name,
           emergency_contact_phone,
+          license_expiry_date,
+          medical_cert_expiry_date,
           manager_id,
           created_at,
           updated_at,
@@ -395,13 +399,31 @@ export default function EmployeesPage() {
 
                           {/* Status */}
                           <td className="px-6 py-4">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${getStatusClass(
-                                employee.status
-                              )}`}
-                            >
-                              {employee.status}
-                            </span>
+                            <div className="flex flex-col gap-1">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${getStatusClass(
+                                  employee.status
+                                )}`}
+                              >
+                                {employee.status}
+                              </span>
+                              {employee.license_expiry_date && (() => {
+                                const today = new Date(); today.setHours(0,0,0,0);
+                                const exp = new Date(`${employee.license_expiry_date}T00:00:00`);
+                                const diff = Math.ceil((exp.getTime() - today.getTime()) / 86400000);
+                                if (diff < 0) return <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">License Expired</span>;
+                                if (diff <= 30) return <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">License Expiring</span>;
+                                return null;
+                              })()}
+                              {employee.medical_cert_expiry_date && (() => {
+                                const today = new Date(); today.setHours(0,0,0,0);
+                                const exp = new Date(`${employee.medical_cert_expiry_date}T00:00:00`);
+                                const diff = Math.ceil((exp.getTime() - today.getTime()) / 86400000);
+                                if (diff < 0) return <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">Medical Expired</span>;
+                                if (diff <= 30) return <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Medical Expiring</span>;
+                                return null;
+                              })()}
+                            </div>
                           </td>
 
                           {/* Actions */}
@@ -447,110 +469,10 @@ export default function EmployeesPage() {
                             </div>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile View / Card Layout */}
-                <div className="grid grid-cols-1 gap-4 p-4 md:hidden">
-                  {employees.map((employee) => (
-                    <div
-                      key={employee.id}
-                      className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm space-y-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 font-bold text-gray-700 text-xs">
-                            {employee.first_name[0]}{employee.last_name[0]}
-                          </div>
-                          <div>
-                            <Link
-                              href={`/recruitment-core-hub-dashboard/employees/${employee.id}`}
-                              className="block font-semibold text-gray-900 text-sm hover:text-[#e5167e] hover:underline"
-                            >
-                              {employee.first_name} {employee.last_name}
-                            </Link>
-                            <p className="text-xs text-gray-500 font-mono">
-                              {employee.employee_id_number}
-                            </p>
-                            <Link
-                              href={`/recruitment-core-hub-dashboard/employees/${employee.id}`}
-                              className="mt-1 inline-block text-[10px] font-semibold text-[#e5167e] hover:underline"
-                            >
-                              View profile &amp; documents
-                            </Link>
-                          </div>
-                        </div>
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${getStatusClass(
-                            employee.status
-                          )}`}
-                        >
-                          {employee.status}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-gray-50">
-                        <div>
-                          <span className="text-gray-400 block text-[10px] uppercase font-semibold">Position</span>
-                          <span className="font-medium text-gray-700">{employee.job_positions?.title || "No position"}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 block text-[10px] uppercase font-semibold">Department</span>
-                          <span className="font-medium text-gray-700">{employee.department}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 block text-[10px] uppercase font-semibold">Manager</span>
-                          <span className="font-medium text-gray-700">
-                            {employee.managers
-                              ? `${employee.managers.first_name} ${employee.managers.last_name}`
-                              : "No Manager Assigned"}
-                          </span>
-                        </div>
-                      </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-gray-50 text-xs">
-                        <span className="text-gray-500">Hired: {formatDate(employee.date_hired)}</span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => router.push(`/recruitment-core-hub-dashboard/employees/${employee.id}`)}
-                            className="rounded-lg p-2 text-gray-500 hover:bg-blue-50 hover:text-blue-600"
-                            title="View details"
-                          >
-                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => router.push(`/recruitment-core-hub-dashboard/employees/edit/${employee.id}`)}
-                            className="rounded-lg p-2 text-gray-500 hover:bg-pink-50 hover:text-[#e5167e]"
-                            title="Edit employee"
-                          >
-                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(employee)}
-                            className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
-                            title="Delete employee"
-                          >
-                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
                   ))}
-                </div>
+                  </tbody>
+                </table>
+              </div>
               </>
             )}
 

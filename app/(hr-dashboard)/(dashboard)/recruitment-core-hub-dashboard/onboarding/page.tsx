@@ -534,6 +534,13 @@ export default function OnboardingPage() {
                                   Edit
                                 </Link>
 
+                                <Link
+                                  href={`/recruitment-core-hub-dashboard/employees/new?applicant_id=${onboarding.applicant_id}&onboarding_id=${onboarding.id}`}
+                                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-[#e5167e] shadow-sm transition hover:border-[#e5167e] hover:bg-pink-50/50"
+                                >
+                                  Convert
+                                </Link>
+
                                 <button
                                   type="button"
                                   onClick={() =>

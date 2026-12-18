@@ -138,13 +138,13 @@ export default function EditInterviewPage({ params }: EditInterviewPageProps) {
   useEffect(() => {
     async function loadDropdowns() {
       try {
-        const [applicantsRes, profilesRes] = await Promise.all([
-          supabase.from("hr1_applicants").select("id, first_name, last_name").order("first_name"),
-          supabase.from("profiles").select("id, full_name, email, role").order("full_name"),
-        ]);
+const [applicantsRes, profilesRes] = await Promise.all([
+  supabase.from("hr1_applicants").select("id, first_name, last_name").order("first_name"),
+  supabase.from("hr_admin").select("id, full_name, email, role").order("full_name"),
+]);
 
-        if (applicantsRes.error) console.error("APPLICANTS LOAD ERROR:", applicantsRes.error);
-        if (profilesRes.error) console.error("PROFILES LOAD ERROR:", profilesRes.error);
+if (applicantsRes.error) console.error("APPLICANTS LOAD ERROR:", { message: applicantsRes.error.message, details: applicantsRes.error.details, hint: applicantsRes.error.hint, code: applicantsRes.error.code });
+if (profilesRes.error) console.error("PROFILES LOAD ERROR:", { message: profilesRes.error.message, details: profilesRes.error.details, hint: profilesRes.error.hint, code: profilesRes.error.code });
 
         setApplicants(applicantsRes.data || []);
         setProfiles(profilesRes.data || []);

@@ -55,6 +55,23 @@ function getErrorMessage(error: unknown): string {
   return String(error || "Unknown error");
 }
 
+// Recruitment stage mapping based on existing status values.
+// Only maps statuses that actually exist in the data.
+function getStageNumber(status: string): number {
+  const s = (status || "").toLowerCase().trim();
+  if (s === "applied" || s === "pending") return 1;
+  if (s === "under review" || s === "screening") return 2;
+  if (s === "shortlisted") return 3;
+  if (s === "interview scheduled" || s === "initial interview" || s === "final interview") return 4;
+  if (s === "passed interview" || s === "passed") return 5;
+  if (s === "for onboarding" || s === "hired" || s === "onboarding") return 6;
+  if (s === "failed interview" || s === "rejected") return 0;
+  if (s === "rescheduled") return 4;
+  return 1;
+}
+
+const STAGE_LABELS = ["Applied", "Screening", "Shortlisted", "Interview", "Passed", "Hired"];
+
 export default function ApplicantsPage() {
   const supabase = createClient();
 
@@ -63,6 +80,9 @@ export default function ApplicantsPage() {
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [activeTab, setActiveTab] = useState<"active" | "all" | "archived">("all");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
 
   const [screeningApplicantId, setScreeningApplicantId] =
     useState<string | null>(null);
@@ -280,7 +300,22 @@ export default function ApplicantsPage() {
   const filteredApplicants = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
 
-    return applicants.filter((applicant) => {
+    let base = applicants;
+
+    // Tab filtering based on existing status values
+    if (activeTab === "active") {
+      base = applicants.filter((a) => {
+        const s = (a.status || "").toLowerCase().trim();
+        return s !== "archived" && s !== "rejected" && s !== "failed interview";
+      });
+    } else if (activeTab === "archived") {
+      base = applicants.filter((a) => {
+        const s = (a.status || "").toLowerCase().trim();
+        return s === "archived";
+      });
+    }
+
+    return base.filter((applicant) => {
       const fullName =
         `${applicant.first_name} ${applicant.last_name}`.toLowerCase();
 
@@ -294,7 +329,7 @@ export default function ApplicantsPage() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [applicants, searchQuery, statusFilter]);
+  }, [applicants, searchQuery, statusFilter, activeTab]);
 
   // Use the actual statuses stored in the database.
   const availableStatuses = useMemo(
@@ -302,47 +337,25 @@ export default function ApplicantsPage() {
     [applicants]
   );
 
-  // ==========================================
-  // STATUS BADGES
-  // ==========================================
+  // Selection helpers
+  const allSelected = filteredApplicants.length > 0 && filteredApplicants.every((a) => selectedIds.has(a.id));
+  const someSelected = filteredApplicants.some((a) => selectedIds.has(a.id));
 
-  function getStatusClass(status: string) {
-    switch (status.toLowerCase()) {
-      case "applied":
-      case "pending":
-        return "bg-gray-100 text-gray-700 ring-gray-200";
-
-      case "under review":
-      case "screening":
-        return "bg-blue-50 text-blue-700 ring-blue-200";
-
-      case "shortlisted":
-        return "bg-indigo-50 text-indigo-700 ring-indigo-200";
-
-      case "interview scheduled":
-      case "initial interview":
-      case "final interview":
-        return "bg-purple-50 text-purple-700 ring-purple-200";
-
-      case "passed interview":
-      case "passed":
-        return "bg-emerald-50 text-emerald-700 ring-emerald-200";
-
-      case "failed interview":
-      case "rejected":
-        return "bg-red-50 text-red-700 ring-red-200";
-
-      case "rescheduled":
-        return "bg-amber-50 text-amber-700 ring-amber-200";
-
-      case "for onboarding":
-      case "hired":
-      case "onboarding":
-        return "bg-green-100 text-green-800 ring-green-300";
-
-      default:
-        return "bg-gray-100 text-gray-700 ring-gray-200";
+  function toggleSelectAll() {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredApplicants.map((a) => a.id)));
     }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   // ==========================================
@@ -391,12 +404,30 @@ export default function ApplicantsPage() {
           </div>
         )}
 
-        {/* Applicant Table */}
-        <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm">
+        {/* Applicant Table Card */}
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-md">
+          {/* Tabs */}
+          <div className="flex items-center gap-1 border-b border-gray-100 px-5 pt-4">
+            {(["active", "all", "archived"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveTab(tab)}
+                className={`rounded-t-lg px-4 py-2 text-xs font-bold transition ${
+                  activeTab === tab
+                    ? "border-b-2 border-[#e5167e] text-[#e5167e]"
+                    : "text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                {tab === "active" ? "Active" : tab === "all" ? "All" : "Archived"}
+              </button>
+            ))}
+          </div>
+
           {/* Search, Status Filter, Refresh */}
-          <div className="flex flex-col gap-3.5 border-b border-gray-100 px-4 py-4 md:flex-row md:items-center md:justify-between sm:px-6">
-            <div className="flex flex-1 flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              <div className="relative w-full max-w-md flex-1">
+          <div className="flex flex-col gap-3 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative w-full max-w-md">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-gray-400">
                   <svg
                     className="h-4 w-4"
@@ -418,14 +449,14 @@ export default function ApplicantsPage() {
                   placeholder="Search by candidate name or email..."
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50/50 py-2 pl-10 pr-3.5 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/15"
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50/50 py-2.5 pl-10 pr-4 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/15"
                 />
               </div>
 
               <select
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
-                className="rounded-xl border border-gray-200 bg-gray-50/50 px-3.5 py-2 text-xs text-gray-800 outline-none transition focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/15"
+                className="rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-2.5 text-xs text-gray-800 outline-none transition focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/15"
               >
                 <option value="ALL">All Statuses</option>
                 {availableStatuses.map((status) => (
@@ -440,7 +471,7 @@ export default function ApplicantsPage() {
               type="button"
               onClick={() => void loadApplicants()}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-600 transition hover:bg-gray-50 active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold text-gray-600 transition hover:bg-gray-50 active:scale-[0.98] disabled:opacity-50"
             >
               {loading ? (
                 <>
@@ -550,100 +581,156 @@ export default function ApplicantsPage() {
           {!loading && filteredApplicants.length > 0 && (
             <div className="max-w-full overflow-x-auto" tabIndex={0} aria-label="Applicant records table; scroll horizontally to see all columns">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-gray-100 bg-gray-50/75 font-semibold uppercase tracking-wider text-gray-400">
+                <thead className="border-b border-gray-200 bg-gray-50/90">
                   <tr>
-                    <th className="px-3 py-3.5 sm:px-4">Candidate</th>
-                    <th className="px-3 py-3.5 sm:px-4">Applied Position</th>
-                    <th className="px-3 py-3.5 sm:px-4">Contact Email</th>
-                    <th className="px-3 py-3.5 sm:px-4">Phone</th>
-                    <th className="px-3 py-3.5 sm:px-4">Status</th>
-                    <th className="px-3 py-3.5 sm:px-4">Date Added</th>
-                    <th className="px-3 py-3.5 text-right sm:px-4">Actions</th>
+                    <th className="w-10 px-3 py-3.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someSelected && !allSelected;
+                        }}
+                        onChange={toggleSelectAll}
+                        className="h-4 w-4 rounded border-gray-300 text-[#e5167e] focus:ring-[#e5167e]"
+                        aria-label="Select all applicants"
+                      />
+                    </th>
+                    <th className="px-4 py-3.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-500">Candidate</th>
+                    <th className="px-4 py-3.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-500">Applied Position</th>
+                    <th className="px-4 py-3.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-500">Contact</th>
+                    <th className="px-4 py-3.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-500">Stage</th>
+                    <th className="px-4 py-3.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-500">Date Added</th>
+                    <th className="px-4 py-3.5 text-right text-[10px] font-extrabold uppercase tracking-wider text-gray-500">Actions</th>
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-gray-100 font-medium text-gray-700">
-                  {filteredApplicants.map((applicant) => (
-                    <tr
-                      key={applicant.id}
-                      className="transition-colors hover:bg-gray-50/60"
-                    >
-                      <td className="px-3 py-4 sm:px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-[11px] font-bold text-gray-600">
-                            {applicant.first_name?.[0] ?? ""}
-                            {applicant.last_name?.[0] ?? ""}
+                <tbody className="divide-y divide-gray-100">
+                  {filteredApplicants.map((applicant) => {
+                    const stage = getStageNumber(applicant.status);
+                    const initials = `${applicant.first_name?.[0] ?? ""}${applicant.last_name?.[0] ?? ""}`;
+                    return (
+                      <tr
+                        key={applicant.id}
+                        className="transition-colors hover:bg-gray-50/80"
+                      >
+                        <td className="px-3 py-4 text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(applicant.id)}
+                            onChange={() => toggleSelect(applicant.id)}
+                            className="h-4 w-4 rounded border-gray-300 text-[#e5167e] focus:ring-[#e5167e]"
+                            aria-label={`Select ${applicant.first_name} ${applicant.last_name}`}
+                          />
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e5167e]/10 text-xs font-black text-[#e5167e] ring-1 ring-[#e5167e]/20">
+                              {initials}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="whitespace-nowrap font-bold text-[#121212]">
+                                {applicant.first_name} {applicant.last_name}
+                              </p>
+                              <p className="whitespace-nowrap text-[10px] text-gray-400">{applicant.email}</p>
+                            </div>
                           </div>
+                        </td>
 
-                          <span className="whitespace-nowrap font-bold text-[#121212]">
-                            {applicant.first_name} {applicant.last_name}
-                          </span>
-                        </div>
-                      </td>
+                        <td className="whitespace-nowrap px-4 py-4 text-gray-600">
+                          {getPositionTitle(applicant.job_positions)}
+                        </td>
 
-                      <td className="whitespace-nowrap px-3 py-4 text-gray-600 sm:px-4">
-                        {getPositionTitle(applicant.job_positions)}
-                      </td>
+                        <td className="whitespace-nowrap px-4 py-4 text-gray-500">
+                          <div className="text-xs">{applicant.phone}</div>
+                        </td>
 
-                      <td className="whitespace-nowrap px-3 py-4 text-gray-500 sm:px-4">
-                        {applicant.email}
-                      </td>
-
-                      <td className="whitespace-nowrap px-3 py-4 text-gray-500 sm:px-4">
-                        {applicant.phone}
-                      </td>
-
-                      <td className="whitespace-nowrap px-3 py-4 sm:px-4">
+                        <td className="px-4 py-4">
+                          <div className="flex items-center gap-2">
+                            <div className="flex gap-0.5">
+                              {STAGE_LABELS.map((label, idx) => {
+                                const stepNum = idx + 1;
+                                const isRejected = stage === 0;
+                                const isActive = !isRejected && stepNum === stage;
+                                const isCompleted = !isRejected && stepNum < stage;
+                                return (
+                                  <div
+                                    key={label}
+                                    title={label}
+                                    className={`h-1.5 w-4 rounded-full transition-colors ${
+                                      isRejected
+                                        ? "bg-red-200"
+                                        : isActive
+                                        ? "bg-[#e5167e]"
+                                        : isCompleted
+                                        ? "bg-[#e5167e]/40"
+                                        : "bg-gray-200"
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </div>
                             <StatusBadge status={applicant.status} />
-                      </td>
+                          </div>
+                        </td>
 
-                      <td className="whitespace-nowrap px-3 py-4 text-gray-400 sm:px-4">
-                        {new Date(applicant.created_at).toLocaleDateString(
-                          "en-PH",
-                          {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                          }
-                        )}
-                      </td>
-
-                      <td className="whitespace-nowrap px-3 py-4 text-right sm:px-4">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <Link
-                            href={`/recruitment-core-hub-dashboard/applicants/${applicant.id}/edit`}
-                            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50"
-                          >
-                            Profile & Documents
-                          </Link>
-
-                          <button
-                            type="button"
-                            onClick={() => void handleAIScreening(applicant)}
-                            disabled={
-                              screeningApplicantId !== null
+                        <td className="whitespace-nowrap px-4 py-4 text-gray-400">
+                          {new Date(applicant.created_at).toLocaleDateString(
+                            "en-PH",
+                            {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
                             }
-                            className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
-                            title="Generate an AI-assisted screening analysis"
-                          >
-                            {screeningApplicantId === applicant.id
-                              ? "Screening..."
-                              : "AI Screen"}
-                          </button>
+                          )}
+                        </td>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleDeleteApplicant(applicant.id)
-                            }
-                            className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-600 shadow-sm transition hover:bg-red-50"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="whitespace-nowrap px-4 py-4 text-right">
+                          <div className="relative inline-block">
+                            <button
+                              type="button"
+                              onClick={() => setMenuOpenId(menuOpenId === applicant.id ? null : applicant.id)}
+                              className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-600 shadow-sm transition hover:bg-gray-50"
+                              aria-label="Actions menu"
+                            >
+                              ⋯
+                            </button>
+                            {menuOpenId === applicant.id && (
+                              <div className="absolute right-0 z-10 mt-1 w-44 rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+                                <Link
+                                  href={`/recruitment-core-hub-dashboard/applicants/${applicant.id}/edit`}
+                                  className="block px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                  onClick={() => setMenuOpenId(null)}
+                                >
+                                  Profile & Documents
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMenuOpenId(null);
+                                    void handleAIScreening(applicant);
+                                  }}
+                                  disabled={screeningApplicantId !== null}
+                                  className="block w-full px-4 py-2 text-left text-xs font-semibold text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+                                >
+                                  {screeningApplicantId === applicant.id ? "Screening..." : "AI Screening"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMenuOpenId(null);
+                                    void handleDeleteApplicant(applicant.id);
+                                  }}
+                                  className="block w-full px-4 py-2 text-left text-xs font-semibold text-red-600 hover:bg-red-50"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

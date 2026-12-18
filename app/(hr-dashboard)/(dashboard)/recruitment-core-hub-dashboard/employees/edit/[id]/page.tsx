@@ -21,6 +21,8 @@ type Employee = {
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
   manager_id: string | null;
+  license_expiry_date: string | null;
+  medical_cert_expiry_date: string | null;
 };
 
 type JobPosition = {
@@ -94,6 +96,12 @@ export default function EditEmployeePage() {
     useState("");
 
   const [emergencyContactPhone, setEmergencyContactPhone] =
+    useState("");
+
+  const [licenseExpiryDate, setLicenseExpiryDate] =
+    useState("");
+
+  const [medicalCertExpiryDate, setMedicalCertExpiryDate] =
     useState("");
 
   const [managerId, setManagerId] = useState("");
@@ -299,6 +307,14 @@ export default function EditEmployeePage() {
 
         setEmergencyContactPhone(
           loadedEmployee.emergency_contact_phone || ""
+        );
+
+        setLicenseExpiryDate(
+          loadedEmployee.license_expiry_date || ""
+        );
+
+        setMedicalCertExpiryDate(
+          loadedEmployee.medical_cert_expiry_date || ""
         );
 
         /*
@@ -554,6 +570,12 @@ export default function EditEmployeePage() {
           emergency_contact_phone:
             emergencyContactPhone.trim() ||
             null,
+
+          license_expiry_date:
+            licenseExpiryDate || null,
+
+          medical_cert_expiry_date:
+            medicalCertExpiryDate || null,
         })
         .eq("id", employeeId);
 
@@ -1159,6 +1181,34 @@ export default function EditEmployeePage() {
                       className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-3 text-xs sm:text-sm text-gray-900 outline-none transition focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/20"
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Expiry Dates */}
+              <div className="grid gap-4 sm:gap-6 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="licenseExpiry" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                    Driver&apos;s License Expiry
+                  </label>
+                  <input
+                    id="licenseExpiry"
+                    type="date"
+                    value={licenseExpiryDate}
+                    onChange={(e) => setLicenseExpiryDate(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-3 text-xs sm:text-sm text-gray-900 outline-none transition focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="medicalCertExpiry" className="mb-1.5 block text-xs font-semibold text-gray-700">
+                    Medical Certificate Expiry
+                  </label>
+                  <input
+                    id="medicalCertExpiry"
+                    type="date"
+                    value={medicalCertExpiryDate}
+                    onChange={(e) => setMedicalCertExpiryDate(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-3 text-xs sm:text-sm text-gray-900 outline-none transition focus:border-[#e5167e] focus:bg-white focus:ring-2 focus:ring-[#e5167e]/20"
+                  />
                 </div>
               </div>
 
