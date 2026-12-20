@@ -396,12 +396,43 @@ function normalizePath(pathname: string): string {
   return pathname;
 }
 
+function isFtmEmbeddableRequestPath(normalizedPath: string): boolean {
+  return (
+    normalizedPath === "/request-portal" ||
+    normalizedPath.startsWith("/request-portal/") ||
+    normalizedPath === "/request-login" ||
+    normalizedPath.startsWith("/request-login/")
+  );
+}
+
 function applySecurityHeaders(
   response: NextResponse,
-  protocol: string
+  protocol: string,
+  allowFtmIframe = false,
+  baseHost?: string
 ): NextResponse {
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-Frame-Options", "SAMEORIGIN");
+  if (allowFtmIframe) {
+    const frameAncestors = new Set<string>([
+      "'self'",
+      "https://ftm.localhost:3000",
+      "http://ftm.localhost:3000",
+      "https://ftm.airship-express.com",
+      "https://localhost:3000",
+      "http://localhost:3000",
+    ]);
+    if (baseHost && HOST_FORMAT_REGEX.test(baseHost)) {
+      const normalizedBase = baseHost.toLowerCase();
+      frameAncestors.add(`${protocol}://ftm.${normalizedBase}`);
+      frameAncestors.add(`https://ftm.${normalizedBase}`);
+    }
+    response.headers.set(
+      "Content-Security-Policy",
+      `frame-ancestors ${Array.from(frameAncestors).join(" ")}`
+    );
+  } else {
+    response.headers.set("X-Frame-Options", "SAMEORIGIN");
+  }
   response.headers.set("X-XSS-Protection", "1; mode=block");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set(
@@ -434,6 +465,11 @@ export function proxy(request: NextRequest) {
 
     const normalizedPath = normalizePath(pathname);
     const { subdomain, baseHost, protocol } = resolveHostInfo(request);
+    const allowFtmIframe =
+      isFtmEmbeddableRequestPath(normalizedPath) &&
+      (!subdomain ||
+        subdomain.toLowerCase() === "sc" ||
+        subdomain.toLowerCase() === "supplychain");
 
     console.log("[Proxy]", {
       host: request.headers.get("host"),
@@ -683,7 +719,7 @@ export function proxy(request: NextRequest) {
       }
     }
 
-    return applySecurityHeaders(NextResponse.next(), protocol);
+    return applySecurityHeaders(NextResponse.next(), protocol, allowFtmIframe, baseHost);
   } catch (error) {
     console.error("[Proxy Error]", error);
     return applySecurityHeaders(NextResponse.next(), "http");
