@@ -1,0 +1,500 @@
+[
+  {
+    "file": "app/(ftm)/(pages)/cost/page.tsx",
+    "line": 591,
+    "code": 2345,
+    "message": "Argument of type 'string | undefined' is not assignable to parameter of type 'SetStateAction<string>'.\n  Type 'undefined' is not assignable to type 'SetStateAction<string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/leaderboard/page.tsx",
+    "line": 617,
+    "code": 2339,
+    "message": "Property 'driverId' does not exist on type 'BarRectangleItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/overview/page.tsx",
+    "line": 244,
+    "code": 2339,
+    "message": "Property 'payload' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/overview/page.tsx",
+    "line": 244,
+    "code": 2339,
+    "message": "Property 'label' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/performance/page.tsx",
+    "line": 318,
+    "code": 2339,
+    "message": "Property 'payload' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/performance/page.tsx",
+    "line": 318,
+    "code": 2339,
+    "message": "Property 'label' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/performance/page.tsx",
+    "line": 737,
+    "code": 2339,
+    "message": "Property 'status' does not exist on type 'BarRectangleItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/safety/page.tsx",
+    "line": 198,
+    "code": 2339,
+    "message": "Property 'payload' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/safety/page.tsx",
+    "line": 198,
+    "code": 2339,
+    "message": "Property 'label' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 368,
+    "code": 2339,
+    "message": "Property 'activePayload' does not exist on type 'MouseHandlerDataParam'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 374,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type 'ScatterPointItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 374,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type 'ScatterPointItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 402,
+    "code": 2322,
+    "message": "Type 'string | null' is not assignable to type 'string'.\n  Type 'null' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 567,
+    "code": 2322,
+    "message": "Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType> & ((value: ValueType, name: NameType, item: TooltipPayloadEntry, index: number, payload: TooltipPayload) => ReactNode | [...])'.\n  Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType>'.\n    Types of parameters 'value' and 'value' are incompatible.\n      Type 'ValueType | undefined' is not assignable to type 'number'.\n        Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 650,
+    "code": 2322,
+    "message": "Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType> & ((value: ValueType, name: NameType, item: TooltipPayloadEntry, index: number, payload: TooltipPayload) => ReactNode | [...])'.\n  Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType>'.\n    Types of parameters 'value' and 'value' are incompatible.\n      Type 'ValueType | undefined' is not assignable to type 'number'.\n        Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 674,
+    "code": 2322,
+    "message": "Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType> & ((value: ValueType, name: NameType, item: TooltipPayloadEntry, index: number, payload: TooltipPayload) => ReactNode | [...])'.\n  Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType>'.\n    Types of parameters 'value' and 'value' are incompatible.\n      Type 'ValueType | undefined' is not assignable to type 'number'.\n        Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 675,
+    "code": 2339,
+    "message": "Property 'vehicle' does not exist on type 'BarRectangleItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/FvmWorkspace.tsx",
+    "line": 432,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'ReactNode'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceRecordDetails.tsx",
+    "line": 121,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'ReactNode'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/users/page.tsx",
+    "line": 465,
+    "code": 18048,
+    "message": "'user.passkey_count' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/vrds/route-planning/RoutePlanningWorkspace.tsx",
+    "line": 299,
+    "code": 2345,
+    "message": "Argument of type '({ lng: any; lat: any; } | null)[]' is not assignable to parameter of type 'Record<string, any>[]'.\n  Type '{ lng: any; lat: any; } | null' is not assignable to type 'Record<string, any>'.\n    Type 'null' is not assignable to type 'Record<string, any>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/vrds/route-planning/RoutePlanningWorkspace.tsx",
+    "line": 976,
+    "code": 2345,
+    "message": "Argument of type '{ parcel: ParcelRecord; pickup: RoutePoint; delivery: RoutePoint; }' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 18,
+    "code": 2345,
+    "message": "Argument of type 'Promise<PostgrestSingleResponse<null>>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 31,
+    "code": 2345,
+    "message": "Argument of type 'PostgrestFilterBuilder<any, any, any, null, \"users\", unknown, \"PATCH\", false>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 34,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 34,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 57,
+    "code": 2769,
+    "message": "No overload matches this call.\n  Overload 1 of 4, '(iterable?: Iterable<readonly [unknown, unknown]> | null | undefined): Map<unknown, unknown>', gave the following error.\n    Argument of type 'any[][]' is not assignable to parameter of type 'Iterable<readonly [unknown, unknown]>'.\n      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.\n        Type 'IteratorResult<any[], undefined>' is not assignable to type 'IteratorResult<readonly [unknown, unknown], any>'.\n          Type 'IteratorYieldResult<any[]>' is not assignable to type 'IteratorResult<readonly [unknown, unknown], any>'.\n            Type 'IteratorYieldResult<any[]>' is not assignable to type 'IteratorYieldResult<readonly [unknown, unknown]>'.\n              Type 'any[]' is not assignable to type 'readonly [unknown, unknown]'.\n                Target requires 2 element(s) but source may have fewer.\n  Overload 2 of 4, '(entries?: readonly (readonly [unknown, unknown])[] | null | undefined): Map<unknown, unknown>', gave the following error.\n    Argument of type 'any[][]' is not assignable to parameter of type 'readonly (readonly [unknown, unknown])[]'.\n      Type 'any[]' is not assignable to type 'readonly [unknown, unknown]'.\n        Target requires 2 element(s) but source may have fewer."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 60,
+    "code": 2339,
+    "message": "Property 'vehicle_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 65,
+    "code": 2339,
+    "message": "Property 'driver_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 84,
+    "code": 2339,
+    "message": "Property 'vehicle_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 84,
+    "code": 2339,
+    "message": "Property 'vehicle_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 85,
+    "code": 2339,
+    "message": "Property 'driver_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 85,
+    "code": 2339,
+    "message": "Property 'driver_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 140,
+    "code": 2339,
+    "message": "Property 'message' does not exist on type 'string | { message: string; code?: string | undefined; }'.\n  Property 'message' does not exist on type 'string'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 170,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ parcel_ids: any[]; routePlan: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 260,
+    "code": 2345,
+    "message": "Argument of type 'string | PostgrestError' is not assignable to parameter of type '{ message: string; } | null'.\n  Type 'string' is not assignable to type '{ message: string; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 260,
+    "code": 2339,
+    "message": "Property 'message' does not exist on type 'string | PostgrestError'.\n  Property 'message' does not exist on type 'string'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 279,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 279,
+    "code": 2339,
+    "message": "Property 'status' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 283,
+    "code": 2339,
+    "message": "Property 'updated_at' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 283,
+    "code": 2339,
+    "message": "Property 'created_at' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 312,
+    "code": 2339,
+    "message": "Property 'booking_id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 312,
+    "code": 2339,
+    "message": "Property 'booking_id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 318,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 325,
+    "code": 2339,
+    "message": "Property 'distance_km' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 326,
+    "code": 2339,
+    "message": "Property 'duration_minutes' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 327,
+    "code": 2339,
+    "message": "Property 'from_location' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 328,
+    "code": 2339,
+    "message": "Property 'to_location' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 329,
+    "code": 2339,
+    "message": "Property 'from_latitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 330,
+    "code": 2339,
+    "message": "Property 'from_longitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 331,
+    "code": 2339,
+    "message": "Property 'to_latitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 332,
+    "code": 2339,
+    "message": "Property 'to_longitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 333,
+    "code": 2339,
+    "message": "Property 'load_kg' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 335,
+    "code": 2339,
+    "message": "Property 'status' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 336,
+    "code": 2339,
+    "message": "Property 'driver_name' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 341,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 342,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 343,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 347,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ parcel_ids: any[]; routePlan: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 85,
+    "code": 18047,
+    "message": "'liters' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 85,
+    "code": 18047,
+    "message": "'pricePerLiter' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 128,
+    "code": 18047,
+    "message": "'liters' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 128,
+    "code": 18047,
+    "message": "'pricePerLiter' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 196,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 218,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 238,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 253,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 273,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 287,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 294,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 360,
+    "code": 2322,
+    "message": "Type '{ orderedStopIds: string[]; stops: { id: string; name: string; lat: number | undefined; lng: number | undefined; }[]; distanceMi: number; durationMinutes: number; polyline: LatLng[]; }' is not assignable to type 'RouteCalculationSnapshot'.\n  Types of property 'stops' are incompatible.\n    Type '{ id: string; name: string; lat: number | undefined; lng: number | undefined; }[]' is not assignable to type '{ id: string; name: string; lat: number; lng: number; }[]'.\n      Type '{ id: string; name: string; lat: number | undefined; lng: number | undefined; }' is not assignable to type '{ id: string; name: string; lat: number; lng: number; }'.\n        Types of property 'lat' are incompatible.\n          Type 'number | undefined' is not assignable to type 'number'.\n            Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/api/route-plans/[id]/collect-parcel/route.ts",
+    "line": 45,
+    "code": 2551,
+    "message": "Property 'routeDetails' does not exist on type '{ id: any; status: any; route_details: any; route_geojson: any; pickup_location: any; pickup_latitude: any; pickup_longitude: any; delivery_destinations: any; }'. Did you mean 'route_details'?"
+  },
+  {
+    "file": "app/(ftm)/api/route-plans/[id]/collect-parcel/route.ts",
+    "line": 46,
+    "code": 2339,
+    "message": "Property 'parcel_ids' does not exist on type '{ id: any; status: any; route_details: any; route_geojson: any; pickup_location: any; pickup_latitude: any; pickup_longitude: any; delivery_destinations: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/route-plans/[id]/collect-parcel/route.ts",
+    "line": 46,
+    "code": 2339,
+    "message": "Property 'parcelIds' does not exist on type '{ id: any; status: any; route_details: any; route_geojson: any; pickup_location: any; pickup_latitude: any; pickup_longitude: any; delivery_destinations: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/trips/[id]/pickup-confirmation/route.ts",
+    "line": 50,
+    "code": 18047,
+    "message": "'syncError' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/trips/route.ts",
+    "line": 81,
+    "code": 2339,
+    "message": "Property 'trip_id' does not exist on type 'ParserError<\"Unexpected input: \" | \"Unexpected input: ,delivered_at\">'.\n  Property 'trip_id' does not exist on type '{ error: true; } & \"Unexpected input: \"'."
+  },
+  {
+    "file": "app/(ftm)/api/vehicles/route.ts",
+    "line": 93,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'string | null | undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/vehicles/route.ts",
+    "line": 93,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'string | null | undefined'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmAlerts.ts",
+    "line": 130,
+    "code": 2345,
+    "message": "Argument of type '{ alert_type: string; category: string; severity: string; title: string; message: string; source_type: string; source_id: string; vehicle_id: any; action_required: boolean; action_url: string; metadata: { ...; }; } | null' is not assignable to parameter of type 'AlertRecord'.\n  Type 'null' is not assignable to type 'AlertRecord'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 120,
+    "code": 2345,
+    "message": "Argument of type 'Promise<PostgrestSingleResponse<null>>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 130,
+    "code": 2345,
+    "message": "Argument of type 'PostgrestFilterBuilder<any, any, any, null, \"users\", unknown, \"PATCH\", false>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 132,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 132,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  }
+]

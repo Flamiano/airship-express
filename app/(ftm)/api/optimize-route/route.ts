@@ -1,14 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  DriverLocationInput,
+  DriverToPickupLeg,
+  extractOsrmRouteGeometry,
   hasCompleteParcelEventPairs,
   hasValidParcelEventOrder,
   OptimizeRequest,
   OptimizeResponse,
   OptimizeStop,
+  RouteLegGeometry,
+  StopScheduleItem,
 } from "../../lib/optimize";
 import { solveHeuristic } from "../../lib/heuristicSolver";
 import { isWithinMetroManila } from "../../lib/metroManilaGeo";
 import { runFtmPythonOptimizer } from "../../lib/server/ftmPythonOptimizer";
+import { fetchOsrmCostMatrix, fetchOsrmRouteGeometry } from "../../lib/server/ftmOsrmClient";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -37,9 +43,27 @@ function isValidParcelEvent(value: unknown) {
 function isValidOptimizeStop(value: unknown): value is OptimizeStop {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const stop = value as Record<string, unknown>;
+  const validServiceTime =
+    stop.serviceTimeMinutes === undefined
+    || (typeof stop.serviceTimeMinutes === "number" && Number.isFinite(stop.serviceTimeMinutes) && stop.serviceTimeMinutes >= 0);
+  const validTwStart =
+    stop.timeWindowStartMin === undefined
+    || (typeof stop.timeWindowStartMin === "number" && Number.isFinite(stop.timeWindowStartMin) && stop.timeWindowStartMin >= 0);
+  const validTwEnd =
+    stop.timeWindowEndMin === undefined
+    || (typeof stop.timeWindowEndMin === "number" && Number.isFinite(stop.timeWindowEndMin) && stop.timeWindowEndMin >= 0);
+  const validWindowBounds =
+    stop.timeWindowStartMin === undefined
+    || stop.timeWindowEndMin === undefined
+    || Number(stop.timeWindowEndMin) >= Number(stop.timeWindowStartMin);
+
   return typeof stop.id === "string"
     && Boolean(stop.id.trim())
     && isValidLatLng(value)
+    && validServiceTime
+    && validTwStart
+    && validTwEnd
+    && validWindowBounds
     && (
       stop.weightKg === undefined
       || (typeof stop.weightKg === "number" && Number.isFinite(stop.weightKg) && stop.weightKg >= 0)
@@ -50,45 +74,6 @@ function isValidOptimizeStop(value: unknown): value is OptimizeStop {
     );
 }
 
-async function fetchOsrmPolyline(
-  origin: { lat: number; lng: number },
-  destination: { lat: number; lng: number },
-  stops: Array<{ lat: number; lng: number }>
-): Promise<Array<{ lat: number; lng: number }> | null> {
-  try {
-    const safeStops = stops.filter((stop) => isValidLatLng(stop));
-    const coords = [
-      [origin.lng, origin.lat],
-      ...safeStops.map((stop) => [stop.lng, stop.lat]),
-      [destination.lng, destination.lat],
-    ].filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat) && !(lat === 0 && lng === 0));
-
-    if (coords.length < 2) return null;
-
-    const url = new URL("https://router.project-osrm.org/route/v1/driving/" + coords.map((coord) => coord.join(",")).join(";"));
-    url.searchParams.set("geometries", "geojson");
-    url.searchParams.set("overview", "full");
-    url.searchParams.set("steps", "false");
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        Accept: "application/json",
-      },
-      cache: "no-store",
-    });
-
-    if (!res.ok) return null;
-
-    const json = await res.json();
-    const geometry = json?.routes?.[0]?.geometry;
-    if (!geometry || geometry.type !== "LineString") return null;
-
-    return geometry.coordinates.map(([lng, lat]: [number, number]) => ({ lat, lng }));
-  } catch {
-    return null;
-  }
-}
-
 async function fetchOsrmDirectRoute(
   origin: { lat: number; lng: number },
   destination: { lat: number; lng: number }
@@ -96,6 +81,7 @@ async function fetchOsrmDirectRoute(
   distanceMi: number;
   etaMinutes: number;
   polyline: Array<{ lat: number; lng: number }>;
+  legPolylines: RouteLegGeometry[];
 } | null> {
   const coordinates = `${origin.lng},${origin.lat};${destination.lng},${destination.lat}`;
   const endpoints = [
@@ -108,7 +94,7 @@ async function fetchOsrmDirectRoute(
       const url = new URL(`${endpoint}${coordinates}`);
       url.searchParams.set("overview", "full");
       url.searchParams.set("geometries", "geojson");
-      url.searchParams.set("steps", "false");
+      url.searchParams.set("steps", "true");
       const response = await fetch(url, {
         headers: { Accept: "application/json" },
         cache: "no-store",
@@ -118,7 +104,6 @@ async function fetchOsrmDirectRoute(
 
       const result = await response.json();
       const route = result?.routes?.[0];
-      const routeCoordinates = route?.geometry?.coordinates;
       if (
         result?.code !== "Ok"
         || typeof route?.distance !== "number"
@@ -127,25 +112,23 @@ async function fetchOsrmDirectRoute(
         || typeof route?.duration !== "number"
         || !Number.isFinite(route.duration)
         || route.duration < 0
-        || route?.geometry?.type !== "LineString"
-        || !Array.isArray(routeCoordinates)
-        || routeCoordinates.length < 2
       ) continue;
 
-      const polyline = routeCoordinates.flatMap((coordinate: unknown) => {
-        if (!Array.isArray(coordinate) || coordinate.length < 2) return [];
-        const [lng, lat] = coordinate;
-        return typeof lat === "number" && Number.isFinite(lat)
-          && typeof lng === "number" && Number.isFinite(lng)
-          ? [{ lat, lng }]
-          : [];
-      });
-      if (polyline.length < 2) continue;
+      const extracted = extractOsrmRouteGeometry(route);
+      if (!extracted) continue;
+
+      const distanceKm = Number((route.distance / 1000).toFixed(2));
+      const etaMinutes = route.distance < 50 ? 0 : Math.max(1, Math.round(route.duration / 60));
+      const legPolylines: RouteLegGeometry[] =
+        extracted.legPolylines.length > 0
+          ? extracted.legPolylines
+          : [{ distanceKm, etaMinutes, polyline: extracted.polyline }];
 
       return {
         distanceMi: route.distance / 1609.344,
         etaMinutes: route.duration / 60,
-        polyline,
+        polyline: extracted.polyline,
+        legPolylines,
       };
     } catch (error) {
       console.warn("[optimize-route] Direct OSRM route endpoint failed", {
@@ -158,68 +141,85 @@ async function fetchOsrmDirectRoute(
   return null;
 }
 
-async function fetchOsrmCostMatrix(
-  origin: { lat: number; lng: number },
-  destination: { lat: number; lng: number },
-  stops: Array<{ lat: number; lng: number }>
-): Promise<{ distanceMatrix: number[][]; durationMatrix: number[][] } | null> {
-  const points = [origin, ...stops, destination];
-  const coordinates = points.map((point) => `${point.lng},${point.lat}`).join(";");
-  const tableEndpoints = [
-    "https://router.project-osrm.org/table/v1/driving/",
-    "https://routing.openstreetmap.de/routed-car/table/v1/driving/",
-  ];
+const DRIVER_PICKUP_GEOFENCE_KM = 2.0;
 
-  for (const endpoint of tableEndpoints) {
-    const url = new URL(`${endpoint}${coordinates}`);
-    url.searchParams.set("annotations", "distance,duration");
+function haversineDistanceKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h =
+    sinDLat * sinDLat
+    + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinDLng * sinDLng;
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+}
 
-    try {
-      const response = await fetch(url, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-        signal: AbortSignal.timeout(7000),
-      });
-      const responseText = await response.text();
-      if (!response.ok) {
-        console.warn("[optimize-route] OSRM table endpoint failed", {
-          endpoint,
-          status: response.status,
-          details: responseText.slice(0, 1000),
-        });
-        continue;
-      }
-
-      const result = JSON.parse(responseText);
-      if (result.code !== "Ok" || !Array.isArray(result.distances) || !Array.isArray(result.durations)) {
-        console.warn("[optimize-route] OSRM returned an invalid cost matrix", {
-          endpoint,
-          code: result.code,
-          details: responseText.slice(0, 1000),
-        });
-        continue;
-      }
-
-      const validMatrix = (matrix: unknown[]) => matrix.length === points.length
-        && matrix.every((row) => Array.isArray(row)
-          && row.length === points.length
-          && row.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 0));
-      if (!validMatrix(result.distances) || !validMatrix(result.durations)) {
-        console.warn("[optimize-route] OSRM returned null, negative, or non-finite matrix costs", { endpoint });
-        continue;
-      }
-      const distanceMatrix = result.distances.map((row: number[]) => row.map((value) => value / 1609.344));
-      const durationMatrix = result.durations.map((row: number[]) => row.map((value) => value / 60));
-      return { distanceMatrix, durationMatrix };
-    } catch (error) {
-      console.warn("[optimize-route] OSRM table endpoint failed", {
-        endpoint,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+async function computeDriverToPickupLeg(
+  driverLocation: DriverLocationInput | null | undefined,
+  pickupPoint: { lat: number; lng: number },
+  pickupLabel: string
+): Promise<DriverToPickupLeg | null> {
+  if (!isValidLatLng(driverLocation)) return null;
+  const safeDriver = {
+    lat: Number(driverLocation.lat),
+    lng: Number(driverLocation.lng),
+  };
+  if (!isWithinMetroManila(safeDriver.lat, safeDriver.lng)) {
+    return null;
   }
 
-  return null;
+  const straightKm = haversineDistanceKm(safeDriver, pickupPoint);
+  const direct = await fetchOsrmDirectRoute(safeDriver, pickupPoint);
+  if (direct) {
+    const distanceKm = Number((direct.distanceMi * 1.609344).toFixed(2));
+    return {
+      calculatedFirst: true,
+      from: {
+        lat: safeDriver.lat,
+        lng: safeDriver.lng,
+        label: String(driverLocation.label || driverLocation.driverName || "Driver Location"),
+      },
+      to: {
+        lat: pickupPoint.lat,
+        lng: pickupPoint.lng,
+        label: pickupLabel,
+      },
+      distanceMi: Number(direct.distanceMi.toFixed(3)),
+      distanceKm,
+      etaMinutes: distanceKm < 0.05 ? 0 : Math.max(1, Math.round(direct.etaMinutes)),
+      polyline: direct.polyline,
+      source: "osrm",
+      withinGeofence: straightKm <= DRIVER_PICKUP_GEOFENCE_KM,
+      geofenceRadiusKm: DRIVER_PICKUP_GEOFENCE_KM,
+    };
+  }
+
+  const fallbackKm = Number(straightKm.toFixed(2));
+  return {
+    calculatedFirst: true,
+    from: {
+      lat: safeDriver.lat,
+      lng: safeDriver.lng,
+      label: String(driverLocation.label || driverLocation.driverName || "Driver Location"),
+    },
+    to: {
+      lat: pickupPoint.lat,
+      lng: pickupPoint.lng,
+      label: pickupLabel,
+    },
+    distanceMi: Number((fallbackKm / 1.609344).toFixed(3)),
+    distanceKm: fallbackKm,
+    etaMinutes: fallbackKm < 0.05 ? 0 : Math.max(1, Math.round((fallbackKm / 25) * 60)),
+    polyline: null,
+    source: "estimated",
+    withinGeofence: fallbackKm <= DRIVER_PICKUP_GEOFENCE_KM,
+    geofenceRadiusKm: DRIVER_PICKUP_GEOFENCE_KM,
+  };
 }
 
 function computeFuelSavingsPct(baselineDistanceMi: number, optimizedDistanceMi: number): number {
@@ -283,13 +283,35 @@ export async function POST(req: NextRequest) {
     );
   }
   if (
-    body.vehicleCount === 1
-    && body.cargoWeightKg !== undefined
-    && body.vehicleCapacityKg !== undefined
-    && body.cargoWeightKg > body.vehicleCapacityKg
+    body.maxRouteDurationMin !== undefined
+    && (typeof body.maxRouteDurationMin !== "number" || !Number.isFinite(body.maxRouteDurationMin) || body.maxRouteDurationMin <= 0)
   ) {
     return NextResponse.json(
-      { error: `Cargo load (${body.cargoWeightKg} kg) exceeds vehicle capacity (${body.vehicleCapacityKg} kg).` },
+      { error: "maxRouteDurationMin must be a positive number of minutes." },
+      { status: 400 }
+    );
+  }
+  const availableCaps = Array.isArray(body.availableVehicles)
+    ? body.availableVehicles.map((v) => Number(v.capacityKg)).filter((c) => Number.isFinite(c) && c > 0)
+    : [];
+  const requestedVehicleCount = Math.max(1, Number(body.vehicleCount || body.availableVehicles?.length || 1));
+  const totalFleetCapacity = availableCaps.length
+    ? availableCaps.reduce((a, b) => a + b, 0)
+    : body.vehicleCapacityKg !== undefined
+      ? Number(body.vehicleCapacityKg) * requestedVehicleCount
+      : null;
+
+  if (
+    body.cargoWeightKg !== undefined
+    && totalFleetCapacity !== null
+    && body.cargoWeightKg > totalFleetCapacity
+  ) {
+    return NextResponse.json(
+      {
+        error: `Cargo load (${body.cargoWeightKg} kg) exceeds vehicle capacity (${totalFleetCapacity} kg).`,
+        infeasible: true,
+        diagnostics: [`Cargo load ${body.cargoWeightKg} kg > total vehicle capacity ${totalFleetCapacity} kg.`],
+      },
       { status: 400 }
     );
   }
@@ -307,11 +329,22 @@ export async function POST(req: NextRequest) {
     }, { status: 400 });
   }
 
+  // Step 0: Calculate Driver Location -> First Pickup Point FIRST before the route plan
+  const firstPickupLabel =
+    (typeof body.originLabel === "string" && body.originLabel.trim())
+    || "Pickup Point";
+  const driverToPickup = await computeDriverToPickupLeg(
+    body.driverLocation,
+    safeOrigin,
+    firstPickupLabel
+  );
+
   const normalizedBody = {
     ...body,
     origin: safeOrigin,
     destination: safeDestination,
     stops: safeStops,
+    ...(driverToPickup ? { driverToPickup } : {}),
   };
 
   if (safeStops.length === 0) {
@@ -331,6 +364,7 @@ export async function POST(req: NextRequest) {
         fallback: false,
         orderedStopIds: [],
         polyline: directRoute.polyline,
+        legPolylines: directRoute.legPolylines,
         geometrySource: "osrm",
         distanceMi: directRoute.distanceMi,
         etaMinutes: directRoute.etaMinutes,
@@ -341,6 +375,13 @@ export async function POST(req: NextRequest) {
         etaImprovementMin: 0,
         depot: safeOrigin,
         destination: safeDestination,
+        ...(driverToPickup
+          ? {
+              driverToPickup,
+              totalWithApproachDistanceMi: Number((directRoute.distanceMi + driverToPickup.distanceMi).toFixed(2)),
+              totalWithApproachEtaMinutes: Math.round(directRoute.etaMinutes + driverToPickup.etaMinutes),
+            }
+          : {}),
       });
     } catch (error) {
       console.error("[optimize-route] Direct route calculation failed", error);
@@ -388,18 +429,46 @@ export async function POST(req: NextRequest) {
         throw Object.assign(new Error("OR-Tools did not return every selected stop exactly once."), { status: 502 });
       }
     } catch (error) {
-      fallbackReason = error instanceof Error ? error.message : String(error);
-      console.warn("[optimize-route] Using the local heuristic optimizer.", fallbackReason);
-      solved = solveHeuristic(normalizedBody.origin, normalizedBody.destination, normalizedBody.stops, {
-        vehicleCount: normalizedBody.vehicleCount,
-        availableVehicles: normalizedBody.availableVehicles,
-        cargoWeightKg: normalizedBody.cargoWeightKg,
-        vehicleCapacityKg: normalizedBody.vehicleCapacityKg,
-        fuelEfficiencyKmPerL: normalizedBody.fuelEfficiencyKmPerL,
-        optimizationMode: normalizedBody.optimizationMode,
-        distanceMatrix: costMatrices.distanceMatrix,
-        durationMatrix: costMatrices.durationMatrix,
-      });
+      const failure = error as Error & { status?: number };
+      const message = failure instanceof Error ? failure.message : String(error);
+      const isInfeasibleOrInvalid = failure?.status === 400 || failure?.status === 422 || /could not find a feasible|exceeds|invalid time window|infeasible/i.test(message);
+      if (isInfeasibleOrInvalid) {
+        return NextResponse.json({
+          error: message,
+          infeasible: true,
+          diagnostics: [message],
+        }, { status: 422 });
+      }
+      if (normalizedBody.requireOrTools === true) {
+        return NextResponse.json({
+          error: "OR-Tools runtime is required and currently unavailable.",
+          details: message,
+          code: "ORTOOLS_UNAVAILABLE",
+        }, { status: failure?.status || 503 });
+      }
+      fallbackReason = message;
+      console.warn("[optimize-route] Using the local heuristic optimizer fallback (not OR-Tools).", fallbackReason);
+      try {
+        solved = solveHeuristic(normalizedBody.origin, normalizedBody.destination, normalizedBody.stops, {
+          vehicleCount: normalizedBody.vehicleCount,
+          availableVehicles: normalizedBody.availableVehicles,
+          cargoWeightKg: normalizedBody.cargoWeightKg,
+          vehicleCapacityKg: normalizedBody.vehicleCapacityKg,
+          maxRouteDurationMin: normalizedBody.maxRouteDurationMin,
+          fuelEfficiencyKmPerL: normalizedBody.fuelEfficiencyKmPerL,
+          optimizationMode: normalizedBody.optimizationMode,
+          distanceMatrix: costMatrices.distanceMatrix,
+          durationMatrix: costMatrices.durationMatrix,
+        });
+      } catch (heuristicErr) {
+        const hMsg = heuristicErr instanceof Error ? heuristicErr.message : String(heuristicErr);
+        return NextResponse.json({
+          error: hMsg,
+          infeasible: true,
+          diagnostics: [hMsg],
+          fallbackReason,
+        }, { status: 422 });
+      }
     }
     if (!hasEveryStopOnce(solved)) {
       throw Object.assign(new Error("The local optimizer did not return every selected stop exactly once."), { status: 502 });
@@ -416,31 +485,119 @@ export async function POST(req: NextRequest) {
         0
       );
     };
+    const balancedCostScale = 1_000_000;
+    const maxTimeArcCost = Math.max(
+      1,
+      ...costMatrices.durationMatrix.flatMap((row) => row.map((v) => Math.round(v * 60)))
+    );
+    const maxDistanceArcCost = Math.max(
+      1,
+      ...costMatrices.distanceMatrix.flatMap((row) => row.map((v) => Math.round(v * 1609.344)))
+    );
+    const scalarBalancedCost = (orderedIds: string[], distWeight: number, timeWeight: number) => {
+      const indexes = [0, ...orderedIds.map((id) => stopIndex.get(id)!), normalizedBody.stops.length + 1];
+      return indexes.slice(0, -1).reduce((total, from, idx) => {
+        const to = indexes[idx + 1];
+        const t = Math.round(costMatrices.durationMatrix[from][to] * 60);
+        const d = Math.round(costMatrices.distanceMatrix[from][to] * 1609.344);
+        const normT = Math.floor((t * balancedCostScale + Math.floor(maxTimeArcCost / 2)) / maxTimeArcCost);
+        const normD = Math.floor((d * balancedCostScale + Math.floor(maxDistanceArcCost / 2)) / maxDistanceArcCost);
+        return total + distWeight * normD + timeWeight * normT;
+      }, 0);
+    };
+    const buildScheduleForOrder = (orderedIds: string[], shiftStartMin = 0) => {
+      const stopsById = new Map(normalizedBody.stops.map((s) => [s.id, s]));
+      const approachEtaMin = driverToPickup ? Math.round(driverToPickup.etaMinutes || 0) : 0;
+      let prevNode = 0;
+      let currentTime = shiftStartMin;
+      let currentLoadKg = 0;
+      let serviceTimeMinutes = 0;
+      const schedule: StopScheduleItem[] = [];
+      for (let i = 0; i < orderedIds.length; i += 1) {
+        const id = orderedIds[i];
+        const stop = stopsById.get(id)!;
+        const node = stopIndex.get(id)!;
+        const legDistKm = Number((costMatrices.distanceMatrix[prevNode][node] * 1.609344).toFixed(2));
+        const legDurMin = Number(costMatrices.durationMatrix[prevNode][node].toFixed(1));
+        let arrivalMin = currentTime + Math.round(legDurMin);
+        if (stop.timeWindowStartMin != null && arrivalMin < stop.timeWindowStartMin) {
+          arrivalMin = Math.round(stop.timeWindowStartMin);
+        }
+        const dwell = Math.max(0, Math.round(Number(stop.serviceTimeMinutes ?? 0)));
+        const departureMin = arrivalMin + dwell;
+        serviceTimeMinutes += dwell;
+        const events = stop.parcelEvents ?? [];
+        const deltaKg = events.length
+          ? events.reduce((s, e) => s + (e.kind === "pickup" ? 1 : -1) * Number(e.weightKg ?? stop.weightKg ?? 0), 0)
+          : Math.max(0, Number(stop.weightKg ?? 0) || 0);
+        currentLoadKg = Math.max(0, Number((currentLoadKg + deltaKg).toFixed(2)));
+        schedule.push({
+          stopId: id,
+          sequence: i + 1,
+          arrivalMin: arrivalMin + approachEtaMin,
+          departureMin: departureMin + approachEtaMin,
+          serviceTimeMin: dwell,
+          cumulativeLoadKg: currentLoadKg,
+          distanceFromPrevKm: legDistKm,
+          travelMinutesFromPrev: legDurMin,
+        });
+        currentTime = departureMin;
+        prevNode = node;
+      }
+      const destNode = normalizedBody.stops.length + 1;
+      return {
+        schedule,
+        serviceTimeMinutes,
+        returnToDestinationKm: Number((costMatrices.distanceMatrix[prevNode][destNode] * 1.609344).toFixed(2)),
+        returnToDestinationMin: Number(costMatrices.durationMatrix[prevNode][destNode].toFixed(1)),
+      };
+    };
+
+    const rawBaselineStopIds = Array.isArray(body.baselineStopIds)
+      ? body.baselineStopIds.filter((id): id is string => typeof id === "string")
+      : null;
+    const isValidBaselinePermutation = Boolean(
+      rawBaselineStopIds
+      && rawBaselineStopIds.length === selectedStopIds.length
+      && new Set(rawBaselineStopIds).size === selectedStopIds.length
+      && rawBaselineStopIds.every((id) => stopIndex.has(id))
+    );
+    const comparisonBaselineIds = isValidBaselinePermutation && rawBaselineStopIds
+      ? rawBaselineStopIds
+      : selectedStopIds;
+
     if (solved.routes.length === 1) {
-      const baselineStopIds = normalizedBody.stops.map((stop) => stop.id);
-      const baselineTimeCost = matrixObjectiveCost(baselineStopIds, costMatrices.durationMatrix, 60);
+      const submittedStopIds = normalizedBody.stops.map((stop) => stop.id);
+      const baselineTimeCost = matrixObjectiveCost(submittedStopIds, costMatrices.durationMatrix, 60);
       const optimizedTimeCost = matrixObjectiveCost(solved.orderedStopIds, costMatrices.durationMatrix, 60);
-      const baselineDistanceCost = matrixObjectiveCost(baselineStopIds, costMatrices.distanceMatrix, 1609.344);
+      const baselineDistanceCost = matrixObjectiveCost(submittedStopIds, costMatrices.distanceMatrix, 1609.344);
       const optimizedDistanceCost = matrixObjectiveCost(solved.orderedStopIds, costMatrices.distanceMatrix, 1609.344);
       const optimizationMode = normalizedBody.optimizationMode || "fastest";
       const keepBaseline = optimizationMode === "balanced"
-        ? optimizedTimeCost > baselineTimeCost || optimizedDistanceCost > baselineDistanceCost
-        : optimizationMode === "shortest" || optimizationMode === "fuel"
-          ? optimizedDistanceCost > baselineDistanceCost
-            || (optimizedDistanceCost === baselineDistanceCost && optimizedTimeCost > baselineTimeCost)
-          : optimizedTimeCost > baselineTimeCost
-            || (optimizedTimeCost === baselineTimeCost && optimizedDistanceCost > baselineDistanceCost);
-      if (keepBaseline && hasValidParcelEventOrder(normalizedBody.stops, baselineStopIds)) {
-        const baselineDistanceMi = matrixRouteCost(baselineStopIds, costMatrices.distanceMatrix);
-        const baselineDurationMinutes = matrixRouteCost(baselineStopIds, costMatrices.durationMatrix);
+        ? scalarBalancedCost(solved.orderedStopIds, 1, 1) > scalarBalancedCost(submittedStopIds, 1, 1)
+        : optimizationMode === "fuel"
+          ? scalarBalancedCost(solved.orderedStopIds, 3, 1) > scalarBalancedCost(submittedStopIds, 3, 1)
+          : optimizationMode === "shortest"
+            ? optimizedDistanceCost > baselineDistanceCost
+              || (optimizedDistanceCost === baselineDistanceCost && optimizedTimeCost > baselineTimeCost)
+            : optimizedTimeCost > baselineTimeCost
+              || (optimizedTimeCost === baselineTimeCost && optimizedDistanceCost > baselineDistanceCost);
+      if (keepBaseline && hasValidParcelEventOrder(normalizedBody.stops, submittedStopIds)) {
+        const submittedDistanceMi = matrixRouteCost(submittedStopIds, costMatrices.distanceMatrix);
+        const submittedDurationMinutes = matrixRouteCost(submittedStopIds, costMatrices.durationMatrix);
+        const rebuilt = buildScheduleForOrder(submittedStopIds);
         solved = {
           ...solved,
-          orderedStopIds: baselineStopIds,
+          orderedStopIds: submittedStopIds,
           routes: solved.routes.map((route) => ({
             ...route,
-            orderedStopIds: baselineStopIds,
-            distanceMi: baselineDistanceMi,
-            etaMinutes: baselineDurationMinutes,
+            orderedStopIds: submittedStopIds,
+            distanceMi: submittedDistanceMi,
+            etaMinutes: submittedDurationMinutes,
+            serviceTimeMinutes: rebuilt.serviceTimeMinutes,
+            returnToDestinationKm: rebuilt.returnToDestinationKm,
+            returnToDestinationMin: rebuilt.returnToDestinationMin,
+            stopSchedule: rebuilt.schedule,
           })),
         };
         console.warn("[optimize-route] Keeping the submitted stop order because the solver result scored worse.");
@@ -461,10 +618,12 @@ export async function POST(req: NextRequest) {
           .filter((stop): stop is OptimizeStop => stop !== undefined)
           .map((stop) => ({ lat: stop.lat, lng: stop.lng }));
 
-        const osrmRoutePolyline = await fetchOsrmPolyline(normalizedBody.origin, normalizedBody.destination, routeStops);
+        const osrmGeometry = await fetchOsrmRouteGeometry(normalizedBody.origin, normalizedBody.destination, routeStops);
         return {
           ...route,
-          polyline: osrmRoutePolyline,
+          polyline: osrmGeometry?.polyline ?? null,
+          legPolylines: osrmGeometry?.legPolylines ?? null,
+          geometrySource: osrmGeometry?.polyline ? ("osrm" as const) : null,
         };
       })
     );
@@ -476,18 +635,27 @@ export async function POST(req: NextRequest) {
       .filter((stop): stop is OptimizeStop => stop !== undefined)
       .map((stop) => ({ lat: stop.lat, lng: stop.lng }));
 
-    const polyline = await fetchOsrmPolyline(normalizedBody.origin, normalizedBody.destination, allOrderedStops);
+    const combinedGeometry =
+      routeResults.length === 1
+        ? {
+            polyline: routeResults[0].polyline ?? null,
+            legPolylines: routeResults[0].legPolylines ?? null,
+          }
+        : await fetchOsrmRouteGeometry(normalizedBody.origin, normalizedBody.destination, allOrderedStops);
+    const polyline = combinedGeometry?.polyline ?? null;
+    const legPolylines = combinedGeometry?.legPolylines ?? null;
     const matrixRouteTotal = (matrix: number[][]) => solved.routes.reduce(
       (total, route) => total + matrixRouteCost(route.orderedStopIds || [], matrix),
       0
     );
-    const baselineRoadDistanceMi = matrixRouteCost(normalizedBody.stops.map((stop) => stop.id), costMatrices.distanceMatrix);
+    const baselineRoadDistanceMi = matrixRouteCost(comparisonBaselineIds, costMatrices.distanceMatrix);
     const displayedRoadDistanceMi = matrixRouteTotal(costMatrices.distanceMatrix);
-    const baselineRoadDurationMin = matrixRouteCost(normalizedBody.stops.map((stop) => stop.id), costMatrices.durationMatrix);
+    const baselineRoadDurationMin = matrixRouteCost(comparisonBaselineIds, costMatrices.durationMatrix);
     const displayedRoadDurationMin = Math.max(...solved.routes.map((route) => matrixRouteCost(route.orderedStopIds || [], costMatrices.durationMatrix)));
     const baselineDistanceMi = baselineRoadDistanceMi;
     const selectedRoadDistanceMi = displayedRoadDistanceMi;
-    const distanceSavedMi = baselineDistanceMi - selectedRoadDistanceMi;
+    const rawDistanceSavedMi = baselineDistanceMi - selectedRoadDistanceMi;
+    const distanceSavedMi = Math.abs(rawDistanceSavedMi) < 1e-6 ? 0 : rawDistanceSavedMi;
     const requestedEfficiency = Number(body.fuelEfficiencyKmPerL);
     const vehicleId = typeof body.availableVehicles?.[0]?.id === "string"
       ? body.availableVehicles[0].id
@@ -497,20 +665,28 @@ export async function POST(req: NextRequest) {
       : null;
     const baselineFuelLiters = fuelEfficiencyKmPerL === null
       ? null
-      : baselineDistanceMi * 1.609344 / fuelEfficiencyKmPerL;
+      : (baselineDistanceMi * 1.609344) / fuelEfficiencyKmPerL;
     const optimizedFuelLiters = fuelEfficiencyKmPerL === null
       ? null
-      : selectedRoadDistanceMi * 1.609344 / fuelEfficiencyKmPerL;
-    const fuelSavedLiters = baselineFuelLiters === null || optimizedFuelLiters === null
+      : (selectedRoadDistanceMi * 1.609344) / fuelEfficiencyKmPerL;
+    const rawFuelSavedLiters = baselineFuelLiters === null || optimizedFuelLiters === null
       ? null
       : baselineFuelLiters - optimizedFuelLiters;
+    const fuelSavedLiters = rawFuelSavedLiters === null
+      ? null
+      : Math.abs(rawFuelSavedLiters) < 1e-6
+        ? 0
+        : rawFuelSavedLiters;
     const baselineEtaMinutes = baselineRoadDurationMin;
-    const baselineDisplayEtaMinutes = Math.round(baselineRoadDurationMin);
-    const selectedRoadEtaMinutes = Math.round(displayedRoadDurationMin);
+    const etaImprovementMin = Math.max(0, Math.round(baselineRoadDurationMin - displayedRoadDurationMin));
     const fuelSavingsPct = computeFuelSavingsPct(baselineDistanceMi, selectedRoadDistanceMi);
+    const stopsByIdForBaseline = new Map(normalizedBody.stops.map((stop) => [stop.id, stop]));
     const baselineRoute = {
-      orderedStopIds: selectedStopIds,
-      stops: normalizedBody.stops.map((stop) => ({ id: stop.id, name: stop.name || stop.label || stop.id, lat: stop.lat, lng: stop.lng })),
+      orderedStopIds: comparisonBaselineIds,
+      stops: comparisonBaselineIds
+        .map((id) => stopsByIdForBaseline.get(id))
+        .filter((stop): stop is OptimizeStop => stop !== undefined)
+        .map((stop) => ({ id: stop.id, name: stop.name || stop.label || stop.id, lat: stop.lat, lng: stop.lng })),
       distanceMi: baselineDistanceMi,
       durationMinutes: baselineRoadDurationMin,
     };
@@ -546,6 +722,7 @@ export async function POST(req: NextRequest) {
       routes: routeResults,
       vehicleId,
       polyline,
+      legPolylines,
       distanceMi: selectedRoadDistanceMi,
       etaMinutes: displayedRoadDurationMin,
       baselineRoute,
@@ -559,12 +736,23 @@ export async function POST(req: NextRequest) {
       optimizedFuelLiters,
       fuelSavedLiters,
       geometrySource: polyline ? "osrm" : null,
-      etaImprovementMin: Math.max(0, baselineDisplayEtaMinutes - selectedRoadEtaMinutes),
+      etaImprovementMin,
       baselineDistanceMi,
       baselineEtaMinutes,
       engine: solved.engine,
-      fallback: solved.engine === "heuristic-fallback",
+      isOrToolsOptimized: solved.engine === "or-tools",
+      solverMetadata: solved.solverMetadata,
+      vehiclesUsed: solved.vehiclesUsed ?? routeResults.length,
+      fleetUtilizationPct: solved.fleetUtilizationPct ?? null,
+      fallback: solved.engine !== "or-tools",
       fallbackReason: fallbackReason || undefined,
+      ...(driverToPickup
+        ? {
+            driverToPickup,
+            totalWithApproachDistanceMi: Number((selectedRoadDistanceMi + driverToPickup.distanceMi).toFixed(2)),
+            totalWithApproachEtaMinutes: Math.round(displayedRoadDurationMin + driverToPickup.etaMinutes),
+          }
+        : {}),
     };
   } catch (err) {
     const failure = err as Error & { status?: number; details?: unknown; upstreamStatus?: number };

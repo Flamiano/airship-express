@@ -1,0 +1,730 @@
+ M app/(auth)/ftmAuth/page.tsx
+ D app/(ftm)/.gitattributes
+ D app/(ftm)/.github/workflows/ci.yml
+ M app/(ftm)/.gitignore
+ D app/(ftm)/.hintrc
+ D app/(ftm)/.vscode/settings.json
+ D app/(ftm)/.vscode/tasks.json
+ D app/(ftm)/backend/.token_check.js
+ D app/(ftm)/backend/DEPLOYMENT_SUCCESS.js
+ D app/(ftm)/backend/PICKUP_IMPLEMENTATION_GUIDE.ts
+ D app/(ftm)/backend/check-locations.js
+ D app/(ftm)/backend/config/courierWarehouses.js
+ D app/(ftm)/backend/config/db.js
+ D app/(ftm)/backend/eng.traineddata
+ D app/(ftm)/backend/migrations/20260814_add_parcel_coordinates.sql
+ D app/(ftm)/backend/migrations/20260814_enable_rls_service_role_access.sql
+ D app/(ftm)/backend/migrations/20260814_fix_rls_policies.sql
+ D app/(ftm)/backend/migrations/20260814_normalize_schema_final_cleanup.sql
+ D app/(ftm)/backend/migrations/20260814_normalize_schema_step_1_2.sql
+ D app/(ftm)/backend/migrations/20260814_quick_disable_rls.sql
+ D app/(ftm)/backend/migrations/20260814_route_plans_workflow_migration.sql
+ D app/(ftm)/backend/migrations/20260817_seed_demo_drivers_vehicles.sql
+ D app/(ftm)/backend/migrations/20260831_create_couriers_and_vehicle_relation.sql
+ D app/(ftm)/backend/migrations/20260831_vehicle_registration_workflow.sql
+ D app/(ftm)/backend/migrations/20260901_create_pickup_workflow_tables.sql
+ D app/(ftm)/backend/migrations/20260903_create_fleet_ai_tables.sql
+ D app/(ftm)/backend/migrations/20260909_remove_redundant_vehicle_plate.sql
+ D app/(ftm)/backend/migrations/20260909_vehicle_document_storage_policies.sql
+ D app/(ftm)/backend/migrations/20260913_create_cost_category_tables.sql
+ D app/(ftm)/backend/migrations/20260915_route_plan_generated_data.sql
+ D app/(ftm)/backend/migrations/20260918_rbac_audit.sql
+ D app/(ftm)/backend/migrations/20260918_vehicle_assignment_confirmation.sql
+ D app/(ftm)/backend/migrations/20260919_alerts_module.sql
+ D app/(ftm)/backend/migrations/20260922_trip_pickup_confirmation.sql
+ D app/(ftm)/backend/migrations/20260924_add_profile_avatar_url.sql
+ D app/(ftm)/backend/migrations/20260924_courier_driver_assignments.sql
+ D app/(ftm)/backend/migrations/20260924_create_ftm_security_settings.sql
+ D app/(ftm)/backend/migrations/20260924_profile_avatar_storage.sql
+ D app/(ftm)/backend/migrations/20260924_route_trip_lifecycle.sql
+ D app/(ftm)/backend/migrations/20260925_unify_cost_entries_table.sql
+ D app/(ftm)/backend/migrations/20260926_create_booking_assignments.sql
+ D app/(ftm)/backend/migrations/20260929_booking_assignments_service_role_policy.sql
+ D app/(ftm)/backend/migrations/apply_demo_seed.sh
+ D app/(ftm)/backend/migrations/seed_parcels.sql
+ D app/(ftm)/backend/models/Booking.js
+ D app/(ftm)/backend/models/RoutePlan.js
+ D app/(ftm)/backend/models/Trip.js
+ D app/(ftm)/backend/models/User.js
+ D app/(ftm)/backend/models/Vehicle.js
+ D app/(ftm)/backend/ortools-service/README.md
+ D app/(ftm)/backend/ortools-service/app.py
+ D app/(ftm)/backend/ortools-service/requirements.txt
+ D app/(ftm)/backend/ortools_service/README.md
+ D app/(ftm)/backend/ortools_service/__pycache__/app.cpython-314.pyc
+ D app/(ftm)/backend/ortools_service/app.py
+ D app/(ftm)/backend/ortools_service/optimize_service.py
+ D app/(ftm)/backend/ortools_service/requirements.txt
+ D app/(ftm)/backend/ortools_service/test_payload.json
+ D app/(ftm)/backend/routes/pickupRoutes.js
+ D app/(ftm)/backend/scripts/add_parcel_coordinates.js
+ D app/(ftm)/backend/scripts/apply_all_migrations.js
+ D app/(ftm)/backend/scripts/apply_demo_seed.js
+ D app/(ftm)/backend/scripts/apply_migration.js
+ D app/(ftm)/backend/scripts/apply_rls_fix.js
+ D app/(ftm)/backend/scripts/apply_rls_migration.js
+ D app/(ftm)/backend/scripts/apply_rls_migration.sh
+ D app/(ftm)/backend/scripts/apply_rls_policies.sh
+ D app/(ftm)/backend/scripts/apply_supabase_grants.js
+ D app/(ftm)/backend/scripts/apply_supabase_migrations.sh
+ D app/(ftm)/backend/scripts/auto_setup_coordinates.js
+ D app/(ftm)/backend/scripts/disable_rls.js
+ D app/(ftm)/backend/scripts/fix_courier_names.js
+ D app/(ftm)/backend/scripts/fix_rls.js
+ D app/(ftm)/backend/scripts/fix_route_plans.js
+ D app/(ftm)/backend/scripts/generate_password_hash.js
+ D app/(ftm)/backend/scripts/geocode_parcels.js
+ D app/(ftm)/backend/scripts/geocode_parcels_auto.js
+ D app/(ftm)/backend/scripts/save_all_parcel_coordinates.js
+ D app/(ftm)/backend/scripts/seed_150_picked_up_parcels.js
+ D app/(ftm)/backend/scripts/seed_demo_drivers_vehicles.js
+ D app/(ftm)/backend/scripts/seed_parcels.js
+ D app/(ftm)/backend/scripts/setup_and_geocode.js
+ D app/(ftm)/backend/scripts/show_seed_migration.js
+ D app/(ftm)/backend/scripts/sync_driver_profiles.js
+ D app/(ftm)/backend/scripts/update_parcels_status.js
+ D app/(ftm)/backend/scripts/verify_demo_data.js
+ D app/(ftm)/backend/scripts/verify_parcels_schema.js
+ D app/(ftm)/backend/services/aiProvider.js
+ D app/(ftm)/backend/services/alertService.js
+ D app/(ftm)/backend/services/costCategoryService.js
+ D app/(ftm)/backend/services/courierAssignmentService.js
+ D app/(ftm)/backend/services/fleetAiService.js
+ D app/(ftm)/backend/services/fleetTools.js
+ D app/(ftm)/backend/services/routeOptimizer.js
+ D app/(ftm)/package-lock.json
+ D app/(ftm)/package.json
+ D app/(ftm)/scripts/taskade-post.js
+ D app/(ftm)/tools/query_driver_tracking.js
+ D app/(ftm)/web/.env.example
+ D app/(ftm)/web/.gitignore
+ D app/(ftm)/web/AGENTS.md
+ D app/(ftm)/web/CLAUDE.md
+ D app/(ftm)/web/app/account/profile/page.tsx
+ D app/(ftm)/web/app/account/settings/page.tsx
+ D app/(ftm)/web/app/alerts/page.tsx
+ D app/(ftm)/web/app/api/admin/optimized_routes/[id]/route.ts
+ D app/(ftm)/web/app/api/admin/optimized_routes/route.ts
+ D app/(ftm)/web/app/api/admin/users/[id]/courier/route.ts
+ D app/(ftm)/web/app/api/admin/users/[id]/lock/route.ts
+ D app/(ftm)/web/app/api/admin/users/[id]/passkey/route.ts
+ D app/(ftm)/web/app/api/admin/users/[id]/passkey/verify/route.ts
+ D app/(ftm)/web/app/api/admin/users/[id]/role/route.ts
+ D app/(ftm)/web/app/api/admin/users/[id]/unlock/route.ts
+ D app/(ftm)/web/app/api/admin/users/route.ts
+ D app/(ftm)/web/app/api/alerts/[id]/status/route.ts
+ D app/(ftm)/web/app/api/alerts/history/route.ts
+ D app/(ftm)/web/app/api/alerts/route.ts
+ D app/(ftm)/web/app/api/analytics/route.ts
+ D app/(ftm)/web/app/api/auth/driver/login/route.ts
+ D app/(ftm)/web/app/api/auth/driver/profile/[driverId]/route.ts
+ D app/(ftm)/web/app/api/auth/driver/register/route.ts
+ D app/(ftm)/web/app/api/auth/health/route.ts
+ D app/(ftm)/web/app/api/auth/login/route.ts
+ D app/(ftm)/web/app/api/auth/logout/route.ts
+ D app/(ftm)/web/app/api/auth/otp-policy/route.ts
+ D app/(ftm)/web/app/api/auth/request-otp/route.ts
+ D app/(ftm)/web/app/api/auth/verify-otp/route.ts
+ D app/(ftm)/web/app/api/bookings/[id]/assignment/route.ts
+ D app/(ftm)/web/app/api/bookings/route.ts
+ D app/(ftm)/web/app/api/costs/route.ts
+ D app/(ftm)/web/app/api/dashboard/route.ts
+ D app/(ftm)/web/app/api/drivers/assignments/route.ts
+ D app/(ftm)/web/app/api/drivers/route.ts
+ D app/(ftm)/web/app/api/events/assignments/route.ts
+ D app/(ftm)/web/app/api/expenses/route.ts
+ D app/(ftm)/web/app/api/fleet-ai/chat/route.ts
+ D app/(ftm)/web/app/api/fleet-ai/conversations/[conversationId]/route.ts
+ D app/(ftm)/web/app/api/fleet-ai/health/route.ts
+ D app/(ftm)/web/app/api/fuel-logs/route.ts
+ D app/(ftm)/web/app/api/fuel/logs/route.ts
+ D app/(ftm)/web/app/api/geocode-parcels/route.ts
+ D app/(ftm)/web/app/api/geocode/reverse/route.ts
+ D app/(ftm)/web/app/api/geocode/search/route.ts
+ D app/(ftm)/web/app/api/health/route.ts
+ D app/(ftm)/web/app/api/hr/attendance/route.ts
+ D app/(ftm)/web/app/api/hr/employees/route.ts
+ D app/(ftm)/web/app/api/hr/freight-loads/route.ts
+ D app/(ftm)/web/app/api/hr/shifts/route.ts
+ D app/(ftm)/web/app/api/inventory/route.ts
+ D app/(ftm)/web/app/api/maintenance/route.ts
+ D app/(ftm)/web/app/api/optimize-route/route.ts
+ D app/(ftm)/web/app/api/optimize/route.ts
+ D app/(ftm)/web/app/api/parcels/[id]/route.ts
+ D app/(ftm)/web/app/api/parcels/bulk-booking/route.ts
+ D app/(ftm)/web/app/api/parcels/pending-by-courier/route.ts
+ D app/(ftm)/web/app/api/parcels/route.ts
+ D app/(ftm)/web/app/api/parcels/statuses/route.ts
+ D app/(ftm)/web/app/api/pickup/audit-trail/[id]/route.ts
+ D app/(ftm)/web/app/api/pickup/parcels/route.ts
+ D app/(ftm)/web/app/api/pickup/replan/route.ts
+ D app/(ftm)/web/app/api/pickup/resources/available/route.ts
+ D app/(ftm)/web/app/api/pickup/route-plans/[id]/assign-driver/route.ts
+ D app/(ftm)/web/app/api/pickup/route-plans/[id]/assign-vehicle/route.ts
+ D app/(ftm)/web/app/api/pickup/route-plans/[id]/complete/route.ts
+ D app/(ftm)/web/app/api/pickup/route-plans/[id]/parcel-pickup/route.ts
+ D app/(ftm)/web/app/api/pickup/route-plans/[id]/remaining-parcels/route.ts
+ D app/(ftm)/web/app/api/pickup/route-plans/[id]/start/route.ts
+ D app/(ftm)/web/app/api/pickup/route-plans/route.ts
+ D app/(ftm)/web/app/api/profile/route.ts
+ D app/(ftm)/web/app/api/route-plans/[id]/route.ts
+ D app/(ftm)/web/app/api/route-plans/route.ts
+ D app/(ftm)/web/app/api/route/route.ts
+ D app/(ftm)/web/app/api/sketchfab-search/route.ts
+ D app/(ftm)/web/app/api/support/faqs/route.ts
+ D app/(ftm)/web/app/api/support/report/route.ts
+ D app/(ftm)/web/app/api/system-backup/export/route.ts
+ D app/(ftm)/web/app/api/tracking/[tripId]/route.ts
+ D app/(ftm)/web/app/api/tracking/mobile-gps/[driverId]/route.ts
+ D app/(ftm)/web/app/api/tracking/mobile-gps/record/route.ts
+ D app/(ftm)/web/app/api/tracking/vehicle-gps/[vehicleId]/route.ts
+ D app/(ftm)/web/app/api/tracking/vehicle-gps/record/route.ts
+ D app/(ftm)/web/app/api/trips/[id]/accept/route.ts
+ D app/(ftm)/web/app/api/trips/[id]/assign/route.ts
+ D app/(ftm)/web/app/api/trips/[id]/complete/route.ts
+ D app/(ftm)/web/app/api/trips/[id]/pickup-confirmation/route.ts
+ D app/(ftm)/web/app/api/trips/[id]/start/route.ts
+ D app/(ftm)/web/app/api/trips/route.ts
+ D app/(ftm)/web/app/api/vehicle-analytics/route.ts
+ D app/(ftm)/web/app/api/vehicles/couriers/route.ts
+ D app/(ftm)/web/app/api/vehicles/documents/route.ts
+ D app/(ftm)/web/app/api/vehicles/documents/upload/route.ts
+ D app/(ftm)/web/app/api/vehicles/next-id/route.ts
+ D app/(ftm)/web/app/api/vehicles/route.ts
+ D app/(ftm)/web/app/auth/page.tsx
+ D app/(ftm)/web/app/bookings/page.tsx
+ D app/(ftm)/web/app/components/AuthVerificationModals.tsx
+ D app/(ftm)/web/app/components/ConnectionStatusNotice.tsx
+ D app/(ftm)/web/app/components/CursorGlow.tsx
+ D app/(ftm)/web/app/components/CursorHost.tsx
+ D app/(ftm)/web/app/components/FtmChatbotGate.tsx
+ D app/(ftm)/web/app/components/FtmLoader.tsx
+ D app/(ftm)/web/app/components/FtmLoadingProvider.tsx
+ D app/(ftm)/web/app/components/FtmProfileAvatar.tsx
+ D app/(ftm)/web/app/components/FtmProfileAvatarProvider.tsx
+ D app/(ftm)/web/app/components/FtmSecurityProvider.tsx
+ D app/(ftm)/web/app/components/FtmSettingsProvider.tsx
+ D app/(ftm)/web/app/components/GlobalFooter.tsx
+ D app/(ftm)/web/app/components/GlobalNavbar.tsx
+ D app/(ftm)/web/app/components/LeafletMap.tsx
+ D app/(ftm)/web/app/components/PageSkeleton.tsx
+ D app/(ftm)/web/app/components/RoleRestricted.tsx
+ D app/(ftm)/web/app/components/SensitiveActionOtp.tsx
+ D app/(ftm)/web/app/components/SupabaseSchemaTable.tsx
+ D app/(ftm)/web/app/components/ThemeProvider.tsx
+ D app/(ftm)/web/app/components/ThemeToggle.tsx
+ D app/(ftm)/web/app/cost/.eslintrc.json
+ D app/(ftm)/web/app/cost/.gitignore
+ D app/(ftm)/web/app/cost/README.md
+ D app/(ftm)/web/app/cost/globals.css
+ D app/(ftm)/web/app/cost/layout.tsx
+ D app/(ftm)/web/app/cost/next.config.mjs
+ D app/(ftm)/web/app/cost/package.json
+ D app/(ftm)/web/app/cost/page.tsx
+ D app/(ftm)/web/app/cost/postcss.config.js
+ D app/(ftm)/web/app/cost/src/app/layout.tsx
+ D app/(ftm)/web/app/cost/src/components/AnalyticsRow.tsx
+ D app/(ftm)/web/app/cost/src/components/AssetCostTable.tsx
+ D app/(ftm)/web/app/cost/src/components/ControlsRow.tsx
+ D app/(ftm)/web/app/cost/src/components/CostOptimizationInsights.tsx
+ D app/(ftm)/web/app/cost/src/components/DataTableRow.tsx
+ D app/(ftm)/web/app/cost/src/components/ExpenseDonutChart.tsx
+ D app/(ftm)/web/app/cost/src/components/Footer.tsx
+ D app/(ftm)/web/app/cost/src/components/KpiRow.tsx
+ D app/(ftm)/web/app/cost/src/components/StatusBadge.tsx
+ D app/(ftm)/web/app/cost/src/components/SubNavBar.tsx
+ D app/(ftm)/web/app/cost/src/components/TopCostDriversPieChart.tsx
+ D app/(ftm)/web/app/cost/src/components/TopNavBar.tsx
+ D app/(ftm)/web/app/cost/src/components/TrendChart.tsx
+ D app/(ftm)/web/app/cost/src/components/TrendIcon.tsx
+ D app/(ftm)/web/app/cost/src/lib/MaskContext.tsx
+ D app/(ftm)/web/app/cost/src/lib/data.ts
+ D app/(ftm)/web/app/cost/tailwind.config.ts
+ D app/(ftm)/web/app/cost/tsconfig.json
+ D app/(ftm)/web/app/dashboard/.gitignore
+ D app/(ftm)/web/app/dashboard/README.md
+ D app/(ftm)/web/app/dashboard/components/Header.tsx
+ D app/(ftm)/web/app/dashboard/components/MapPanel.tsx
+ D app/(ftm)/web/app/dashboard/components/MapSection.tsx
+ D app/(ftm)/web/app/dashboard/components/MissionLogs.tsx
+ D app/(ftm)/web/app/dashboard/components/NewsAlerts.tsx
+ D app/(ftm)/web/app/dashboard/components/PerformanceMetrics.tsx
+ D app/(ftm)/web/app/dashboard/components/ResourceData.tsx
+ D app/(ftm)/web/app/dashboard/components/SensorHub.tsx
+ D app/(ftm)/web/app/dashboard/components/SpecializedLogistics.tsx
+ D app/(ftm)/web/app/dashboard/layout.tsx
+ D app/(ftm)/web/app/dashboard/loading.tsx
+ D app/(ftm)/web/app/dashboard/next.config.js
+ D app/(ftm)/web/app/dashboard/package.json
+ D app/(ftm)/web/app/dashboard/page.tsx
+ D app/(ftm)/web/app/dashboard/postcss.config.js
+ D app/(ftm)/web/app/dashboard/tailwind.config.ts
+ D app/(ftm)/web/app/dashboard/tsconfig.json
+ D app/(ftm)/web/app/driver/leaderboard/page.tsx
+ D app/(ftm)/web/app/driver/overview/page.tsx
+ D app/(ftm)/web/app/driver/performance/page.tsx
+ D app/(ftm)/web/app/driver/safety/page.tsx
+ D app/(ftm)/web/app/events/assignments/route.ts
+ D app/(ftm)/web/app/ftmAuth/page.tsx
+ D app/(ftm)/web/app/fuel/consumption/page.tsx
+ D app/(ftm)/web/app/fuel/destination-gallery/page.tsx
+ D app/(ftm)/web/app/fuel/efficiency/page.tsx
+ D app/(ftm)/web/app/fuel/page.tsx
+ D app/(ftm)/web/app/fuel/parcel-history/page.tsx
+ D app/(ftm)/web/app/fuel/photo-log/page.tsx
+ D app/(ftm)/web/app/fuel/proof-pickup/page.tsx
+ D app/(ftm)/web/app/fuel/receipts/page.tsx
+ D app/(ftm)/web/app/fuel/refueling-log/page.tsx
+ D app/(ftm)/web/app/fvm/analytics/page.tsx
+ D app/(ftm)/web/app/fvm/inventory/page.tsx
+ D app/(ftm)/web/app/fvm/maintenance/page.tsx
+ D app/(ftm)/web/app/fvm/page.tsx
+ D app/(ftm)/web/app/globals.css
+ D app/(ftm)/web/app/health/route.ts
+ D app/(ftm)/web/app/history/page.tsx
+ D app/(ftm)/web/app/layout.tsx
+ D app/(ftm)/web/app/lib/adminPasskeyWebAuthn.ts
+ D app/(ftm)/web/app/lib/api.ts
+ D app/(ftm)/web/app/lib/apiBase.ts
+ D app/(ftm)/web/app/lib/auth.ts
+ D app/(ftm)/web/app/lib/courierWarehouses.ts
+ D app/(ftm)/web/app/lib/dbTypes.ts
+ D app/(ftm)/web/app/lib/heuristicSolver.ts
+ D app/(ftm)/web/app/lib/optimize.ts
+ D app/(ftm)/web/app/lib/parcelGrouping.ts
+ D app/(ftm)/web/app/lib/parcelStore.ts
+ D app/(ftm)/web/app/lib/parcelSupabaseClient.ts
+ D app/(ftm)/web/app/lib/parcelTypes.ts
+ D app/(ftm)/web/app/lib/permissions.ts
+ D app/(ftm)/web/app/lib/pickupWorkflowService.ts
+ D app/(ftm)/web/app/lib/pickupWorkflowTypes.ts
+ D app/(ftm)/web/app/lib/roleAccess.ts
+ D app/(ftm)/web/app/lib/server/ftmAlerts.ts
+ D app/(ftm)/web/app/lib/server/ftmBookings.ts
+ D app/(ftm)/web/app/lib/server/ftmGeocode.ts
+ D app/(ftm)/web/app/lib/server/ftmLoginProtection.ts
+ D app/(ftm)/web/app/lib/server/ftmOtp.ts
+ D app/(ftm)/web/app/lib/server/ftmParcels.ts
+ D app/(ftm)/web/app/lib/server/ftmPasskeyEnrollment.ts
+ D app/(ftm)/web/app/lib/server/ftmPickup.ts
+ D app/(ftm)/web/app/lib/server/ftmPythonOptimizer.ts
+ D app/(ftm)/web/app/lib/server/ftmRequestAuth.ts
+ D app/(ftm)/web/app/lib/server/ftmRoutePlans.ts
+ D app/(ftm)/web/app/lib/server/ftmSupabase.ts
+ D app/(ftm)/web/app/lib/server/ftmTrips.ts
+ D app/(ftm)/web/app/lib/server/ftmVehicles.ts
+ D app/(ftm)/web/app/lib/serviceAreas.ts
+ D app/(ftm)/web/app/lib/supabaseClient.ts
+ D app/(ftm)/web/app/page.tsx
+ D app/(ftm)/web/app/passkey-enroll/page.tsx
+ D app/(ftm)/web/app/unauthorized/page.tsx
+ D app/(ftm)/web/app/users/page.tsx
+ D app/(ftm)/web/app/vrds/_chrome.tsx
+ D app/(ftm)/web/app/vrds/bookings/page.tsx
+ D app/(ftm)/web/app/vrds/dashboard/LeafletMap.tsx
+ D app/(ftm)/web/app/vrds/dashboard/page.tsx
+ D app/(ftm)/web/app/vrds/history/page.tsx
+ D app/(ftm)/web/app/vrds/missions/page.tsx
+ D app/(ftm)/web/app/vrds/page.tsx
+ D app/(ftm)/web/app/vrds/parcels/page.tsx
+ D app/(ftm)/web/app/vrds/pickup-planning/API_DESIGN.ts
+ D app/(ftm)/web/app/vrds/pickup-planning/BUSINESS_RULES.ts
+ D app/(ftm)/web/app/vrds/pickup-planning/README.md
+ D app/(ftm)/web/app/vrds/pickup-planning/page.tsx
+ D app/(ftm)/web/app/vrds/route-planning/page.tsx
+ D app/(ftm)/web/components/KpiCard.tsx
+ D app/(ftm)/web/components/fleet-ai/ChatHeader.tsx
+ D app/(ftm)/web/components/fleet-ai/ChatInput.tsx
+ D app/(ftm)/web/components/fleet-ai/ChatWindow.tsx
+ D app/(ftm)/web/components/fleet-ai/FleetAIChatbot.tsx
+ D app/(ftm)/web/components/fleet-ai/FleetContext.tsx
+ D app/(ftm)/web/components/fleet-ai/MessageBubble.tsx
+ D app/(ftm)/web/components/fleet-ai/MessageList.tsx
+ D app/(ftm)/web/components/fleet-ai/QuickActions.tsx
+ D app/(ftm)/web/components/fleet-ai/Robot3D.tsx
+ D app/(ftm)/web/components/fleet-ai/RobotScene.tsx
+ D app/(ftm)/web/components/fleet-ai/RobotStatus.tsx
+ D app/(ftm)/web/components/fleet-ai/TypingIndicator.tsx
+ D app/(ftm)/web/components/fleet-ai/cards/StructuredCards.tsx
+ D app/(ftm)/web/components/fleet-ai/config/chatbotConfig.ts
+ D app/(ftm)/web/components/fleet-ai/hooks/useChat.ts
+ D app/(ftm)/web/components/fleet-ai/hooks/useFleetAI.ts
+ D app/(ftm)/web/components/fleet-ai/hooks/useRobotAnimation.ts
+ D app/(ftm)/web/components/fleet-ai/services/chatbotService.ts
+ D app/(ftm)/web/components/fleet-ai/services/fleetService.ts
+ D app/(ftm)/web/components/fleet-ai/types/chatbot.ts
+ D app/(ftm)/web/components/fleet-ai/types/fleet.ts
+ D app/(ftm)/web/components/fleet-ai/utils/chatbotCommands.ts
+ D app/(ftm)/web/components/fleet-ai/utils/formatResponse.ts
+ D app/(ftm)/web/global.d.ts
+ D app/(ftm)/web/lib/api.ts
+ D app/(ftm)/web/lib/auth.ts
+ D app/(ftm)/web/lib/courierWarehouses.ts
+ D app/(ftm)/web/lib/dbTypes.ts
+ D app/(ftm)/web/lib/parcelStore.ts
+ D app/(ftm)/web/lib/parcelSupabaseClient.ts
+ D app/(ftm)/web/lib/parcelTypes.ts
+ D app/(ftm)/web/lib/roleAccess.ts
+ D app/(ftm)/web/lib/serviceAreas.ts
+ D app/(ftm)/web/lib/supabaseClient.ts
+ D app/(ftm)/web/lib/supabaseClientFactory.ts
+ D app/(ftm)/web/middleware.ts
+ D app/(ftm)/web/next-env.d.ts
+ D app/(ftm)/web/next.config.js
+ D app/(ftm)/web/package-lock.json
+ D app/(ftm)/web/package.json
+ D app/(ftm)/web/postcss.config.js
+ D app/(ftm)/web/public/airship-logo.png
+ D app/(ftm)/web/public/bg-login.mp4
+ D app/(ftm)/web/public/images/airship.png
+ D app/(ftm)/web/public/images/logo-remove-bg.png
+ D app/(ftm)/web/public/images/partners/fb.png
+ D app/(ftm)/web/public/images/partners/flash.png
+ D app/(ftm)/web/public/images/partners/gogo.png
+ D app/(ftm)/web/public/images/partners/ig-nbg.png
+ D app/(ftm)/web/public/images/partners/jnt.png
+ D app/(ftm)/web/public/images/partners/lazada.png
+ D app/(ftm)/web/public/images/partners/lbc.png
+ D app/(ftm)/web/public/images/partners/shopee.png
+ D app/(ftm)/web/public/images/partners/tiktok.png
+ D app/(ftm)/web/public/vehicle.png.jpg
+ D app/(ftm)/web/python/__pycache__/optimize.cpython-314.pyc
+ D app/(ftm)/web/python/optimize.py
+ D app/(ftm)/web/python/ortools_api.py
+ D app/(ftm)/web/python/requirements.txt
+ D app/(ftm)/web/scripts/fetch_parcels.js
+ D app/(ftm)/web/scripts/insert_parcels.js
+ D app/(ftm)/web/scripts/output.json
+ D app/(ftm)/web/scripts/parcels_to_insert.json
+ D app/(ftm)/web/supabase/migrations/20261002_create_ftm_email_otps.sql
+ D app/(ftm)/web/supabase/migrations/20261003_create_ftm_login_attempts.sql
+ D app/(ftm)/web/supabase/migrations/20261004_create_ftm_passkey_enrollment_status.sql
+ D app/(ftm)/web/supabase/migrations/20261005_route_plan_calculation_persistence.sql
+ D app/(ftm)/web/tailwind.config.ts
+ D app/(ftm)/web/tsconfig-show.json
+ D app/(ftm)/web/tsconfig.json
+ D app/(ftm)/web/tsconfig.tsbuildinfo
+ D app/(ftm)/web/vercel.json
+ M next-env.d.ts
+?? app/(auth)/ftmAuth/layout.tsx
+?? app/(auth)/ftmAuth/passkey-enroll/page.tsx
+?? app/(ftm)/(pages)/account/profile/page.tsx
+?? app/(ftm)/(pages)/account/settings/page.tsx
+?? app/(ftm)/(pages)/alerts/page.tsx
+?? app/(ftm)/(pages)/cost/page.tsx
+?? app/(ftm)/(pages)/dashboard/components/Header.tsx
+?? app/(ftm)/(pages)/dashboard/components/MapPanel.tsx
+?? app/(ftm)/(pages)/dashboard/components/MapSection.tsx
+?? app/(ftm)/(pages)/dashboard/components/MissionLogs.tsx
+?? app/(ftm)/(pages)/dashboard/components/NewsAlerts.tsx
+?? app/(ftm)/(pages)/dashboard/components/PerformanceMetrics.tsx
+?? app/(ftm)/(pages)/dashboard/components/ResourceData.tsx
+?? app/(ftm)/(pages)/dashboard/components/SensorHub.tsx
+?? app/(ftm)/(pages)/dashboard/components/SpecializedLogistics.tsx
+?? app/(ftm)/(pages)/dashboard/layout.tsx
+?? app/(ftm)/(pages)/dashboard/loading.tsx
+?? app/(ftm)/(pages)/dashboard/page.tsx
+?? app/(ftm)/(pages)/driver/leaderboard/page.tsx
+?? app/(ftm)/(pages)/driver/overview/page.tsx
+?? app/(ftm)/(pages)/driver/performance/page.tsx
+?? app/(ftm)/(pages)/driver/safety/page.tsx
+?? app/(ftm)/(pages)/fuel/consumption/page.tsx
+?? app/(ftm)/(pages)/fuel/destination-gallery/page.tsx
+?? app/(ftm)/(pages)/fuel/efficiency/page.tsx
+?? app/(ftm)/(pages)/fuel/page.tsx
+?? app/(ftm)/(pages)/fuel/parcel-history/page.tsx
+?? app/(ftm)/(pages)/fuel/photo-log/page.tsx
+?? app/(ftm)/(pages)/fuel/proof-pickup/page.tsx
+?? app/(ftm)/(pages)/fuel/receipts/page.tsx
+?? app/(ftm)/(pages)/fuel/refueling-log/page.tsx
+?? app/(ftm)/(pages)/fvm/FvmWorkspace.tsx
+?? app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx
+?? app/(ftm)/(pages)/fvm/analytics/components/SummaryCard.tsx
+?? app/(ftm)/(pages)/fvm/analytics/components/analyticsUtils.ts
+?? app/(ftm)/(pages)/fvm/analytics/page.tsx
+?? app/(ftm)/(pages)/fvm/fleetData.ts
+?? app/(ftm)/(pages)/fvm/inventory/components/VehicleDetailsPanel.tsx
+?? app/(ftm)/(pages)/fvm/inventory/components/VehicleFormDialog.tsx
+?? app/(ftm)/(pages)/fvm/inventory/components/VehicleInventoryPage.tsx
+?? app/(ftm)/(pages)/fvm/inventory/components/VehicleInventoryTable.tsx
+?? app/(ftm)/(pages)/fvm/inventory/components/inventoryTypes.ts
+?? app/(ftm)/(pages)/fvm/inventory/page.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/MaintenanceCalendarDashboard.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceCalendar.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceOverview.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/MaintenancePolicyDialog.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceRecordDetails.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceRecordDialog.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceRecordTable.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceWorkspace.tsx
+?? app/(ftm)/(pages)/fvm/maintenance/components/maintenanceTypes.ts
+?? app/(ftm)/(pages)/fvm/maintenance/page.tsx
+?? app/(ftm)/(pages)/fvm/page.tsx
+?? app/(ftm)/(pages)/history/page.tsx
+?? app/(ftm)/(pages)/unauthorized/page.tsx
+?? app/(ftm)/(pages)/users/page.tsx
+?? app/(ftm)/(pages)/vrds/_chrome.tsx
+?? app/(ftm)/(pages)/vrds/bookings/page.tsx
+?? app/(ftm)/(pages)/vrds/dashboard/LeafletMap.tsx
+?? app/(ftm)/(pages)/vrds/dashboard/page.tsx
+?? app/(ftm)/(pages)/vrds/history/page.tsx
+?? app/(ftm)/(pages)/vrds/missions/page.tsx
+?? app/(ftm)/(pages)/vrds/page.tsx
+?? app/(ftm)/(pages)/vrds/parcels/page.tsx
+?? app/(ftm)/(pages)/vrds/pickup-planning/API_DESIGN.ts
+?? app/(ftm)/(pages)/vrds/pickup-planning/BUSINESS_RULES.ts
+?? app/(ftm)/(pages)/vrds/pickup-planning/README.md
+?? app/(ftm)/(pages)/vrds/pickup-planning/page.tsx
+?? app/(ftm)/(pages)/vrds/route-planning/RoutePlanningWorkspace.tsx
+?? app/(ftm)/(pages)/vrds/route-planning/page.tsx
+?? app/(ftm)/.env.example
+?? app/(ftm)/api/admin/optimized_routes/[id]/route.ts
+?? app/(ftm)/api/admin/optimized_routes/route.ts
+?? app/(ftm)/api/admin/users/[id]/courier/route.ts
+?? app/(ftm)/api/admin/users/[id]/lock/route.ts
+?? app/(ftm)/api/admin/users/[id]/passkey/route.ts
+?? app/(ftm)/api/admin/users/[id]/passkey/verify/route.ts
+?? app/(ftm)/api/admin/users/[id]/role/route.ts
+?? app/(ftm)/api/admin/users/[id]/unlock/route.ts
+?? app/(ftm)/api/admin/users/route.ts
+?? app/(ftm)/api/alerts/[id]/status/route.ts
+?? app/(ftm)/api/alerts/history/route.ts
+?? app/(ftm)/api/alerts/route.ts
+?? app/(ftm)/api/analytics/route.ts
+?? app/(ftm)/api/auth/driver/login/route.ts
+?? app/(ftm)/api/auth/driver/profile/[driverId]/route.ts
+?? app/(ftm)/api/auth/driver/register/route.ts
+?? app/(ftm)/api/auth/health/route.ts
+?? app/(ftm)/api/auth/login/route.ts
+?? app/(ftm)/api/auth/logout/route.ts
+?? app/(ftm)/api/auth/otp-policy/route.ts
+?? app/(ftm)/api/auth/request-otp/route.ts
+?? app/(ftm)/api/auth/verify-otp/route.ts
+?? app/(ftm)/api/bookings/[id]/assignment/route.ts
+?? app/(ftm)/api/bookings/route.ts
+?? app/(ftm)/api/costs/[id]/audit/route.ts
+?? app/(ftm)/api/costs/route.ts
+?? app/(ftm)/api/dashboard/route.ts
+?? app/(ftm)/api/drivers/assignments/route.ts
+?? app/(ftm)/api/drivers/route.ts
+?? app/(ftm)/api/events/assignments/route.ts
+?? app/(ftm)/api/expenses/route.ts
+?? app/(ftm)/api/fleet-ai/chat/route.ts
+?? app/(ftm)/api/fleet-ai/conversations/[conversationId]/route.ts
+?? app/(ftm)/api/fleet-ai/health/route.ts
+?? app/(ftm)/api/fuel-logs/route.ts
+?? app/(ftm)/api/fuel/logs/route.ts
+?? app/(ftm)/api/geocode-parcels/route.ts
+?? app/(ftm)/api/geocode/reverse/route.ts
+?? app/(ftm)/api/geocode/search/route.ts
+?? app/(ftm)/api/health/route.ts
+?? app/(ftm)/api/hr/attendance/route.ts
+?? app/(ftm)/api/hr/employees/route.ts
+?? app/(ftm)/api/hr/freight-loads/route.ts
+?? app/(ftm)/api/hr/shifts/route.ts
+?? app/(ftm)/api/inventory/route.ts
+?? app/(ftm)/api/maintenance/audit/route.ts
+?? app/(ftm)/api/maintenance/automation/route.ts
+?? app/(ftm)/api/maintenance/route.ts
+?? app/(ftm)/api/optimize-route/route.ts
+?? app/(ftm)/api/optimize/route.ts
+?? app/(ftm)/api/parcels/[id]/route.ts
+?? app/(ftm)/api/parcels/bulk-booking/route.ts
+?? app/(ftm)/api/parcels/pending-by-courier/route.ts
+?? app/(ftm)/api/parcels/route.ts
+?? app/(ftm)/api/parcels/statuses/route.ts
+?? app/(ftm)/api/pickup/audit-trail/[id]/route.ts
+?? app/(ftm)/api/pickup/parcels/route.ts
+?? app/(ftm)/api/pickup/replan/route.ts
+?? app/(ftm)/api/pickup/resources/available/route.ts
+?? app/(ftm)/api/pickup/route-plans/[id]/assign-driver/route.ts
+?? app/(ftm)/api/pickup/route-plans/[id]/assign-vehicle/route.ts
+?? app/(ftm)/api/pickup/route-plans/[id]/complete/route.ts
+?? app/(ftm)/api/pickup/route-plans/[id]/parcel-pickup/route.ts
+?? app/(ftm)/api/pickup/route-plans/[id]/remaining-parcels/route.ts
+?? app/(ftm)/api/pickup/route-plans/[id]/start/route.ts
+?? app/(ftm)/api/pickup/route-plans/route.ts
+?? app/(ftm)/api/profile/route.ts
+?? app/(ftm)/api/route-locations/route.ts
+?? app/(ftm)/api/route-plans/[id]/collect-parcel/route.ts
+?? app/(ftm)/api/route-plans/[id]/route.ts
+?? app/(ftm)/api/route-plans/route.ts
+?? app/(ftm)/api/route/route.ts
+?? app/(ftm)/api/sketchfab-search/route.ts
+?? app/(ftm)/api/support/faqs/route.ts
+?? app/(ftm)/api/support/report/route.ts
+?? app/(ftm)/api/system-backup/export/route.ts
+?? app/(ftm)/api/tracking/[tripId]/route.ts
+?? app/(ftm)/api/tracking/mobile-gps/[driverId]/route.ts
+?? app/(ftm)/api/tracking/mobile-gps/record/route.ts
+?? app/(ftm)/api/tracking/vehicle-gps/[vehicleId]/route.ts
+?? app/(ftm)/api/tracking/vehicle-gps/record/route.ts
+?? app/(ftm)/api/trips/[id]/accept/route.ts
+?? app/(ftm)/api/trips/[id]/assign/route.ts
+?? app/(ftm)/api/trips/[id]/complete/route.ts
+?? app/(ftm)/api/trips/[id]/pickup-confirmation/route.ts
+?? app/(ftm)/api/trips/[id]/start/route.ts
+?? app/(ftm)/api/trips/route.ts
+?? app/(ftm)/api/vehicle-analytics/route.ts
+?? app/(ftm)/api/vehicles/couriers/route.ts
+?? app/(ftm)/api/vehicles/documents/route.ts
+?? app/(ftm)/api/vehicles/documents/upload/route.ts
+?? app/(ftm)/api/vehicles/next-id/route.ts
+?? app/(ftm)/api/vehicles/route.ts
+?? app/(ftm)/auth/page.tsx
+?? app/(ftm)/components/global/ConnectionStatusNotice.tsx
+?? app/(ftm)/components/global/CursorGlow.tsx
+?? app/(ftm)/components/global/CursorHost.tsx
+?? app/(ftm)/components/global/FtmChatbotGate.tsx
+?? app/(ftm)/components/global/FtmLoader.tsx
+?? app/(ftm)/components/global/FtmProfileAvatar.tsx
+?? app/(ftm)/components/global/GlobalFooter.tsx
+?? app/(ftm)/components/global/GlobalNavbar.tsx
+?? app/(ftm)/components/global/PageSkeleton.tsx
+?? app/(ftm)/components/global/RoleRestricted.tsx
+?? app/(ftm)/components/global/SupabaseSchemaTable.tsx
+?? app/(ftm)/components/global/ThemeToggle.tsx
+?? app/(ftm)/components/global/fleet-ai/ChatHeader.tsx
+?? app/(ftm)/components/global/fleet-ai/ChatInput.tsx
+?? app/(ftm)/components/global/fleet-ai/ChatWindow.tsx
+?? app/(ftm)/components/global/fleet-ai/FleetAIChatbot.tsx
+?? app/(ftm)/components/global/fleet-ai/FleetContext.tsx
+?? app/(ftm)/components/global/fleet-ai/MessageBubble.tsx
+?? app/(ftm)/components/global/fleet-ai/MessageList.tsx
+?? app/(ftm)/components/global/fleet-ai/QuickActions.tsx
+?? app/(ftm)/components/global/fleet-ai/Robot3D.tsx
+?? app/(ftm)/components/global/fleet-ai/RobotScene.tsx
+?? app/(ftm)/components/global/fleet-ai/RobotStatus.tsx
+?? app/(ftm)/components/global/fleet-ai/TypingIndicator.tsx
+?? app/(ftm)/components/global/fleet-ai/cards/StructuredCards.tsx
+?? app/(ftm)/components/global/fleet-ai/config/chatbotConfig.ts
+?? app/(ftm)/components/global/fleet-ai/hooks/useChat.ts
+?? app/(ftm)/components/global/fleet-ai/hooks/useFleetAI.ts
+?? app/(ftm)/components/global/fleet-ai/hooks/useRobotAnimation.ts
+?? app/(ftm)/components/global/fleet-ai/services/chatbotService.ts
+?? app/(ftm)/components/global/fleet-ai/services/fleetService.ts
+?? app/(ftm)/components/global/fleet-ai/types/chatbot.ts
+?? app/(ftm)/components/global/fleet-ai/types/fleet.ts
+?? app/(ftm)/components/global/fleet-ai/utils/chatbotCommands.ts
+?? app/(ftm)/components/global/fleet-ai/utils/formatResponse.ts
+?? app/(ftm)/components/map/LeafletMap.tsx
+?? app/(ftm)/components/modals/AuthVerificationModals.tsx
+?? app/(ftm)/components/modals/SensitiveActionOtp.tsx
+?? app/(ftm)/components/providers/FtmLoadingProvider.tsx
+?? app/(ftm)/components/providers/FtmProfileAvatarProvider.tsx
+?? app/(ftm)/components/providers/FtmSecurityProvider.tsx
+?? app/(ftm)/components/providers/FtmSettingsProvider.tsx
+?? app/(ftm)/components/providers/ThemeProvider.tsx
+?? app/(ftm)/docs/cleanup-archive/ftm-migrate.ps1.txt
+?? app/(ftm)/docs/cleanup-baseline.json
+?? app/(ftm)/docs/cleanup-final-diff-name-status.txt
+?? app/(ftm)/docs/cleanup-final-git-status.txt
+?? app/(ftm)/docs/cleanup-ftm-diagnostics.json
+?? app/(ftm)/docs/cleanup-integrity.json
+?? app/(ftm)/docs/cleanup-node-tests.txt
+?? app/(ftm)/docs/cleanup-preserved-ftm-files.json
+?? app/(ftm)/docs/cleanup-python-checks.txt
+?? app/(ftm)/docs/cleanup-report.txt
+?? app/(ftm)/docs/css-check.json
+?? app/(ftm)/docs/final-ftm-files.json
+?? app/(ftm)/docs/final-ftm-tree.txt
+?? app/(ftm)/docs/ftm-after-diagnostics.json
+?? app/(ftm)/docs/ftm-before-diagnostics.json
+?? app/(ftm)/docs/ftm-final-diagnostics.json
+?? app/(ftm)/docs/import-verification.json
+?? app/(ftm)/docs/python-checks.json
+?? app/(ftm)/docs/restoration-baseline.json
+?? app/(ftm)/docs/restoration-changes.json
+?? app/(ftm)/docs/restoration-manifest.json
+?? app/(ftm)/docs/restoration-report.txt
+?? app/(ftm)/docs/root-final-diagnostics.json
+?? app/(ftm)/docs/verification-results.json
+?? app/(ftm)/events/assignments/route.ts
+?? app/(ftm)/ftm.css
+?? app/(ftm)/health/route.ts
+?? app/(ftm)/layout.tsx
+?? app/(ftm)/lib/adminPasskeyWebAuthn.ts
+?? app/(ftm)/lib/api.ts
+?? app/(ftm)/lib/apiBase.ts
+?? app/(ftm)/lib/auth.ts
+?? app/(ftm)/lib/courierWarehouses.ts
+?? app/(ftm)/lib/dbTypes.ts
+?? app/(ftm)/lib/heuristicSolver.ts
+?? app/(ftm)/lib/optimize.ts
+?? app/(ftm)/lib/parcelGrouping.ts
+?? app/(ftm)/lib/parcelStore.ts
+?? app/(ftm)/lib/parcelTypes.ts
+?? app/(ftm)/lib/permissions.ts
+?? app/(ftm)/lib/pickupWorkflowService.ts
+?? app/(ftm)/lib/pickupWorkflowTypes.ts
+?? app/(ftm)/lib/roleAccess.ts
+?? app/(ftm)/lib/routeParcelSuggestions.ts
+?? app/(ftm)/lib/server/backend/config/courierWarehouses.js
+?? app/(ftm)/lib/server/backend/config/db.js
+?? app/(ftm)/lib/server/backend/models/Booking.js
+?? app/(ftm)/lib/server/backend/models/RoutePlan.js
+?? app/(ftm)/lib/server/backend/models/Trip.js
+?? app/(ftm)/lib/server/backend/models/User.js
+?? app/(ftm)/lib/server/backend/models/Vehicle.js
+?? app/(ftm)/lib/server/backend/routes/pickupRoutes.js
+?? app/(ftm)/lib/server/backend/services/aiProvider.js
+?? app/(ftm)/lib/server/backend/services/alertService.js
+?? app/(ftm)/lib/server/backend/services/costCategoryService.js
+?? app/(ftm)/lib/server/backend/services/courierAssignmentService.js
+?? app/(ftm)/lib/server/backend/services/fleetAiService.js
+?? app/(ftm)/lib/server/backend/services/fleetTools.js
+?? app/(ftm)/lib/server/backend/services/routeOptimizer.js
+?? app/(ftm)/lib/server/ftmAlerts.ts
+?? app/(ftm)/lib/server/ftmBookings.ts
+?? app/(ftm)/lib/server/ftmCourier.ts
+?? app/(ftm)/lib/server/ftmGeocode.ts
+?? app/(ftm)/lib/server/ftmLoginProtection.ts
+?? app/(ftm)/lib/server/ftmOtp.ts
+?? app/(ftm)/lib/server/ftmParcels.ts
+?? app/(ftm)/lib/server/ftmPasskeyEnrollment.ts
+?? app/(ftm)/lib/server/ftmPickup.ts
+?? app/(ftm)/lib/server/ftmPythonOptimizer.ts
+?? app/(ftm)/lib/server/ftmRequestAuth.ts
+?? app/(ftm)/lib/server/ftmRoutePlans.ts
+?? app/(ftm)/lib/server/ftmSupabase.ts
+?? app/(ftm)/lib/server/ftmTrips.ts
+?? app/(ftm)/lib/server/ftmVehicles.ts
+?? app/(ftm)/lib/server/python-services/ortools-service/README.md
+?? app/(ftm)/lib/server/python-services/ortools-service/app.py
+?? app/(ftm)/lib/server/python-services/ortools-service/requirements.txt
+?? app/(ftm)/lib/server/python-services/ortools_service/README.md
+?? app/(ftm)/lib/server/python-services/ortools_service/app.py
+?? app/(ftm)/lib/server/python-services/ortools_service/cli.py
+?? app/(ftm)/lib/server/python-services/ortools_service/optimize_service.py
+?? app/(ftm)/lib/server/python-services/ortools_service/requirements.txt
+?? app/(ftm)/lib/server/python-services/ortools_service/test_payload.json
+?? app/(ftm)/lib/serviceAreas.ts
+?? app/(ftm)/lib/supabase/supabaseClient.ts
+?? app/(ftm)/lib/supabase/supabaseClientFactory.ts
+?? app/(ftm)/page.tsx
+?? app/(ftm)/scripts/audit-restoration.cjs
+?? app/(ftm)/scripts/check-python.py
+?? app/(ftm)/scripts/integrate-missing.cjs
+?? app/(ftm)/scripts/typecheck.cjs
+?? app/(ftm)/scripts/verify-restoration.cjs
+?? app/(ftm)/tests/runtime.test.cjs
+?? app/(ftm)/tests/test_optimizer.py
+?? public/ftm/airship-logo.png
+?? public/ftm/bg-login.mp4
+?? public/ftm/images/airship.png
+?? public/ftm/images/logo-remove-bg.png
+?? public/ftm/images/partners/fb.png
+?? public/ftm/images/partners/flash.png
+?? public/ftm/images/partners/gogo.png
+?? public/ftm/images/partners/ig-nbg.png
+?? public/ftm/images/partners/jnt.png
+?? public/ftm/images/partners/lazada.png
+?? public/ftm/images/partners/lbc.png
+?? public/ftm/images/partners/shopee.png
+?? public/ftm/images/partners/tiktok.png
+?? public/ftm/vehicle.png.jpg
+?? python/.gitignore
+?? python/main.py
+?? python/optimize.py
+?? python/ortools_api.py
+?? python/requirements.txt

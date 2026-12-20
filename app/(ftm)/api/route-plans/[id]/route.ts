@@ -6,6 +6,7 @@ import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../../lib/server/ftmSupabase";
 import { FTM_PARCELS_SCHEMA_SETUP, syncRouteParcelLinks, validateRouteParcelSelection, validateRouteParcelSuggestions } from "../../../lib/server/ftmParcels";
 import { isRoutePlanSchemaUnavailable, normalizeRoutePlan } from "../../../lib/server/ftmRoutePlans";
+import { linkTransportationRequestsToRoutePlan } from "../../../lib/server/ftmIncomingTransport";
 import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../../lib/server/ftmCourier";
 
 export const dynamic = "force-dynamic";
@@ -311,15 +312,115 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
   }
   const status = String(updates.status || data.status || "").toLowerCase();
+
+  // If this route plan already has an active trip, synchronize updated route notice to driver
+  const routeChanged = Boolean(updates.route_details || updates.stop_sequence || updates.delivery_destinations);
+  if (routeChanged) {
+    try {
+      const { data: linkedTrips } = await context.serviceClient
+        .from("trips")
+        .select("id, driver_id, status")
+        .eq("route_plan_id", String(data.id))
+        .not("status", "in", "(Completed,Cancelled,Rejected)");
+
+      for (const activeTrip of linkedTrips || []) {
+        const stopSeq = asRecord(data.stop_sequence);
+        const det = asRecord(data.route_details);
+        const rawStops = Array.isArray(stopSeq.optimized) && stopSeq.optimized.length >= 2
+          ? (stopSeq.optimized as Array<Record<string, unknown>>)
+          : [
+              ...(det.origin ? [det.origin as Record<string, unknown>] : []),
+              ...(Array.isArray(det.stops) ? (det.stops as Array<Record<string, unknown>>) : []),
+              ...(det.destination ? [det.destination as Record<string, unknown>] : []),
+            ];
+
+        if (rawStops.length > 0) {
+          const { data: existingStops } = await context.serviceClient
+            .from("trip_stops")
+            .select("sequence, status")
+            .eq("trip_id", String(activeTrip.id));
+          const terminalSeqs = new Set(
+            (existingStops || [])
+              .filter((s) => ["completed", "failed", "skipped"].includes(String(s.status || "").toLowerCase()))
+              .map((s) => Number(s.sequence))
+          );
+
+          const pendingRows = rawStops
+            .map((s, idx) => ({
+              trip_id: String(activeTrip.id),
+              route_plan_id: String(data.id),
+              sequence: idx + 1,
+              name: String(s.name || s.address || `Stop ${idx + 1}`),
+              latitude: Number(s.lat ?? s.latitude ?? 0),
+              longitude: Number(s.lng ?? s.longitude ?? 0),
+              status: "pending",
+            }))
+            .filter((row) => !terminalSeqs.has(row.sequence) && Number.isFinite(row.latitude) && Number.isFinite(row.longitude));
+
+          if (pendingRows.length > 0) {
+            await context.serviceClient.from("trip_stops").upsert(pendingRows, { onConflict: "trip_id,sequence" });
+          }
+        }
+
+        if (activeTrip.driver_id) {
+          await context.serviceClient.from("notifications").insert({
+            user_id: activeTrip.driver_id,
+            title: "Route Updated by Dispatch",
+            message: `Dispatch updated route plan "${String(data.name || data.id)}". Review the latest approved stop sequence.`,
+            is_read: false,
+          });
+        }
+      }
+    } catch (syncErr) {
+      console.warn("Non-fatal active trip route sync warning:", syncErr instanceof Error ? syncErr.message : String(syncErr));
+    }
+  }
+
+  let linkedTransportRequestIds: string[] = [];
+  let transportRequestLinkWarning: string | null = null;
+  const savedDetails = asRecord(data.route_details || routeDetails);
+  const requestedTransportIds = Array.isArray(savedDetails.linked_transport_request_ids)
+    ? savedDetails.linked_transport_request_ids.map(String).filter(Boolean)
+    : Array.isArray(body.linked_transport_request_ids)
+      ? body.linked_transport_request_ids.map(String).filter(Boolean)
+      : [];
+  if (requestedTransportIds.length) {
+    try {
+      const linkRes = await linkTransportationRequestsToRoutePlan(context.serviceClient, {
+        requestIds: requestedTransportIds,
+        routePlanId: String(data.id),
+        routePlanName: String(data.name || data.id),
+        scheduledAt: typeof data.scheduled_at === "string" ? data.scheduled_at : null,
+        expectedArrival: typeof data.expected_arrival === "string" ? data.expected_arrival : null,
+        actorName: String(context.profile?.full_name || context.user.email || "Fleet Planner"),
+      });
+      linkedTransportRequestIds = linkRes.linkedIds;
+      if (linkRes.warnings.length) {
+        transportRequestLinkWarning = linkRes.warnings.join(" ");
+      }
+    } catch (linkErr) {
+      transportRequestLinkWarning = linkErr instanceof Error ? linkErr.message : "Unable to synchronize delivery requests with this route plan.";
+    }
+  }
+
   if (status === "in_progress") {
     try {
       const bookingId = await ensureRoutePlanBooking(context.serviceClient, data);
-      return NextResponse.json({ ...normalizeRoutePlan(data), booking_id: bookingId });
+      return NextResponse.json({
+        ...normalizeRoutePlan(data),
+        booking_id: bookingId,
+        ...(linkedTransportRequestIds.length ? { linked_transport_request_ids: linkedTransportRequestIds } : {}),
+        ...(transportRequestLinkWarning ? { transport_request_link_warning: transportRequestLinkWarning } : {}),
+      });
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Route activated, but its booking could not be prepared." }, { status: 500 });
     }
   }
-  return NextResponse.json(normalizeRoutePlan(data));
+  return NextResponse.json({
+    ...normalizeRoutePlan(data),
+    ...(linkedTransportRequestIds.length ? { linked_transport_request_ids: linkedTransportRequestIds } : {}),
+    ...(transportRequestLinkWarning ? { transport_request_link_warning: transportRequestLinkWarning } : {}),
+  });
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {

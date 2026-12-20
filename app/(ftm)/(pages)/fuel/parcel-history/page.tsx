@@ -109,7 +109,38 @@ export default function ParcelHistoryPage() {
                   <tr><th className="px-5 py-3 font-black">Tracking</th><th className="px-5 py-3 font-black">Courier</th><th className="px-5 py-3 font-black">Recipient</th><th className="px-5 py-3 font-black">Status</th><th className="px-5 py-3 font-black">Delay / outcome</th><th className="px-5 py-3 font-black">Last recorded</th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredParcels.map((parcel) => <tr key={parcel.id || parcel.tracking_number} className="hover:bg-pink-50/40"><td className="px-5 py-4 font-bold text-slate-900">{parcel.tracking_number || parcel.trackingNumber || "Untracked"}</td><td className="px-5 py-4 text-slate-600">{parcel.courier || "Unknown"}</td><td className="px-5 py-4 text-slate-600">{parcel.recipient_name || "Not recorded"}</td><td className="px-5 py-4"><span className="rounded-full bg-pink-50 px-2.5 py-1 text-xs font-bold text-pink-700">{parcel.status || "Unknown"}</span></td><td className="px-5 py-4 text-slate-500">{parcel.delay_reason || (/delay|late/i.test(parcel.status || "") ? "Delayed delivery" : "—")}</td><td className="px-5 py-4 text-slate-500">{formatDate(parcel.updated_at || parcel.delivered_at || parcel.cancelled_at || parcel.created_at)}</td></tr>)}
+                  {filteredParcels.map((parcel) => {
+                    const st = String(parcel.status || "Unknown");
+                    const lower = st.toLowerCase();
+                    const badgeClass = lower.includes("returned")
+                      ? "bg-sky-50 text-sky-700 border border-sky-200"
+                      : lower.includes("returning")
+                        ? "bg-amber-50 text-amber-800 border border-amber-200"
+                        : lower.includes("cancel")
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
+                          : lower.includes("deliver") || lower.includes("complet")
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-pink-50 text-pink-700";
+                    const outcomeText =
+                      parcel.delay_reason
+                      || (lower.includes("returned")
+                        ? "Returned to Origin"
+                        : lower.includes("cancel")
+                          ? "Cancelled"
+                          : /delay|late/i.test(st)
+                            ? "Delayed delivery"
+                            : "—");
+                    return (
+                      <tr key={parcel.id || parcel.tracking_number} className="hover:bg-pink-50/40">
+                        <td className="px-5 py-4 font-bold text-slate-900">{parcel.tracking_number || parcel.trackingNumber || "Untracked"}</td>
+                        <td className="px-5 py-4 text-slate-600">{parcel.courier || "Unknown"}</td>
+                        <td className="px-5 py-4 text-slate-600">{parcel.recipient_name || "Not recorded"}</td>
+                        <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${badgeClass}`}>{st.replace(/[_-]+/g, " ")}</span></td>
+                        <td className="px-5 py-4 text-slate-500">{outcomeText}</td>
+                        <td className="px-5 py-4 text-slate-500">{formatDate(parcel.updated_at || parcel.delivered_at || parcel.cancelled_at || parcel.created_at)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createFtmOwnedParcelClient } from "./ftmSupabase";
 import { validateBookingAssignment } from "./ftmBookings";
+import { syncFreightStatusFromTrip, type FtmFreightLifecycleEvent } from "./ftmFreightIntegration";
 
 type TripCoordinate = { lat?: unknown; lng?: unknown };
 type TripRecord = Record<string, unknown> & {
@@ -22,9 +23,16 @@ type TripRecord = Record<string, unknown> & {
 
 export function normalizeTrip(record: TripRecord = {}): TripRecord {
   const rawStatus = String(record.status || "").trim().toLowerCase();
+  const displayStatus = String(record.display_status || "").trim().toLowerCase();
   const arrival = record.estimated_arrival || record.estimatedArrival;
   const arrivalTime = typeof arrival === "string" || typeof arrival === "number" ? new Date(arrival).getTime() : NaN;
-  const active = /in transit|in_transit|transit|assigned|accepted|pickup confirmed|pickup assigned|scheduled|dispatch|moving|en route|active/.test(rawStatus);
+  const closedByWorkflow =
+    record.is_active_trip === false ||
+    ["cancelled", "returned to origin", "missing parcel reported", "completed", "delivered"].includes(displayStatus);
+  const active =
+    !closedByWorkflow &&
+    (/in transit|in_transit|transit|assigned|accepted|pickup confirmed|pickup assigned|scheduled|dispatch|moving|en route|active/.test(rawStatus) ||
+      record.has_active_returns === true);
   const activity = record.updated_at || record.updatedAt || record.created_at || record.createdAt;
   const activityTime = typeof activity === "string" || typeof activity === "number" ? new Date(activity).getTime() : NaN;
   const overdue = active && ((Number.isFinite(arrivalTime) && arrivalTime < Date.now()) || (!Number.isFinite(arrivalTime) && Number.isFinite(activityTime) && activityTime < Date.now() - 24 * 60 * 60 * 1000));
@@ -143,7 +151,18 @@ export async function updateTripResources(supabase: SupabaseClient, resources: {
       return primary;
     })());
   }
-  if (resources.driverId) updates.push(supabase.from("users").update({ is_active: status.toLowerCase() !== "inactive" }).eq("id", resources.driverId));
+  if (resources.driverId) {
+    const lowerStatus = status.toLowerCase();
+    const driverDispatchStatus =
+      lowerStatus === "available"
+        ? "available"
+        : lowerStatus === "in transit" || lowerStatus === "in_transit"
+          ? "in_transit"
+          : undefined;
+    const driverPatch: Record<string, unknown> = { is_active: lowerStatus !== "inactive" };
+    if (driverDispatchStatus) driverPatch.dispatch_status = driverDispatchStatus;
+    updates.push(supabase.from("users").update(driverPatch).eq("id", resources.driverId));
+  }
   (await Promise.all(updates)).forEach((result) => {
     if (result.error) console.warn(`Unable to update ${status.toLowerCase()} resource status:`, result.error.message);
   });
@@ -228,14 +247,20 @@ export async function updateTripStatus(
     const normalizedStatus = status.trim().toLowerCase();
     const assignmentStatus = isInTransitStatus(status)
       ? "in_progress"
-      : normalizedStatus === "completed" || normalizedStatus === "delivered"
+      : normalizedStatus === "completed" || normalizedStatus === "delivered" || normalizedStatus === "returned"
         ? "completed"
-        : null;
+        : normalizedStatus === "cancelled" || normalizedStatus === "canceled"
+          ? "cancelled"
+          : null;
     const bookingStatus = isInTransitStatus(status)
       ? "In Transit"
       : normalizedStatus === "completed" || normalizedStatus === "delivered"
         ? "Completed"
-        : null;
+        : normalizedStatus === "returned"
+          ? "Returned"
+          : normalizedStatus === "cancelled" || normalizedStatus === "canceled"
+            ? "Cancelled"
+            : null;
     if (assignmentStatus) {
       const { error: assignmentError } = await supabase.from("booking_assignments")
         .update({ status: assignmentStatus, updated_at: new Date().toISOString() })
@@ -250,17 +275,27 @@ export async function updateTripStatus(
     }
     const parcelStatus = /delayed|late|exception/.test(normalizedStatus)
       ? "delayed"
-      : isInTransitStatus(status)
-        ? "in_transit"
-        : normalizedStatus === "completed"
-          ? "delivered"
-          : null;
+      : normalizedStatus === "returned"
+        ? "returned"
+        : normalizedStatus === "cancelled" || normalizedStatus === "canceled"
+          ? "cancelled"
+          : isInTransitStatus(status)
+            ? "in_transit"
+            : normalizedStatus === "completed"
+              ? "delivered"
+              : null;
     if (parcelStatus) await updateRemoteParcelStatus(supabase, bookingId, parcelStatus);
   }
 
   if (data.route_plan_id) {
     const normalizedStatus = status.trim().toLowerCase();
-    const routePlanStatus = isInTransitStatus(status) ? "in_progress" : ["completed", "delivered"].includes(normalizedStatus) ? "completed" : null;
+    const routePlanStatus = isInTransitStatus(status)
+      ? "in_progress"
+      : ["completed", "delivered", "returned"].includes(normalizedStatus)
+        ? "completed"
+        : ["cancelled", "canceled"].includes(normalizedStatus)
+          ? "cancelled"
+          : null;
     if (routePlanStatus) {
       const { error: routePlanError } = await supabase.from("route_plans").update({ status: routePlanStatus }).eq("id", data.route_plan_id);
       if (routePlanError) console.warn("Failed to update route plan status:", routePlanError.message);
@@ -269,8 +304,42 @@ export async function updateTripStatus(
   if (isInTransitStatus(status)) {
     await updateTripResources(supabase, { driverId: data.driver_id, vehicleId: data.vehicle_id }, "In Transit");
   }
-  if (["completed", "delivered"].includes(status.trim().toLowerCase())) {
+  if (["completed", "delivered", "returned", "cancelled", "canceled"].includes(status.trim().toLowerCase())) {
     await updateTripResources(supabase, { driverId: data.driver_id, vehicleId: data.vehicle_id }, "Available");
+  }
+  try {
+    const normalizedStatus = status.trim().toLowerCase();
+    const freightEvent: FtmFreightLifecycleEvent | null =
+      /out[_\s-]+for[_\s-]+delivery/.test(normalizedStatus)
+        ? "out_for_delivery"
+        : /delivered|completed/.test(normalizedStatus)
+          ? "delivered"
+          : /returned/.test(normalizedStatus)
+            ? "returned"
+            : /cancel/.test(normalizedStatus)
+              ? "cancelled"
+              : /delayed|late|exception|failed/.test(normalizedStatus)
+                ? "failed_delivery"
+                : isInTransitStatus(status)
+                  ? "in_transit"
+                  : null;
+    if (freightEvent) {
+      await syncFreightStatusFromTrip(
+        supabase,
+        {
+          bookingId: bookingId ? String(bookingId) : null,
+          tripId: String(data.id || tripId),
+          routePlanId: data.route_plan_id ? String(data.route_plan_id) : null,
+        },
+        {
+          eventType: freightEvent,
+          tripId: String(data.id || tripId),
+          remarks: `Trip status transitioned to ${status} in FTM`,
+        },
+      );
+    }
+  } catch (freightSyncError) {
+    console.warn("Non-blocking Freight trip status sync warning:", freightSyncError);
   }
   return { data, error: null };
 }

@@ -5,6 +5,7 @@ import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
 import { normalizeBooking, validateBookingAssignment } from "../../../../lib/server/ftmBookings";
 import { belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../../../lib/server/ftmCourier";
+import { syncTransportationRequestsOnAssignment } from "../../../../lib/server/ftmIncomingTransport";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,50 @@ async function syncAssignedTrip(supabase: SupabaseClient, booking: BookingTripSo
     console.warn("Unable to synchronize assigned trip for driver app:", result.error.message);
     return null;
   }
-  return result.data?.id || existing?.id || trip.id;
+  const tripId = String(result.data?.id || existing?.id || trip.id);
+
+  // Sync ordered OR-Tools / approved stops from route_plan into trip_stops
+  if (booking.route_plan_id) {
+    try {
+      const { data: rp } = await supabase
+        .from("route_plans")
+        .select("id, pickup_location, pickup_latitude, pickup_longitude, delivery_destinations, route_details, stop_sequence")
+        .eq("id", booking.route_plan_id)
+        .maybeSingle();
+      if (rp) {
+        const details = (rp.route_details && typeof rp.route_details === "object" ? rp.route_details : {}) as Record<string, unknown>;
+        const stopSeq = (rp.stop_sequence && typeof rp.stop_sequence === "object" ? rp.stop_sequence : {}) as Record<string, unknown>;
+        const optimizedList = Array.isArray(stopSeq.optimized) ? stopSeq.optimized : [];
+        const rawStops: Array<Record<string, unknown>> = optimizedList.length >= 2
+          ? (optimizedList as Array<Record<string, unknown>>)
+          : [
+              ...(details.origin ? [details.origin as Record<string, unknown>] : rp.pickup_location ? [{ kind: "hub", name: rp.pickup_location, address: rp.pickup_location, lat: rp.pickup_latitude, lng: rp.pickup_longitude }] : []),
+              ...(Array.isArray(details.stops) ? (details.stops as Array<Record<string, unknown>>) : []),
+              ...(details.destination ? [details.destination as Record<string, unknown>] : Array.isArray(rp.delivery_destinations) && rp.delivery_destinations.length ? [rp.delivery_destinations[rp.delivery_destinations.length - 1] as Record<string, unknown>] : []),
+            ];
+
+        if (rawStops.length > 0) {
+          const baseRows = rawStops.map((s, idx) => ({
+            trip_id: tripId,
+            route_plan_id: String(rp.id),
+            sequence: idx + 1,
+            name: String(s.name || s.address || `Stop ${idx + 1}`),
+            latitude: Number(s.lat ?? s.latitude ?? 0),
+            longitude: Number(s.lng ?? s.longitude ?? 0),
+            status: "pending",
+          })).filter((r) => Number.isFinite(r.latitude) && Number.isFinite(r.longitude) && (r.latitude !== 0 || r.longitude !== 0));
+
+          if (baseRows.length > 0) {
+            await supabase.from("trip_stops").upsert(baseRows, { onConflict: "trip_id,sequence" });
+          }
+        }
+      }
+    } catch (stopSyncErr) {
+      console.warn("Non-fatal trip_stops sync warning:", stopSyncErr instanceof Error ? stopSyncErr.message : String(stopSyncErr));
+    }
+  }
+
+  return tripId;
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -241,6 +285,28 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       route_plan_id: data.route_plan_id,
     }, { status: 500 });
   }
+  let syncedTransportRequestIds: string[] = [];
+  if (data.route_plan_id && syncedTripId) {
+    try {
+      const syncResult = await syncTransportationRequestsOnAssignment(context.serviceClient, {
+        routePlanId: String(data.route_plan_id),
+        bookingId: String(data.id),
+        tripId: syncedTripId,
+        driverId: driver_id,
+        driverName: driver_name || validation.driver.full_name || null,
+        vehicleId: vehicle_id,
+        vehiclePlate: assignedVehiclePlate,
+        actorName: String(context.profile?.full_name || context.user.email || "Dispatcher"),
+        actorId: context.user.id,
+      });
+      syncedTransportRequestIds = syncResult.syncedIds;
+      if (syncResult.warnings.length) {
+        console.warn("Delivery request assignment sync warning:", syncResult.warnings.join(" "));
+      }
+    } catch (syncError) {
+      console.warn("Unable to synchronize linked delivery requests on assignment:", syncError);
+    }
+  }
   const { error: notificationError } = await supabase.from("notifications").insert({
     user_id: driver_id,
     title: "New booking assignment",
@@ -251,15 +317,33 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   try {
     const cargoDescription = String(data.cargo_description || "");
-    const parcelIds = cargoDescription.match(/parcel_ids=([^;\s]+)/i)?.[1]?.split(",").map((id: string) => id.trim()).filter(Boolean) || [];
-    if (parcelIds.length) {
-      const parcelsSupabase = createFtmOwnedParcelClient();
-      if (!parcelsSupabase) throw new Error("Parcels Supabase is not configured.");
-      let parcelUpdate = await parcelsSupabase.from("parcels").update({ status: "booked" }).in("id", parcelIds);
-      if (parcelUpdate.error && /invalid input value|status.*constraint|check constraint/i.test(parcelUpdate.error.message)) {
-        parcelUpdate = await parcelsSupabase.from("parcels").update({ status: "picked_up" }).in("id", parcelIds);
+    const cargoParcelIds = cargoDescription.match(/parcel_ids=([^;\s]+)/i)?.[1]?.split(",").map((id: string) => id.trim()).filter(Boolean) || [];
+    const parcelsSupabase = createFtmOwnedParcelClient();
+    if (parcelsSupabase) {
+      const targetParcelIds = new Set<string>(cargoParcelIds);
+      if (data.route_plan_id) {
+        const { data: routedParcels } = await parcelsSupabase
+          .from("parcels")
+          .select("id")
+          .eq("route_plan_id", String(data.route_plan_id));
+        for (const rpParcel of routedParcels || []) {
+          if (rpParcel?.id) targetParcelIds.add(String(rpParcel.id));
+        }
       }
-      if (parcelUpdate.error) console.warn("Unable to preserve booked parcel status during assignment:", parcelUpdate.error.message);
+      const ids = Array.from(targetParcelIds);
+      if (ids.length) {
+        let parcelUpdate = await parcelsSupabase
+          .from("parcels")
+          .update({ status: "booked", booking_id: bookingId, trip_id: syncedTripId })
+          .in("id", ids);
+        if (parcelUpdate.error && /invalid input value|status.*constraint|check constraint/i.test(parcelUpdate.error.message)) {
+          parcelUpdate = await parcelsSupabase
+            .from("parcels")
+            .update({ status: "picked_up", booking_id: bookingId, trip_id: syncedTripId })
+            .in("id", ids);
+        }
+        if (parcelUpdate.error) console.warn("Unable to preserve booked parcel status during assignment:", parcelUpdate.error.message);
+      }
     }
   } catch (error) {
     console.warn("Unable to synchronize parcel assignment status:", error);
@@ -268,6 +352,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   return NextResponse.json({
     ...normalizeBooking(data),
     assignment,
+    trip_id: syncedTripId,
+    coverage_rules: {
+      vehicle_category: validation.vehicleCategory,
+      coverage_mode: validation.coverageRule.coverageMode,
+      max_areas_per_day: validation.coverageRule.maxAreasPerDriverPerDay,
+      route_barangays: validation.routeBarangays,
+    },
+    ...(syncedTransportRequestIds.length ? { synced_transport_request_ids: syncedTransportRequestIds } : {}),
   });
 }
 

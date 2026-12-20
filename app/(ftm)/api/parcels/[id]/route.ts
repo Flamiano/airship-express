@@ -3,6 +3,8 @@ import { hasPermission } from "../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../../lib/server/ftmSupabase";
 import { getAllowedParcelStatuses, normalizeParcelStatus } from "../../../lib/server/ftmParcels";
+import { mapFtmEventToFreightStatus, syncFreightStatusForParcels } from "../../../lib/server/ftmFreightIntegration";
+import { recordDriverPayoutSnapshot, todayManilaDateKey } from "../../../lib/server/ftmDriverIncentives";
 
 export const dynamic = "force-dynamic";
 
@@ -38,5 +40,37 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const { data, error } = await parcels.from("parcels").update(safeUpdate).eq("id", id).select("*").maybeSingle();
   if (error) return NextResponse.json({ error: error.message || "Failed to update parcel", details: error }, { status: 500 });
+  if (safeUpdate.status) {
+    const mapping = mapFtmEventToFreightStatus(String(safeUpdate.status));
+    if (mapping) {
+      await syncFreightStatusForParcels(context.serviceClient, [id], {
+        eventType: mapping.ftmEvent,
+        remarks: `Parcel status updated to ${String(safeUpdate.status)} in FTM`,
+      });
+    }
+    if (String(safeUpdate.status).toLowerCase() === "delivered" && data) {
+      try {
+        let driverId = data.driver_id ? String(data.driver_id) : null;
+        if (!driverId && data.trip_id) {
+          const { data: tripRow } = await context.serviceClient
+            .from("trips")
+            .select("driver_id")
+            .eq("id", String(data.trip_id))
+            .maybeSingle();
+          if (tripRow?.driver_id) driverId = String(tripRow.driver_id);
+        }
+        if (driverId) {
+          await recordDriverPayoutSnapshot(context.serviceClient, {
+            dateKey: todayManilaDateKey(),
+            driverId,
+            actorId: context.user.id,
+            triggerSource: "parcel_delivered_patch",
+          });
+        }
+      } catch (incErr) {
+        console.warn("[api/parcels/[id]] Non-blocking Driver Performance incentive sync warning:", incErr);
+      }
+    }
+  }
   return NextResponse.json(data || {});
 }

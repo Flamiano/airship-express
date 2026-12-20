@@ -1,0 +1,92 @@
+{
+  "at": "2026-12-15T01:44:38.301Z",
+  "events": [
+    {
+      "name": "Provisioned two isolated department accounts"
+    },
+    {
+      "name": "Auth response",
+      "status": 401,
+      "error": "Department portal session expired or missing. Please sign in again."
+    },
+    {
+      "name": "Auth response",
+      "status": 401,
+      "error": "Please sign in again."
+    },
+    {
+      "name": "Login form ready",
+      "department": "Operations"
+    },
+    {
+      "name": "Department browser sign-in passed",
+      "department": "Operations"
+    },
+    {
+      "name": "Auth response",
+      "status": 401,
+      "error": "Department portal session expired or missing. Please sign in again."
+    },
+    {
+      "name": "Auth response",
+      "status": 401,
+      "error": "Please sign in again."
+    },
+    {
+      "name": "Login form ready",
+      "department": "Administration"
+    },
+    {
+      "name": "Department browser sign-in passed",
+      "department": "Administration"
+    },
+    {
+      "name": "Submission persisted",
+      "department": "Operations",
+      "reference": "DR-20261215-FD36D7",
+      "through": "browser form"
+    },
+    {
+      "name": "Submission persisted",
+      "department": "Administration",
+      "reference": "DR-20261215-9B4DC7",
+      "through": "API with idempotent retry"
+    },
+    {
+      "name": "Private attachment upload and authorized signed download passed"
+    },
+    {
+      "name": "Cross-department reads and writes denied"
+    },
+    {
+      "name": "Direct database isolation passed"
+    },
+    {
+      "name": "Requester department changes blocked at database"
+    },
+    {
+      "name": "Cross-department direct attachment access denied"
+    },
+    {
+      "name": "Editable role metadata cannot grant management API access"
+    },
+    {
+      "name": "Both submissions available in FTM Incoming Delivery Requests"
+    },
+    {
+      "name": "Clarification, requester response and approval passed without assignment"
+    },
+    {
+      "name": "Requester dashboards receive management updates automatically"
+    },
+    {
+      "name": "HTTP-only session renewal passed"
+    },
+    {
+      "name": "Portal sign-out passed"
+    },
+    {
+      "name": "Temporary test requests and accounts cleaned up"
+    }
+  ]
+}

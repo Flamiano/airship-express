@@ -39,6 +39,14 @@ import GlobalFooter from "../../../components/global/GlobalFooter";
 import GlobalNavbar from "../../../components/global/GlobalNavbar";
 import FtmProfileAvatar from "../../../components/global/FtmProfileAvatar";
 import { getAlerts, getDrivers, getTrips } from "../../../lib/api";
+import {
+  getTripDisplayStatus,
+  isTripCancelledWorkflow,
+  isTripCompletedWorkflow,
+  isTripMissingWorkflow,
+  isTripReturnedWorkflow,
+  isTripReturningWorkflow,
+} from "../../../lib/tripWorkflow";
 
 type DriverRecord = {
   id: string;
@@ -50,6 +58,9 @@ type DriverRecord = {
   avatarUrl?: string | null;
   is_active?: boolean | null;
   status?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
 };
 
 type TripRecord = {
@@ -59,6 +70,9 @@ type TripRecord = {
   driver_name?: string | null;
   driverName?: string | null;
   status?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
   created_at?: string | null;
   createdAt?: string | null;
   updated_at?: string | null;
@@ -144,15 +158,15 @@ function getDateWindow(preset: DatePreset, customStart: string, customEnd: strin
 }
 
 function statusOf(trip: TripRecord) {
-  return String(trip.status ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  return getTripDisplayStatus(trip as Record<string, unknown>).trim().toLowerCase().replace(/[_-]+/g, " ");
 }
 
 function isCompleted(trip: TripRecord) {
-  return ["completed", "complete", "delivered"].includes(statusOf(trip));
+  return isTripCompletedWorkflow(trip as Record<string, unknown>);
 }
 
 function isCancelled(trip: TripRecord) {
-  return /cancel|void|deleted/.test(statusOf(trip));
+  return isTripCancelledWorkflow(trip as Record<string, unknown>) || isTripReturnedWorkflow(trip as Record<string, unknown>);
 }
 
 function isEligibleForCompletionRate(trip: TripRecord) {
@@ -200,8 +214,12 @@ function getOnTime(trip: TripRecord) {
 }
 
 function tripExceptionType(trip: TripRecord) {
+  const rec = trip as Record<string, unknown>;
+  if (isTripCancelledWorkflow(rec)) return null;
+  if (isTripReturningWorkflow(rec)) return "Returning";
+  if (isTripReturnedWorkflow(rec)) return "Returned to Origin";
+  if (isTripMissingWorkflow(rec)) return "Missing Parcel";
   const status = statusOf(trip);
-  if (/cancel|void|deleted/.test(status)) return null;
   if (/delay|late/.test(status)) return "Delayed";
   if (/exception/.test(status)) return "Exception";
   if (/fail/.test(status)) return "Failed";
@@ -390,7 +408,7 @@ export default function DriverOverviewPage() {
     : [];
   const periodTrips = dateScopedTrips.filter((trip) =>
     (!driverFilterId || tripDriverId(trip) === driverFilterId)
-    && (statusFilter === "all" || String(trip.status ?? "Unknown") === statusFilter));
+    && (statusFilter === "all" || getTripDisplayStatus(trip as Record<string, unknown>) === statusFilter));
   const activeDrivers = drivers.filter((driver) => driver.is_active !== false && String(driver.status ?? "").toLowerCase() !== "inactive").length;
   const completedTrips = periodTrips.filter(isCompleted);
   const eligibleTrips = periodTrips.filter(isEligibleForCompletionRate);
@@ -410,7 +428,7 @@ export default function DriverOverviewPage() {
   const previousTrips = previousStartTime != null && previousEndTime != null
     ? trips.filter((trip) => isInWindow(reportDate(trip), new Date(previousStartTime), new Date(previousEndTime))
       && (!driverFilterId || tripDriverId(trip) === driverFilterId)
-      && (statusFilter === "all" || String(trip.status ?? "Unknown") === statusFilter))
+      && (statusFilter === "all" || getTripDisplayStatus(trip as Record<string, unknown>) === statusFilter))
     : [];
   const previousCompleted = previousTrips.filter(isCompleted);
   const previousValid = previousCompleted.map(getOnTime).filter((value): value is boolean => value !== null);
@@ -467,11 +485,11 @@ export default function DriverOverviewPage() {
     };
   });
 
-  const exceptionBreakdown = ["Delayed", "Exception", "Failed"].map((name) => ({
+  const exceptionBreakdown = ["Delayed", "Returning", "Returned to Origin", "Missing Parcel", "Exception", "Failed"].map((name) => ({
     name,
     value: exceptionTrips.filter((trip) => tripExceptionType(trip) === name).length,
   })).filter((entry) => entry.value > 0);
-  const statusOptions = [...new Set(dateScopedTrips.map((trip) => String(trip.status ?? "Unknown")))].sort((a, b) => a.localeCompare(b));
+  const statusOptions = [...new Set(dateScopedTrips.map((trip) => getTripDisplayStatus(trip as Record<string, unknown>)))].sort((a, b) => a.localeCompare(b));
 
   const filteredStats = driverStats
     .filter((stats) => !driverSearch.trim() || `${driverName(stats.driver)} ${stats.driver.id}`.toLowerCase().includes(driverSearch.trim().toLowerCase()))
@@ -495,12 +513,12 @@ export default function DriverOverviewPage() {
       const driver = driverById.get(tripDriverId(trip)) || trip.driver_name || trip.driverName || "Unassigned driver";
       if (isCompleted(trip)) {
         const time = timestamp(tripCompletedAt(trip));
-        if (time) items.push({ id: `completed-${trip.id ?? index}`, kind: "completed", title: "Trip completed", detail: `${driver} · ${trip.id || "Trip ID unavailable"}`, time, status: String(trip.status) });
+        if (time) items.push({ id: `completed-${trip.id ?? index}`, kind: "completed", title: "Trip completed", detail: `${driver} · ${trip.id || "Trip ID unavailable"}`, time, status: getTripDisplayStatus(trip as Record<string, unknown>) });
       }
       const exception = tripExceptionType(trip);
       if (exception) {
         const time = timestamp(trip.updated_at ?? trip.updatedAt ?? tripCreatedAt(trip));
-        items.push({ id: `exception-${trip.id ?? index}`, kind: "exception", title: `${exception} trip`, detail: `${driver} · ${trip.id || "Trip ID unavailable"}`, time, status: String(trip.status) });
+        items.push({ id: `exception-${trip.id ?? index}`, kind: "exception", title: `${exception} trip`, detail: `${driver} · ${trip.id || "Trip ID unavailable"}`, time, status: getTripDisplayStatus(trip as Record<string, unknown>) });
       }
     });
     incidents.forEach((incident, index) => {
@@ -530,7 +548,7 @@ export default function DriverOverviewPage() {
         ...filteredStats.map((stats) => [driverName(stats.driver), stats.driver.id, stats.assigned, stats.completed, stats.onTimeCount, stats.onTimeEligible, formatPercent(stats.onTimeRate), stats.exceptions]),
         [],
         ["Trip ID", "Driver", "Status", "Created at", "ETA", "Completed at"],
-        ...periodTrips.map((trip) => [trip.id, driverByTripName(trip, drivers), trip.status, tripCreatedAt(trip), tripDeadline(trip), tripCompletedAt(trip)]),
+        ...periodTrips.map((trip) => [trip.id, driverByTripName(trip, drivers), getTripDisplayStatus(trip as Record<string, unknown>), tripCreatedAt(trip), tripDeadline(trip), tripCompletedAt(trip)]),
       ];
       const csv = rows.map((row) => row.map(escapeCsv).join(",")).join("\r\n");
       const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });

@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { createFtmAuthClient, createFtmServiceClient } from "./ftmSupabase";
+import { authenticateDepartmentPortalRequest } from "./ftmDepartmentPortalAuth";
 
 const FLEET_ROLES = new Set(["admin", "fleet_manager", "finance", "dispatcher", "driver"]);
 const ROLE_ALIASES: Record<string, string> = {
@@ -59,7 +60,25 @@ export async function authenticateFtmRequest(request: Request): Promise<
     : readCookie(request, "ftm_access_token");
 
   if (!token) {
-    return { response: NextResponse.json({ error: "Your session has expired. Please sign in again." }, { status: 401 }) };
+    const portalAuth = await authenticateDepartmentPortalRequest(request);
+    if ("response" in portalAuth) return { response: portalAuth.response };
+    const portalUser = portalAuth.context.user;
+    if (!["admin", "fleet_manager", "dispatcher", "finance"].includes(portalUser.role)) {
+      return { response: NextResponse.json({ error: "Fleet operations are only available to fleet staff accounts." }, { status: 403 }) };
+    }
+    return {
+      context: {
+        serviceClient: portalAuth.context.serviceClient,
+        user: {
+          id: portalUser.id,
+          email: portalUser.email,
+          role: portalUser.role,
+          user_metadata: { full_name: portalUser.full_name },
+          created_at: "",
+        },
+        profile: { role: portalUser.role, full_name: portalUser.full_name, email: portalUser.email },
+      },
+    };
   }
 
   const serviceClient = createFtmServiceClient();
@@ -80,7 +99,10 @@ export async function authenticateFtmRequest(request: Request): Promise<
       .select("role, full_name, email, avatar_url")
       .eq("id", user.id)
       .maybeSingle();
-    const role = [profile?.role, user.app_metadata?.role, user.user_metadata?.role]
+    if (String(profile?.role || "").trim().toLowerCase() === "department_requester") {
+      return { response: NextResponse.json({ error: "Department accounts must use the delivery request portal." }, { status: 403 }) };
+    }
+    const role = [profile?.role, user.app_metadata?.role]
       .map(normalizeRole)
       .find((candidate) => candidate && FLEET_ROLES.has(candidate)) || null;
 

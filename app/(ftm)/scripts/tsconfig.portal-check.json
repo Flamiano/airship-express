@@ -1,0 +1,1 @@
+{"extends":"../../../tsconfig.json","compilerOptions":{"incremental":false},"include":["../../../next-env.d.ts","../api/delivery-portal/**/*.ts","../(pages)/ftm/**/*.tsx","../lib/server/ftmDepartmentPortalAuth.ts","../(pages)/vrds/incoming-requests/**/*.tsx"],"exclude":["../../../node_modules"]}

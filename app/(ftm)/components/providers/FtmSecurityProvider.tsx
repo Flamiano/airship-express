@@ -10,7 +10,23 @@ import { getCurrentRole, hasPathAccess, normalizeRole } from "../../lib/roleAcce
 const INACTIVITY_WARNING_MS = 30 * 1000;
 const SECURITY_SETTINGS_STORAGE_KEY = "ftm-security-settings";
 const DEFAULT_SESSION_TIMEOUT_MINUTES = 5;
-const PUBLIC_PATHS = new Set(["/", "/ftmAuth", "/ftmAuth/passkey-enroll", "/passkey-enroll"]);
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/ftmAuth",
+  "/ftmAuth/passkey-enroll",
+  "/passkey-enroll",
+  "/ftm/request-login",
+  "/ftm/request-portal",
+]);
+
+function isPortalOrPublicPath(pathname: string): boolean {
+  const clean = pathname.split("?")[0];
+  return (
+    PUBLIC_PATHS.has(clean) ||
+    clean.startsWith("/ftm/request-login/") ||
+    clean.startsWith("/ftm/request-portal/")
+  );
+}
 
 function getSessionTimeoutMs() {
   if (typeof window === "undefined") return DEFAULT_SESSION_TIMEOUT_MINUTES * 60 * 1000;
@@ -59,7 +75,7 @@ export default function FtmSecurityProvider({ children }: { children: React.Reac
   }, [pathname]);
 
   useEffect(() => {
-    if (PUBLIC_PATHS.has(pathname)) return;
+    if (isPortalOrPublicPath(pathname)) return;
 
     let active = true;
     const enforceSession = async () => {
@@ -110,7 +126,7 @@ export default function FtmSecurityProvider({ children }: { children: React.Reac
   }, [pathname, router]);
 
   useEffect(() => {
-    if (PUBLIC_PATHS.has(pathname)) return;
+    if (isPortalOrPublicPath(pathname)) return;
 
     const handleOfflineLogout = () => {
       if (signingOut.current) return;
@@ -136,7 +152,7 @@ export default function FtmSecurityProvider({ children }: { children: React.Reac
   }, [pathname, warningOpen, router]);
 
   useEffect(() => {
-    if (PUBLIC_PATHS.has(pathname)) return;
+    if (isPortalOrPublicPath(pathname)) return;
 
     const markActivity = () => {
       if (!warningOpen) lastActivity.current = Date.now();

@@ -23,7 +23,7 @@ export function isCompletedPerformanceStatus(status: unknown) {
 
 export function isEligiblePerformanceStatus(status: unknown) {
   const normalized = normalizePerformanceStatus(status);
-  return eligibleStatuses.has(normalized) && !/cancel|void|deleted/.test(normalized);
+  return eligibleStatuses.has(normalized) && !/cancel|void|deleted|returned/.test(normalized);
 }
 
 export function getDriverLinkedTripCohort<T extends TripRecord>(

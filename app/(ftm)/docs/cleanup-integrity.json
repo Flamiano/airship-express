@@ -1,0 +1,15 @@
+{
+  "outsideSnapshotChanges": [
+    "ftm-migrate.ps1"
+  ],
+  "unexpectedOutsideSnapshotChanges": [],
+  "ftmSourceChanges": [],
+  "oldSourceChanges": [],
+  "archivedScriptIdentical": true,
+  "stagedDiffUnchanged": true,
+  "remainingOutsideFtmStatus": [
+    " M next-env.d.ts"
+  ],
+  "protectedExistingFilesVerified": 1340,
+  "preservedFtmFiles": 300
+}

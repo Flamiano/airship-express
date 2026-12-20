@@ -1,0 +1,238 @@
+/* Shared FTM presentation. Every rule stays inside the FTM layout. */
+.ftm-soft-app.ftm-portal-theme {
+  --ftm-ui-background: #ebf0f7;
+  --ftm-ui-panel: #f0f3f8;
+  --ftm-ui-inset: #e4eaf3;
+  --ftm-ui-ink: #263247;
+  --ftm-ui-muted: #64748b;
+  --ftm-ui-line: rgba(255, 255, 255, .82);
+  --ftm-ui-divider: rgba(163, 177, 198, .24);
+  --ftm-ui-edge: rgba(255, 255, 255, .45);
+  --ftm-ui-accent: #db2777;
+  --ftm-ui-raised: -5px -5px 12px rgba(255, 255, 255, .85), 5px 5px 12px rgba(163, 177, 198, .38);
+  --ftm-ui-pressed: inset 2px 2px 5px rgba(163, 177, 198, .42), inset -2px -2px 5px rgba(255, 255, 255, .85);
+  --ftm-ui-action: linear-gradient(180deg, #ec4899, #db2777);
+  --ftm-clay-paper: var(--ftm-ui-panel);
+  --ftm-clay-pink: var(--ftm-ui-inset);
+  --ftm-clay-line: var(--ftm-ui-line);
+  --ftm-clay-ink: var(--ftm-ui-ink);
+  --ftm-clay-raised: var(--ftm-ui-raised);
+  --ftm-clay-inset: var(--ftm-ui-pressed);
+  --background: var(--ftm-ui-background);
+  --foreground: var(--ftm-ui-ink);
+  --color-ink: var(--ftm-ui-ink);
+  --color-muted: var(--ftm-ui-muted);
+  --color-paper: var(--ftm-ui-panel);
+  --color-line: var(--ftm-ui-divider);
+  --color-accent: var(--ftm-ui-accent);
+  --color-accent-dark: #be185d;
+  --surface-container: var(--ftm-ui-panel);
+  --surface-container-low: var(--ftm-ui-inset);
+  --surface-container-lowest: var(--ftm-ui-background);
+  --on-primary: #fff;
+  --cost-ink: var(--ftm-ui-ink);
+  --cost-muted: var(--ftm-ui-muted);
+  color: var(--ftm-ui-ink);
+  background: var(--ftm-ui-background);
+  font-family: var(--font-rethink), "Rethink Sans", Arial, sans-serif;
+  color-scheme: light;
+}
+.dark .ftm-soft-app.ftm-portal-theme {
+  --ftm-ui-background: #0f111a;
+  --ftm-ui-panel: #161826;
+  --ftm-ui-inset: #10121c;
+  --ftm-ui-ink: #e2e8f0;
+  --ftm-ui-muted: #94a3b8;
+  --ftm-ui-line: rgba(255, 255, 255, .09);
+  --ftm-ui-divider: rgba(148, 163, 184, .18);
+  --ftm-ui-edge: rgba(255, 255, 255, .04);
+  --ftm-ui-accent: #f472b6;
+  --ftm-ui-raised: -3px -3px 8px rgba(255, 255, 255, .03), 5px 5px 14px rgba(0, 0, 0, .55);
+  --ftm-ui-pressed: inset 2px 2px 5px rgba(0, 0, 0, .65), inset -1px -1px 3px rgba(255, 255, 255, .04);
+  color-scheme: dark;
+  background: var(--ftm-ui-background);
+}
+
+/* Neutral page backgrounds and surfaces; status colors and map graphics retain their palettes. */
+.ftm-soft-app.ftm-portal-theme main { min-width: 0; }
+.ftm-soft-app.ftm-portal-theme :is([class~="bg-white"], [class*="bg-white/"], [class*="bg-[#ffffff]"], [class*="bg-[#fffafd]"], [class~="bg-[#fff5f9]"], [class*="bg-[#fff7fc]"], [class*="bg-[#fff8fc]"], [class*="bg-[#fff9fc]"], [class*="bg-[#fbf9fa]"], [class*="bg-[#f7f8fa]"], [class*="bg-[#f4f7fb]"], [class*="bg-slate-50"], [class*="bg-slate-100"]) {
+  background: var(--ftm-ui-panel) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(.min-h-screen, .ftm-soft-shell, .settings-soft-shell, .fvm-page-shell, .cost-page, .ftm-route-planner, .ftm-route-workspace, .ftm-saved-plans) {
+  background: var(--ftm-ui-background) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(div, section, article, header, aside)[class*="rounded-"][class*="border"]:is([class*="bg-white"], [class*="bg-slate-50"], [class*="bg-slate-100"], [class*="bg-[#fff"]),
+.ftm-soft-app.ftm-portal-theme :is(.ftm-kpi-unified, .ftm-feature-card, .ftm-compact-card, .ftm-card, .ftm-hero, .ftm-soft-hero, .ftm-soft-panel, .ftm-soft-card, .ftm-soft-table, .ftm-soft-stat, .fvm-panel, .fvm-panel-subtle, .fvm-feed-card, .cost-panel, .cost-kpi, .cost-page__hero, .ftm-saved-toolbar, .ftm-saved-route-card, .ftm-saved-count, .ftm-modal-solid) {
+  border-color: var(--ftm-ui-line) !important;
+  background: var(--ftm-ui-panel) !important;
+  box-shadow: var(--ftm-ui-raised) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(.ftm-card, .ftm-hero, .ftm-soft-hero, .ftm-soft-panel, .ftm-soft-card, .ftm-soft-table, .fvm-panel, .cost-panel, .cost-page__hero),
+.ftm-soft-app.ftm-portal-theme :is(section, article)[class*="rounded-"][class*="border"]:is([class*="bg-white"], [class*="bg-[#fff"]) {
+  border-radius: 24px;
+}
+.ftm-soft-app.ftm-portal-theme :is(.ftm-soft-inset, .ftm-soft-control, .ftm-saved-search) {
+  background: var(--ftm-ui-inset) !important;
+  border-color: var(--ftm-ui-divider) !important;
+  box-shadow: var(--ftm-ui-pressed) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(.ftm-route-config-panel, .ftm-route-sidebar, .ftm-route-workspace > header, .ftm-saved-route-actions) {
+  background: var(--ftm-ui-panel) !important;
+  border-color: var(--ftm-ui-divider) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(.ftm-hero, .ftm-card, .ftm-saved-count) { color: var(--ftm-ui-ink); }
+
+.ftm-soft-app.ftm-portal-theme .ftm-modal-solid span[class~="block"][class*="shadow-[inset_"] {
+  background: var(--ftm-ui-inset) !important;
+  box-shadow: var(--ftm-ui-pressed) !important;
+}
+
+/* Inset fields, including the shared staff sign-in form. */
+.ftm-soft-app.ftm-portal-theme :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), select, textarea) {
+  color: var(--ftm-ui-ink) !important;
+  background: var(--ftm-ui-inset) !important;
+  border: 1px solid var(--ftm-ui-divider) !important;
+  border-radius: 14px;
+  box-shadow: var(--ftm-ui-pressed) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(input, select, textarea)::placeholder { color: var(--ftm-ui-muted) !important; opacity: .8; }
+.ftm-soft-app.ftm-portal-theme :is(input, select, textarea, button, a):focus-visible {
+  outline: 2px solid #ec4899 !important;
+  outline-offset: 3px;
+}
+.ftm-soft-app.ftm-portal-theme :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #db2777; }
+/* Filter labels with embedded controls form a single inset surface. */
+.ftm-soft-app.ftm-portal-theme label[class*="rounded-"][class*="border"]:has(> select, > input:not([type="checkbox"]):not([type="radio"])) {
+  background: var(--ftm-ui-inset) !important;
+  border-color: var(--ftm-ui-divider) !important;
+  box-shadow: var(--ftm-ui-pressed) !important;
+}
+/* Controls nested inside a search/filter label already have an inset parent. */
+.ftm-soft-app.ftm-portal-theme :is(label, .ftm-saved-search)[class*="border"] > :is(input, select)[class*="bg-transparent"] {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Primary actions use the portal's pink pill; destructive/status actions keep their colors. */
+.ftm-soft-app.ftm-portal-theme .ftm-route-workspace :is(button, a)[class~="bg-blue-600"],
+.ftm-soft-app.ftm-portal-theme :is(button, a):is([class~="bg-[#b80049]"], [class~="bg-[#96003b]"], [class~="bg-[#97003c]"], [class~="bg-[#97003d]"], [class~="bg-[#9b003c]"], [class~="bg-[#9a003c]"], [class~="bg-[#e60067]"], [class~="bg-[#c90059]"], [class~="bg-[#c2185b]"], [class~="bg-[#E5167E]"], [class~="bg-pink-600"], [class~="bg-pink-700"], [class~="bg-rose-700"], [class~="bg-accent"], .ftm-saved-primary, .ftm-quick-primary, .ftm-action-primary) {
+  color: #fff !important;
+  background: var(--ftm-ui-action) !important;
+  border: 1px solid rgba(244, 114, 182, .8) !important;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(236, 72, 153, .25), inset 0 1px 2px rgba(255, 255, 255, .5) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(button, a)[class*="rounded-"]:is([class~="bg-white"], [class*="bg-white/"], [class~="bg-[#ffffff]"], .ftm-soft-button, .ftm-saved-secondary) {
+  color: var(--ftm-ui-ink);
+  background: var(--ftm-ui-panel) !important;
+  border-color: var(--ftm-ui-line) !important;
+  box-shadow: var(--ftm-ui-raised) !important;
+}
+.ftm-soft-app.ftm-portal-theme .ftm-action-secondary {
+  color: var(--ftm-ui-ink);
+  border-color: var(--ftm-ui-line);
+  border-radius: 999px;
+  background: var(--ftm-ui-panel);
+  box-shadow: var(--ftm-ui-raised);
+}
+.ftm-soft-app.ftm-portal-theme :is(.ftm-kpi-unified-icon, .ftm-compact-icon) {
+  color: var(--ftm-ui-accent);
+  background: var(--ftm-ui-inset);
+  box-shadow: var(--ftm-ui-pressed);
+}
+.ftm-soft-app.ftm-portal-theme .ftm-kpi-unified-value { color: var(--ftm-ui-ink); }
+.ftm-soft-app.ftm-portal-theme .ftm-kpi-unified-label { color: var(--ftm-ui-muted); }
+.ftm-soft-app.ftm-portal-theme :is(.ftm-saved-primary, .ftm-saved-secondary, .ftm-saved-delete) { border-radius: 999px; }
+.ftm-soft-app.ftm-portal-theme :is(button, a)[aria-disabled="true"], .ftm-soft-app.ftm-portal-theme button:disabled { cursor: not-allowed; }
+
+/* Tables retain their existing scrolling, sorting and pagination. */
+.ftm-soft-app.ftm-portal-theme thead,
+.ftm-soft-app.ftm-portal-theme thead tr {
+  color: var(--ftm-ui-muted) !important;
+  background: var(--ftm-ui-inset) !important;
+}
+.ftm-soft-app.ftm-portal-theme :is(th, td) { border-color: var(--ftm-ui-divider) !important; }
+.ftm-soft-app.ftm-portal-theme tbody tr:hover { background-color: rgba(236, 72, 153, .045); }
+.ftm-soft-app.ftm-portal-theme :is([class~="border-slate-100"], [class~="border-slate-200"], [class~="border-pink-100"], [class~="border-[#f1e4ea]"]) { border-color: var(--ftm-ui-divider); }
+.ftm-soft-app.ftm-portal-theme :is([class~="text-slate-800"], [class~="text-slate-900"], [class~="text-slate-950"], [class~="text-[#122038]"], [class~="text-[#17253b]"], [class~="text-[#141d23]"], [class~="text-[#30202a]"]) { color: var(--ftm-ui-ink) !important; }
+.ftm-soft-app.ftm-portal-theme :is([class~="text-slate-500"], [class~="text-slate-600"], [class~="text-[#5b6b79]"], [class~="text-[#925a75]"], [class~="text-[#644353]"]) { color: var(--ftm-ui-muted) !important; }
+
+/* Floating navigation keeps the existing role-aware sidebar and page tabs. */
+.ftm-soft-app.ftm-portal-theme .ftm-sidebar,
+.ftm-soft-app.ftm-portal-theme .ftm-mobile-sidebar {
+  top: 12px;
+  bottom: 12px;
+  left: 12px;
+  height: auto;
+  border: 1px solid var(--ftm-ui-line) !important;
+  border-radius: 24px;
+  background: var(--ftm-ui-panel) !important;
+  box-shadow: var(--ftm-ui-raised);
+}
+.ftm-soft-app.ftm-portal-theme .ftm-topbar {
+  top: 12px;
+  width: calc(100% - 32px);
+  margin: 12px 16px;
+  border: 1px solid var(--ftm-ui-line);
+  border-radius: 20px;
+  background: var(--ftm-ui-panel) !important;
+  box-shadow: var(--ftm-ui-raised), inset 0 1px 2px var(--ftm-ui-edge);
+}
+.ftm-soft-app.ftm-portal-theme .ftm-topbar > div:first-child { padding-left: 18px; padding-right: 18px; }
+.ftm-soft-app.ftm-portal-theme :is(.ftm-topbar-tabs, .ftm-section-switcher) {
+  border: 1px solid var(--ftm-ui-divider);
+  background: var(--ftm-ui-inset) !important;
+  box-shadow: var(--ftm-ui-pressed);
+}
+.ftm-soft-app.ftm-portal-theme :is(.ftm-nav-item, .ftm-sidebar-scroll a) { color: var(--ftm-ui-muted); border-radius: 14px; }
+.ftm-soft-app.ftm-portal-theme .ftm-nav-item:hover,
+.ftm-soft-app.ftm-portal-theme .ftm-sidebar-scroll a:hover { color: var(--ftm-ui-accent); background: var(--ftm-ui-inset); }
+.ftm-soft-app.ftm-portal-theme .ftm-nav-item[data-active="true"],
+.ftm-soft-app.ftm-portal-theme .ftm-sidebar-scroll a[aria-current="page"],
+.ftm-soft-app.ftm-portal-theme .ftm-topbar :is(a, button)[aria-current] {
+  color: #fff !important;
+  background: var(--ftm-ui-action) !important;
+  border-color: transparent !important;
+  box-shadow: 0 3px 10px rgba(236, 72, 153, .22), inset 0 1px 2px rgba(255, 255, 255, .4) !important;
+}
+.ftm-soft-app.ftm-portal-theme .ftm-sidebar-scroll a[aria-current="page"]:not(.ftm-nav-item) { border-radius: 0 14px 14px 0; }
+.ftm-soft-app.ftm-portal-theme .ftm-sidebar-scroll { scrollbar-color: #b8c4d6 transparent; }
+.ftm-soft-app.ftm-portal-theme .ftm-sidebar-scroll::-webkit-scrollbar-thumb { background: #b8c4d6; }
+.ftm-soft-app.ftm-portal-theme .ftm-soft-footer {
+  color: var(--ftm-ui-muted);
+  background: var(--ftm-ui-background) !important;
+  border-color: var(--ftm-ui-divider);
+  box-shadow: none;
+}
+.ftm-soft-app.ftm-portal-theme .ftm-soft-footer :is(a, .font-extrabold) { color: var(--ftm-ui-ink); }
+.ftm-soft-app.ftm-portal-theme .ftm-dash-v1[data-dashboard-mode="focus"][data-dashboard-view="live-map"] { height: calc(100dvh - 146px); }
+
+/* Staff login shares the same visual language without changing its security flow. */
+.ftm-soft-app.ftm-portal-theme .supplychain-container { color: var(--ftm-ui-ink) !important; background: var(--ftm-ui-background) !important; }
+.ftm-soft-app.ftm-portal-theme .supplychain-container :is(h1, h2) { color: var(--ftm-ui-ink) !important; }
+.ftm-soft-app.ftm-portal-theme .supplychain-container :is(label, [class~="text-muted"]) { color: var(--ftm-ui-muted) !important; }
+.ftm-soft-app.ftm-portal-theme .supplychain-container > div:last-child { background: var(--ftm-ui-panel) !important; }
+.ftm-soft-app.ftm-portal-theme .supplychain-container :is(input[type="email"], input[type="password"], input[type="text"]) { padding: 12px 14px; min-height: 46px; }
+.ftm-soft-app.ftm-portal-theme .supplychain-container button[type="submit"] {
+  border: 1px solid rgba(244, 114, 182, .8);
+  border-radius: 999px;
+  color: #fff !important;
+  background: var(--ftm-ui-action) !important;
+  box-shadow: 0 4px 14px rgba(236, 72, 153, .25), inset 0 1px 2px rgba(255, 255, 255, .5);
+}
+@media (min-width: 768px) {
+  .ftm-soft-app.ftm-portal-theme .ftm-dash-v1[data-dashboard-mode="focus"][data-dashboard-view="live-map"] { height: calc(100dvh - 102px); }
+}
+@media (max-width: 1023px) {
+  .ftm-soft-app.ftm-portal-theme .ftm-mobile-sidebar { position: absolute; width: min(86vw, 300px); }
+}
+@media (max-width: 639px) {
+  .ftm-soft-app.ftm-portal-theme .ftm-topbar { top: 8px; width: calc(100% - 24px); margin: 8px 12px 12px; border-radius: 18px; }
+  .ftm-soft-app.ftm-portal-theme .ftm-topbar > div:first-child { gap: 8px; padding: 0 12px; }
+  .ftm-soft-app.ftm-portal-theme .ftm-topbar input { font-size: 12px; }
+  .ftm-soft-app.ftm-portal-theme :is(section, article)[class*="rounded-"][class*="border"]:is([class*="bg-white"], [class*="bg-[#fff"]) { border-radius: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ftm-soft-app.ftm-portal-theme :is(.ftm-sidebar, .ftm-nav-item, .ftm-soft-button) { transition: none; }
+}

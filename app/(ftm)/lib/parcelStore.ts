@@ -56,6 +56,9 @@ function routePlanOrNull(value: unknown): Booking["routePlan"] {
 
 function parseBookingStatus(value: unknown): Booking["status"] {
   const status = String(value || "PENDING").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (status === "returning" || status === "return_in_progress") return "RETURNING";
+  if (status === "returned" || status === "returned_to_origin") return "RETURNED";
+  if (status.includes("missing")) return "MISSING_PARCEL";
   if (status === "completed" || status === "delivered") return "COMPLETED";
   if (["dispatched", "in_transit", "delivering", "in_progress"].includes(status)) return "DISPATCHED";
   if (status === "cancelled" || status === "canceled") return "CANCELLED";
@@ -304,6 +307,9 @@ function normalizeParcelStatus(raw: unknown, parcel?: Record<string, unknown>): 
     delayed: "DELAYED",
     late: "DELAYED",
     exception: "DELAYED",
+    returned: "RETURNED",
+    returned_to_origin: "RETURNED",
+    return_to_origin: "RETURNED",
     delivered: "DELIVERED",
     cancelled: "CANCELLED",
     canceled: "CANCELLED",
@@ -321,8 +327,12 @@ function isTripBookedStatus(raw: unknown) {
   return /\b(assigned|scheduled|pending|accepted|driver assigned)\b/.test(value);
 }
 
-function isTripDelayedStatus(raw: unknown) {
-  const value = String(raw ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
+function isTripDelayedStatus(trip: Record<string, unknown>) {
+  const disp = String(trip.display_status ?? "").trim().toLowerCase();
+  if (["returned to origin", "cancelled", "completed", "delivered"].includes(disp)) return false;
+  if (disp === "returning" || disp === "missing parcel reported") return true;
+  const value = String(trip.status ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  if (value === "delayed" && Number(trip.progress || 0) >= 100) return false;
   return /\b(delayed|late|behind schedule)\b/.test(value);
 }
 
@@ -331,13 +341,13 @@ function applyTripStatuses(parcels: Parcel[], trips: Record<string, unknown>[] |
 
   const delayedBookingIds = new Set(
     trips
-      .filter((trip) => isTripDelayedStatus(trip.status))
+      .filter((trip) => isTripDelayedStatus(trip))
       .map((trip) => String(trip.booking_id ?? trip.bookingId ?? ""))
       .filter(Boolean)
   );
   const delayedTripIds = new Set(
     trips
-      .filter((trip) => isTripDelayedStatus(trip.status))
+      .filter((trip) => isTripDelayedStatus(trip))
       .map((trip) => String(trip.id ?? trip.trip_id ?? ""))
       .filter(Boolean)
   );
@@ -367,26 +377,30 @@ function applyTripStatuses(parcels: Parcel[], trips: Record<string, unknown>[] |
       .filter(Boolean)
   );
 
-  return parcels.map((parcel) =>
-    (delayedBookingIds.has(String(parcel.bookingId ?? "")) || delayedTripIds.has(String(parcel.tripId ?? "")))
+  return parcels.map((parcel) => {
+    if (["DELIVERED", "RETURNED", "CANCELLED"].includes(parcel.status)) {
+      return parcel;
+    }
+    return delayedBookingIds.has(String(parcel.bookingId ?? "")) || delayedTripIds.has(String(parcel.tripId ?? ""))
       ? { ...parcel, status: "DELAYED" as const }
-      : (activeBookingIds.has(String(parcel.bookingId ?? "")) || activeTripIds.has(String(parcel.tripId ?? "")))
-      ? { ...parcel, status: "IN_TRANSIT" as const }
-      : (bookedBookingIds.has(String(parcel.bookingId ?? "")) || bookedTripIds.has(String(parcel.tripId ?? "")))
-      ? { ...parcel, status: "BOOKED" as const }
-      : parcel
-  );
+      : activeBookingIds.has(String(parcel.bookingId ?? "")) || activeTripIds.has(String(parcel.tripId ?? ""))
+        ? { ...parcel, status: "IN_TRANSIT" as const }
+        : bookedBookingIds.has(String(parcel.bookingId ?? "")) || bookedTripIds.has(String(parcel.tripId ?? ""))
+          ? { ...parcel, status: "BOOKED" as const }
+          : parcel;
+  });
 }
 
-export function useParcelStore(options: { status?: string; history?: boolean } = {}) {
+export function useParcelStore(options: { status?: string; history?: boolean; source?: "freight" } = {}) {
+  const isScoped = Boolean(options.status || options.source);
   const [snapshot, setSnapshot] = useState<StoreState>(
-    options.status ? { ...state, parcels: [] } : state
+    isScoped ? { ...state, parcels: [] } : state
   );
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    const sync = () => setSnapshot(options.status ? { ...state, parcels: [] } : { ...state });
+    const sync = () => setSnapshot(isScoped ? { ...state, parcels: [] } : { ...state });
     startTransition(() => {
       sync();
       setReady(true);
@@ -448,6 +462,9 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
                 routePlan: routePlanOrNull(booking.routePlan ?? booking.route_plan),
                 assignmentStatus: stringOrUndefined(booking.assignment_status ?? booking.assignmentStatus),
                 missionStatus: stringOrUndefined(booking.mission_status ?? booking.missionStatus),
+                missionIsActive: typeof (booking.mission_is_active ?? booking.missionIsActive) === "boolean" ? Boolean(booking.mission_is_active ?? booking.missionIsActive) : null,
+                missionHasActiveReturns: typeof (booking.mission_has_active_returns ?? booking.missionHasActiveReturns) === "boolean" ? Boolean(booking.mission_has_active_returns ?? booking.missionHasActiveReturns) : null,
+                missionOutcomeSummary: typeof (booking.mission_outcome_summary ?? booking.missionOutcomeSummary) === "object" ? (booking.mission_outcome_summary ?? booking.missionOutcomeSummary) as Record<string, unknown> | null : null,
                 routeLabel: String(booking.route_label || booking.routeLabel || [booking.pickup_location, booking.dropoff_location].filter(Boolean).join(" → ") || `Booking ${booking.id}`),
                 totalWeightKg: Number(booking.total_weight_kg) || Number(booking.totalWeightKg) || Number(booking.load_kg) || Number(booking.cargo_weight) || 0,
                 parcelCount,
@@ -485,12 +502,12 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
 
         const assignedDriverIds = new Set(
           normalizedBookings
-            .filter((booking) => booking.driverId && !["COMPLETED", "CANCELLED"].includes(booking.status))
+            .filter((booking) => booking.driverId && !["COMPLETED", "RETURNED", "MISSING_PARCEL", "CANCELLED"].includes(booking.status))
             .map((booking) => String(booking.driverId))
         );
         const assignedVehicleIds = new Set(
           normalizedBookings
-            .filter((booking) => booking.vehicleId && !["COMPLETED", "CANCELLED"].includes(booking.status))
+            .filter((booking) => booking.vehicleId && !["COMPLETED", "RETURNED", "MISSING_PARCEL", "CANCELLED"].includes(booking.status))
             .map((booking) => String(booking.vehicleId))
         );
 
@@ -534,40 +551,52 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
         const finalVehicles = normalizedVehicles.length > 0 ? normalizedVehicles : [];
 
         const normalizedParcels = Array.isArray(apiParcels)
-          ? apiParcels.map((p: Record<string, unknown>): Parcel => ({
-              id: String(p.id),
-              trackingNumber: String(p.tracking_number || p.trackingNumber || makeId("AXP")),
-              senderName: String(p.customer_name || p.sender_name || p.senderName || "Customer"),
-              senderPhone: String(p.customer_phone || p.customerPhone || p.sender_phone || p.senderPhone || ""),
-              recipientName: String(p.recipient_name || p.recipientName || p.customer_name || "Customer"),
-              recipientPhone: String(p.recipient_phone || p.recipientPhone || ""),
-              destinationAddress:
-                String(p.dropoff_location || p.dropoffLocation || p.destination || p.delivery_address || p.deliveryAddress || p.address || p.pickup_location || p.pickupLocation || ""),
-              bulk_qr_code: stringOrUndefined(p.bulk_qr_code ?? p.qr_code ?? p.bulk_qr ?? p.bulkQrCode ?? p.qrCode),
-              bulkQrCode: stringOrUndefined(p.bulk_qr_code ?? p.qr_code ?? p.bulk_qr ?? p.bulkQrCode ?? p.qrCode),
-              bulk_parcel_count: Number(p.bulk_parcel_count ?? p.bulkParcelCount ?? 0) || null,
-              parcel_count: Number(p.parcel_count ?? p.parcelCount ?? 0) || null,
-              package_count: Number(p.package_count ?? p.packageCount ?? 0) || null,
-              quantity: Number(p.quantity ?? 0) || null,
-              destLat: Number(
-                p.dest_lat ?? p.destLat ?? p.dropoff_latitude ?? p.dropoffLatitude ?? p.latitude ?? p.lat ?? 0
-              ),
-              destLng: Number(
-                p.dest_lng ?? p.destLng ?? p.dropoff_longitude ?? p.dropoffLongitude ?? p.longitude ?? p.lng ?? 0
-              ),
-              parcelType: "E-commerce Package",
-              courier:
-                normalizeCourierName(
-                  p.courier ?? p.courier_name ?? p.courierName ?? p.courier_id ?? p.courierId ?? p.driver_name
-                ) ?? undefined,
-              weightKg: Number(p.weight_kg ?? p.weightKg ?? p.weight ?? 0),
-              notes: stringOrUndefined(p.notes),
-              status: normalizeParcelStatus(p.status || p.parcel_status, p),
-              receivedAt: String(p.created_at || p.received_at || p.receivedAt || new Date().toISOString()),
-              bookingId: stringOrUndefined(p.booking_id || p.bookingId),
-              routePlanId: stringOrUndefined(p.route_plan_id || p.routePlanId),
-              tripId: stringOrUndefined(p.trip_id || p.tripId),
-            }))
+          ? apiParcels.map((p: Record<string, unknown>): Parcel => {
+              const rawNotes = typeof p.notes === "string" ? p.notes : "";
+              const priorityFromNotes = rawNotes.match(/\[Priority:\s*([^\]]+)\]/i)?.[1]?.trim();
+              const scheduleFromNotes = rawNotes.match(/\[Schedule:\s*([^\]]+)\]/i)?.[1]?.trim();
+              const parcelCountVal = Number(p.parcel_count ?? p.parcelCount ?? p.package_count ?? p.quantity ?? 1);
+              return {
+                id: String(p.id),
+                trackingNumber: String(p.tracking_number || p.trackingNumber || makeId("AXP")),
+                senderName: String(p.customer_name || p.sender_name || p.senderName || "Customer"),
+                senderPhone: String(p.customer_phone || p.customerPhone || p.sender_phone || p.senderPhone || ""),
+                recipientName: String(p.recipient_name || p.recipientName || p.customer_name || "Customer"),
+                recipientPhone: String(p.recipient_phone || p.recipientPhone || ""),
+                pickupAddress: stringOrUndefined(p.pickup_address ?? p.pickupAddress ?? p.pickup_location ?? p.pickupLocation),
+                pickupLat: numberOrNull(p.pickup_lat ?? p.pickupLat ?? p.pickup_latitude ?? p.pickupLatitude),
+                pickupLng: numberOrNull(p.pickup_lng ?? p.pickupLng ?? p.pickup_longitude ?? p.pickupLongitude),
+                destinationAddress:
+                  String(p.dropoff_location || p.dropoffLocation || p.destination || p.delivery_address || p.deliveryAddress || p.address || p.pickup_location || p.pickupLocation || ""),
+                bulk_qr_code: stringOrUndefined(p.bulk_qr_code ?? p.qr_code ?? p.bulk_qr ?? p.bulkQrCode ?? p.qrCode),
+                bulkQrCode: stringOrUndefined(p.bulk_qr_code ?? p.qr_code ?? p.bulk_qr ?? p.bulkQrCode ?? p.qrCode),
+                bulk_parcel_count: Number(p.bulk_parcel_count ?? p.bulkParcelCount ?? 0) || null,
+                parcel_count: Number(p.parcel_count ?? p.parcelCount ?? 0) || null,
+                package_count: Number(p.package_count ?? p.packageCount ?? 0) || null,
+                quantity: Number(p.quantity ?? 0) || null,
+                parcelCount: Number.isFinite(parcelCountVal) && parcelCountVal > 0 ? Math.trunc(parcelCountVal) : 1,
+                priority: stringOrUndefined(p.priority) || priorityFromNotes || "Normal",
+                requestedDeliveryDate: stringOrUndefined(p.requested_delivery_date ?? p.requestedDeliveryDate ?? p.delivery_schedule) || scheduleFromNotes || null,
+                destLat: Number(
+                  p.dest_lat ?? p.destLat ?? p.dropoff_latitude ?? p.dropoffLatitude ?? p.latitude ?? p.lat ?? 0
+                ),
+                destLng: Number(
+                  p.dest_lng ?? p.destLng ?? p.dropoff_longitude ?? p.dropoffLongitude ?? p.longitude ?? p.lng ?? 0
+                ),
+                parcelType: (stringOrUndefined(p.parcel_type ?? p.parcelType) || "E-commerce Package") as Parcel["parcelType"],
+                courier:
+                  normalizeCourierName(
+                    p.courier ?? p.courier_name ?? p.courierName ?? p.courier_id ?? p.courierId ?? p.driver_name
+                  ) ?? undefined,
+                weightKg: Number(p.weight_kg ?? p.weightKg ?? p.weight ?? 0),
+                notes: stringOrUndefined(p.notes),
+                status: normalizeParcelStatus(p.status || p.parcel_status, p),
+                receivedAt: String(p.created_at || p.received_at || p.receivedAt || new Date().toISOString()),
+                bookingId: stringOrUndefined(p.booking_id || p.bookingId),
+                routePlanId: stringOrUndefined(p.route_plan_id || p.routePlanId),
+                tripId: stringOrUndefined(p.trip_id || p.tripId),
+              };
+            })
           : [];
         const currentParcelsById = new Map(state.parcels.map((parcel) => [parcel.id, parcel]));
         const bookingByParcelId = new Map<string, string>();
@@ -590,21 +619,25 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
           // This avoids stale local IN_TRANSIT states from masking real booked/received updates.
           return parcel;
         });
-        const syncedParcels = applyTripStatuses(
+        const rawSyncedParcels = applyTripStatuses(
           addMissingBookedParcels(mergedParcels, normalizedBookings),
           apiTrips
         );
+        const syncedParcels =
+          options.source === "freight"
+            ? rawSyncedParcels.filter((parcel) => String(parcel.id).startsWith("FRT-"))
+            : rawSyncedParcels;
 
         const nextState: StoreState = {
           bookings: apiBookings === null || (Array.isArray(apiBookings) && apiBookings.length === 0) ? state.bookings : dedupeBookings(normalizedBookings),
           drivers: apiDrivers === null ? state.drivers : finalDrivers,
           vehicles: apiVehicles === null ? state.vehicles : finalVehicles,
-          parcels: apiParcels === null || (Array.isArray(apiParcels) && apiParcels.length === 0) ? state.parcels : syncedParcels,
+          parcels: apiParcels === null ? state.parcels : syncedParcels,
         };
 
-        if (options.status) {
-          // Filtered consumers, such as route planning, keep their result local
-          // so they do not replace the shared store used by other pages.
+        if (isScoped) {
+          // Filtered consumers, such as route planning or Freight-only Parcel Operations,
+          // keep their result local so they do not replace the shared store used by other pages.
           startTransition(() => setSnapshot(nextState));
         } else {
           writeState(nextState);
@@ -615,18 +648,18 @@ export function useParcelStore(options: { status?: string; history?: boolean } =
       }
     })();
 
-    if (!options.status) {
+    if (!isScoped) {
       window.addEventListener(CHANGE_EVENT, sync);
     }
     return () => {
-      if (!options.status) window.removeEventListener(CHANGE_EVENT, sync);
+      if (!isScoped) window.removeEventListener(CHANGE_EVENT, sync);
     };
   }, []);
 
   return { ...snapshot, ready, error: loadError };
 }
 
-export async function refreshStoreFromBackend(options: { status?: string; history?: boolean } = {}) {
+export async function refreshStoreFromBackend(options: { status?: string; history?: boolean; source?: "freight" } = {}) {
   // Manually re-hydrate the store from backend APIs
   try {
     const [apiBookings, apiDrivers, apiVehicles, apiParcels, apiTrips] = await Promise.all([
@@ -691,6 +724,9 @@ export async function refreshStoreFromBackend(options: { status?: string; histor
             routePlan: routePlanOrNull(booking.routePlan ?? booking.route_plan),
             assignmentStatus: stringOrUndefined(booking.assignment_status ?? booking.assignmentStatus),
             missionStatus: stringOrUndefined(booking.mission_status ?? booking.missionStatus),
+            missionIsActive: typeof (booking.mission_is_active ?? booking.missionIsActive) === "boolean" ? Boolean(booking.mission_is_active ?? booking.missionIsActive) : null,
+            missionHasActiveReturns: typeof (booking.mission_has_active_returns ?? booking.missionHasActiveReturns) === "boolean" ? Boolean(booking.mission_has_active_returns ?? booking.missionHasActiveReturns) : null,
+            missionOutcomeSummary: typeof (booking.mission_outcome_summary ?? booking.missionOutcomeSummary) === "object" ? (booking.mission_outcome_summary ?? booking.missionOutcomeSummary) as Record<string, unknown> | null : null,
             routeLabel: String(booking.route_label || booking.routeLabel || [booking.pickup_location, booking.dropoff_location].filter(Boolean).join(" → ") || `Booking ${booking.id}`),
             totalWeightKg: Number(booking.total_weight_kg) || Number(booking.totalWeightKg) || Number(booking.load_kg) || Number(booking.cargo_weight) || 0,
             parcelCount,
@@ -821,10 +857,18 @@ export async function refreshStoreFromBackend(options: { status?: string; histor
       }
       return parcel;
     });
-    const syncedParcels = applyTripStatuses(
+    const rawSyncedParcels = applyTripStatuses(
       addMissingBookedParcels(mergedParcels, normalizedBookings),
       apiTrips
     );
+    const syncedParcels =
+      options.source === "freight"
+        ? rawSyncedParcels.filter((parcel) => String(parcel.id).startsWith("FRT-"))
+        : rawSyncedParcels;
+
+    if (options.source === "freight") {
+      return syncedParcels;
+    }
 
     const nextState: StoreState = {
       bookings: dedupeBookings(normalizedBookings),

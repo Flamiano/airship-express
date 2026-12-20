@@ -1,0 +1,41 @@
+{
+  "at": "2026-12-16T01:47:33.789Z",
+  "events": [
+    {
+      "check": "Catalog requires a department session"
+    },
+    {
+      "check": "Department sign-in passed"
+    },
+    {
+      "check": "Live Supply Chain catalog loaded",
+      "count": 16
+    },
+    {
+      "check": "Two supplies selected with canonical categories and units; duplicates disabled"
+    },
+    {
+      "check": "Catalog search preserves selected supplies"
+    },
+    {
+      "check": "Supplies can be removed and added again"
+    },
+    {
+      "check": "Multiple supply quantities and mobile layout verified"
+    },
+    {
+      "check": "Browser submission persisted both Supply Chain references and quantities for FTM review"
+    },
+    {
+      "check": "Supply Chain stock remains unchanged by transportation intake"
+    },
+    {
+      "check": "No browser runtime errors"
+    },
+    {
+      "check": "Temporary test requests and notifications cleaned up",
+      "requests": 1
+    }
+  ],
+  "errors": []
+}

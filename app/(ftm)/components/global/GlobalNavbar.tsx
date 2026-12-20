@@ -37,11 +37,12 @@ const ROLE_NAV_PATHS: Record<AppRole, string[]> = {
     "/fvm/analytics",
     "/fvm/maintenance",
     "/vrds/dashboard",
+    "/vrds/supply-operations",
     "/vrds/parcels",
-    "/vrds/bookings",
     "/vrds/missions",
     "/vrds/route-planning",
     "/vrds/history",
+    "/vrds/incoming-requests",
   ],
   admin: [
     "/dashboard",
@@ -65,22 +66,24 @@ const ROLE_NAV_PATHS: Record<AppRole, string[]> = {
     "/fvm/analytics",
     "/fvm/maintenance",
     "/vrds/dashboard",
+    "/vrds/supply-operations",
     "/vrds/parcels",
-    "/vrds/bookings",
     "/vrds/missions",
     "/vrds/route-planning",
     "/vrds/history",
+    "/vrds/incoming-requests",
   ],
   finance: ["/cost"],
   dispatcher: [
     "/alerts",
     "/driver/overview",
     "/vrds/dashboard",
+    "/vrds/supply-operations",
     "/vrds/parcels",
-    "/vrds/bookings",
     "/vrds/missions",
     "/vrds/route-planning",
     "/vrds/history",
+    "/vrds/incoming-requests",
   ],
   driver: [
     "/dashboard",
@@ -113,7 +116,7 @@ function alertDestination(alert: NavbarAlert) {
   if (category.includes("fuel")) return "/fuel";
   if (category.includes("route")) return "/vrds/route-planning";
   if (category.includes("parcel")) return "/vrds/parcels";
-  if (category.includes("booking") || category.includes("dispatch") || category.includes("delivery")) return "/vrds/bookings";
+  if (category.includes("booking") || category.includes("dispatch") || category.includes("delivery")) return "/vrds/missions?tab=assignment";
   return "/alerts";
 }
 
@@ -358,7 +361,7 @@ export default function GlobalNavbar() {
     };
   }, [dashboardMode, isDashboard]);
 
-  const canCreateBooking = currentRole ? getAllowedNavPaths(currentRole).includes("/vrds/bookings") : false;
+  const canPlanRoute = currentRole ? getAllowedNavPaths(currentRole).includes("/vrds/route-planning") : false;
   const sectionTabs = !isDashboard && activeItem?.children && activeItem.children.length > 1 ? activeItem.children : null;
 
   const renderNav = (isCollapsed: boolean) => (
@@ -394,9 +397,9 @@ export default function GlobalNavbar() {
             return (
               <div key={item.key} className="mb-0.5">
                 {hasChildren && !isCollapsed ? (
-                  <button type="button" className={rowClass} onClick={() => toggleOpen(item.key)} aria-expanded={isOpen}>{inner}</button>
+                  <button type="button" data-active={isActive} className={rowClass} onClick={() => toggleOpen(item.key)} aria-expanded={isOpen}>{inner}</button>
                 ) : (
-                  <Link href={item.path} className={rowClass} title={isCollapsed ? item.label : undefined} aria-label={isCollapsed ? item.label : undefined} aria-current={isActive ? "page" : undefined}>{inner}</Link>
+                  <Link href={item.path} data-active={isActive} className={rowClass} title={isCollapsed ? item.label : undefined} aria-label={isCollapsed ? item.label : undefined} aria-current={isActive ? "page" : undefined}>{inner}</Link>
                 )}
                 {isOpen && (
                   <div className="mb-2 mt-1 origin-top animate-[ftm-subnav-in_180ms_ease-out_both] motion-reduce:animate-none">
@@ -527,7 +530,7 @@ export default function GlobalNavbar() {
       {mobileOpen && (
         <div className="fixed inset-0 z-[1200] lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button type="button" className="absolute inset-0 bg-slate-900/40" aria-label="Close menu" onClick={() => setMobileOpen(false)} />
-          <aside className="relative flex h-full w-[min(86vw,300px)] flex-col bg-[#ffffff] px-3 py-4 shadow-2xl dark:bg-slate-950">
+          <aside className="ftm-mobile-sidebar relative flex h-full w-[min(86vw,300px)] flex-col bg-[#ffffff] px-3 py-4 shadow-2xl dark:bg-slate-950">
             {renderSidebarBody(false, true)}
           </aside>
         </div>
@@ -545,10 +548,10 @@ export default function GlobalNavbar() {
           </button>
 
           {(isDashboard || sectionTabs) && (
-            <div className={isDashboard ? "hidden max-w-[58%] shrink-0 items-center gap-1.5 overflow-x-auto md:flex" : "hidden max-w-[46%] shrink-0 items-center overflow-x-auto rounded-full bg-[#f6e9ef] p-1 md:flex dark:bg-slate-800"}>
+            <div className={isDashboard ? "hidden max-w-[58%] shrink-0 items-center gap-1.5 overflow-x-auto md:flex" : "ftm-topbar-tabs hidden max-w-[46%] shrink-0 items-center overflow-x-auto rounded-full bg-[#f6e9ef] p-1 md:flex dark:bg-slate-800"}>
               {isDashboard ? (
                 <>
-                  <div className="flex min-w-0 items-center overflow-x-auto rounded-full bg-[#f6e9ef] p-1 dark:bg-slate-800">
+                  <div className="ftm-section-switcher flex min-w-0 items-center overflow-x-auto rounded-full bg-[#f6e9ef] p-1 dark:bg-slate-800">
                     {DASHBOARD_TABS.map((tab) => (
                       <button
                         key={tab.target}
@@ -573,6 +576,7 @@ export default function GlobalNavbar() {
                     <Link
                       key={child.path}
                       href={child.path}
+                      aria-current={on ? "page" : undefined}
                       className={`whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-semibold ${on ? "bg-[#ffffff] text-[#b80049] shadow-[0_2px_8px_rgba(184,0,73,0.12)] dark:bg-slate-900" : "text-[#5b6b79] hover:text-[#b80049] dark:text-slate-300"}`}
                     >
                       {child.label}
@@ -651,13 +655,13 @@ export default function GlobalNavbar() {
                 )}
               </div>
             )}
-            {canCreateBooking && (
+            {canPlanRoute && (
               <Link
-                href="/vrds/bookings"
+                href="/vrds/route-planning"
                 className="hidden h-11 items-center gap-2 rounded-full bg-[#b80049] px-5 text-sm font-bold text-white shadow-lg shadow-[#b80049]/30 hover:bg-[#9a003c] sm:flex"
               >
                 <Icon name="add" />
-                New Booking
+                Plan Route
               </Link>
             )}
             <Link href="/account/profile" className="flex items-center gap-3 pl-1" aria-label="Open profile">

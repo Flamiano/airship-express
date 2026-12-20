@@ -379,11 +379,12 @@ export async function getHrFreightLoads(options: { driver_id?: string; status?: 
   return fetchJson(`/api/hr/freight-loads${query}`);
 }
 
-export async function getParcels(options: { status?: string; history?: boolean } = {}) {
+export async function getParcels(options: { status?: string; history?: boolean; source?: "freight" } = {}) {
   try {
     const params = new URLSearchParams();
     if (options.status) params.set('status', options.status);
     if (options.history) params.set('history', 'true');
+    if (options.source) params.set('source', options.source);
     const query = params.toString() ? `?${params.toString()}` : '';
     return await fetchJson(`/api/parcels${query}`);
   } catch (error) {

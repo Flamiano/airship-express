@@ -22,6 +22,7 @@ import { useParcelStore } from "../../../lib/parcelStore";
 import { useNow } from "../../../lib/useNow";
 import { listCourierWarehouses } from "../../../lib/courierWarehouses";
 import type { Parcel } from "../../../lib/parcelTypes";
+import { getTripDisplayStatus, isTripActiveWorkflow, isTripReturnedWorkflow, isTripReturningWorkflow } from "../../../lib/tripWorkflow";
 import {
   METRO_MANILA_MAP_CENTER,
   METRO_MANILA_MAP_DEFAULT_ZOOM,
@@ -135,17 +136,16 @@ type DashboardParcel = Omit<Parcel, "status"> & {
   lng?: number | string | null;
 };
 
-const TERMINAL_STATUS_PATTERN = /delivered|completed|cancelled|canceled|closed|failed|rejected|finished/i;
+const TERMINAL_STATUS_PATTERN = /delivered|completed|cancelled|canceled|closed|failed|rejected|finished|returned/i;
 const ACTIVE_TRIP_STATUS_PATTERN = /in[_ ]?transit|transit|active|assigned|scheduled|planned|queued|moving|dispatch|en route|driver assigned|vehicle assigned/i;
-const DASHBOARD_PARCEL_STATUSES = new Set(["picked_up", "booked", "in_transit", "delivered", "delayed", "cancelled"]);
+const DASHBOARD_PARCEL_STATUSES = new Set(["picked_up", "booked", "in_transit", "delivered", "delayed", "returned", "cancelled"]);
 
 function normalizeRecordStatus(status: unknown) {
   return String(status ?? "").trim().toLowerCase().replace(/\s+/g, "_");
 }
 
-function isActiveTrip(trip: { status?: string }) {
-  const status = String(trip.status ?? "").trim();
-  return !TERMINAL_STATUS_PATTERN.test(status) && ACTIVE_TRIP_STATUS_PATTERN.test(status);
+function isActiveTrip(trip: Record<string, unknown>) {
+  return isTripActiveWorkflow(trip);
 }
 
 export default function VrdsDashboardPage() {
@@ -312,11 +312,12 @@ export default function VrdsDashboardPage() {
       else if (["booked", "assigned", "assigned_to_route", "out_for_pickup"].includes(status)) counts.booked += 1;
       else if (["picked_up", "pickedup"].includes(status)) counts.pickedUp += 1;
       else if (["delivered", "completed"].includes(status)) counts.delivered += 1;
+      else if (["returned", "returned_to_origin"].includes(status)) counts.returned += 1;
       else if (["delayed", "late", "exception"].includes(status)) counts.delayed += 1;
       else if (["cancelled", "canceled"].includes(status)) counts.cancelled += 1;
       return counts;
     },
-    { booked: 0, pickedUp: 0, inTransit: 0, delivered: 0, delayed: 0, cancelled: 0 }
+    { booked: 0, pickedUp: 0, inTransit: 0, delivered: 0, returned: 0, delayed: 0, cancelled: 0 }
   );
   const totalVehicles = snapshot.counts?.vehicles ?? vehicles.length;
   const totalParcels = parcels.length;
@@ -409,13 +410,17 @@ export default function VrdsDashboardPage() {
       .filter((marker): marker is NonNullable<typeof marker> => marker !== null),
     ];
   const displayMetricValue = (value: string) => showMetricValues ? value : "****";
-  const criticalTrips = trips.filter((trip) => /delayed|late|delay|exception|problem|hold/i.test(trip.status ?? ""));
+  const criticalTrips = trips.filter((trip) => {
+    const rec = trip as Record<string, unknown>;
+    if (isTripReturningWorkflow(rec) || isTripReturnedWorkflow(rec)) return false;
+    return /delayed|late|delay|exception|problem|hold/i.test(getTripDisplayStatus(rec));
+  });
   const alerts = (() => {
     if (criticalTrips.length > 0) {
       return criticalTrips.slice(0, 3).map((trip, index) => ({
         id: `trip-${trip.id}-${index}`,
         title: `Delay Alert - ${trip.vehicle_id ?? trip.id ?? "Unassigned"}`,
-        detail: `Trip status is ${trip.status ?? "unknown"}. Immediate attention required.`,
+        detail: `Trip status is ${getTripDisplayStatus(trip as Record<string, unknown>)}. Immediate attention required.`,
         timeAgo: trip.updated_at ? new Date(trip.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Now",
         severity: "critical" as const,
         actionLabel: "View Trip",
@@ -425,7 +430,7 @@ export default function VrdsDashboardPage() {
     return trips.slice(0, 3).map((trip, index) => ({
       id: `trip-${trip.id}-${index}`,
       title: `Live Update - ${trip.vehicle_id ?? trip.id ?? "Unassigned"}`,
-      detail: `Last status: ${trip.status ?? "unknown"}. Updated at ${trip.updated_at ? new Date(trip.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "now"}`,
+      detail: `Last status: ${getTripDisplayStatus(trip as Record<string, unknown>)}. Updated at ${trip.updated_at ? new Date(trip.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "now"}`,
       timeAgo: trip.updated_at ? new Date(trip.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Now",
       severity: "warning" as const,
       actionLabel: "Inspect",
@@ -475,6 +480,7 @@ export default function VrdsDashboardPage() {
     { name: "Booked", value: bookedParcels || 0, color: "#f59e0b" },
     { name: "In Transit", value: inTransitParcels || 0, color: "#ec4899" },
     { name: "Delivered", value: parcelStatusCounts.delivered || 0, color: "#10b981" },
+    { name: "Returned", value: parcelStatusCounts.returned || 0, color: "#0ea5e9" },
     { name: "Delayed", value: delayedParcels || 0, color: "#f43f5e" },
     { name: "Cancelled", value: parcelStatusCounts.cancelled || 0, color: "#64748b" },
   ], [inTransitParcels, pickedUpParcels, bookedParcels, delayedParcels, parcelStatusCounts]);
@@ -512,23 +518,27 @@ export default function VrdsDashboardPage() {
     const counts = new Map([
       ["In Transit", 0],
       ["Queued", 0],
+      ["Returning", 0],
       ["Delayed", 0],
     ]);
 
     for (const record of sourceRecords) {
+      const rec = record as Record<string, unknown>;
       const status = String(record.status ?? "").trim();
-      const key = /delayed|late|exception|problem|hold/i.test(status)
-        ? "Delayed"
-        : /in[_ ]?transit|transit|active|assigned|moving|dispatched/i.test(status)
-          ? "In Transit"
-          : "Queued";
+      const key = isTripReturningWorkflow(rec)
+        ? "Returning"
+        : /delayed|late|exception|problem|hold/i.test(status)
+          ? "Delayed"
+          : /in[_ ]?transit|transit|active|assigned|moving|dispatched/i.test(status)
+            ? "In Transit"
+            : "Queued";
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
 
     return Array.from(counts.entries()).map(([label, value]) => ({
       label,
       value,
-      color: label === "Delayed" ? "#f43f5e" : label === "In Transit" ? "#ec4899" : "#f59e0b",
+      color: label === "Delayed" ? "#f43f5e" : label === "Returning" ? "#f59e0b" : label === "In Transit" ? "#ec4899" : "#f59e0b",
     }));
   }, [bookings, trips]);
 
@@ -542,6 +552,7 @@ export default function VrdsDashboardPage() {
       { label: "Booked", value: parcelStatusCounts.booked, color: "#f59e0b" },
       { label: "In Transit", value: parcelStatusCounts.inTransit, color: "#ec4899" },
       { label: "Delivered", value: parcelStatusCounts.delivered, color: "#10b981" },
+      { label: "Returned", value: parcelStatusCounts.returned, color: "#0ea5e9" },
       { label: "Delayed", value: parcelStatusCounts.delayed, color: "#f43f5e" },
       { label: "Cancelled", value: parcelStatusCounts.cancelled, color: "#64748b" },
     ];

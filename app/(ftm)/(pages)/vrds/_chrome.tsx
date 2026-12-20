@@ -5,10 +5,10 @@ import FtmProfileAvatar from "../../components/global/FtmProfileAvatar";
 
 export const VRDS_TABS = [
   { label: "Dashboard", href: "/vrds/dashboard" },
-  { label: "Parcels", href: "/vrds/parcels" },
-  { label: "Bookings", href: "/vrds/bookings" },
-  { label: "Active Deliveries", href: "/vrds/missions" },
+  { label: "Supply Operations", href: "/vrds/supply-operations" },
+  { label: "Parcel Operations", href: "/vrds/parcels" },
   { label: "Route Planning", href: "/vrds/route-planning" },
+  { label: "Active Deliveries", href: "/vrds/missions" },
   { label: "History", href: "/vrds/history" },
 ] as const;
 

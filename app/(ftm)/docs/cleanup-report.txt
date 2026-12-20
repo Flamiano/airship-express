@@ -1,0 +1,47 @@
+FTM MIGRATION CLEANUP REPORT
+Workspace: C:/Users/Adrian D. Aseo/Desktop/airship-express
+Old source (read only): C:/Users/Adrian D. Aseo/Desktop/airship-express-main
+
+1. FILES CLEANED OR REMOVED
+Archived root ftm-migrate.ps1 -> app/(ftm)/docs/cleanup-archive/ftm-migrate.ps1.txt.
+Archive hash matches the original exactly. No overwrite occurred. The script was unchanged since the restoration baseline, referenced old folders that no longer exist, and had no runtime references in app/, lib/, package.json, README.md or .vscode/. It was not executed.
+No project source files were deleted. No broad Git cleanup or reset was used.
+
+2. FILES RESTORED OUTSIDE FTM
+None. No non-FTM change could safely be identified as an accidental migration edit requiring restoration.
+next-env.d.ts was deliberately not reverted: its only Git diff changes the generated type import from .next/dev/types/routes.d.ts to .next/types/routes.d.ts. This exact change existed at the first inspection in the conversation and matches the later restoration baseline. Its earlier authorship cannot be proven.
+
+3. FTM FILES PRESERVED
+All 300 captured FTM source, runtime, asset, test, environment-example and helper files are byte-identical to the cleanup-start snapshot. The complete list is in cleanup-preserved-ftm-files.json.
+Preserved authorized paths: app/(ftm)/, app/(auth)/ftmAuth/, public/ftm/, python/.
+The root python/ directory is the existing FTM optimizer runtime referenced by ftmPythonOptimizer.ts. public/ftm/ is the FTM-owned asset namespace. Neither is an accidental unrelated root addition.
+Preserved the existing restructured page/API directories, backend services/models/configuration, Fleet AI, Supabase factory, authentication/passkeys and independent Python services.
+Old FTM source-tree deletions in Git status belong to the existing restructuring and were not undone or expanded.
+
+4. PROTECTED FILES LEFT UNTOUCHED
+All 1340 captured files outside FTM (excluding the archived temporary script) are byte-identical to the cleanup-start snapshot.
+Protected: CRBC and all other modules, HR, FMS, supply chain, shared app/components and lib/, root package.json/package-lock.json/tsconfig.json/next.config.ts/proxy.ts, root layouts/styles, next-env.d.ts and existing user edits.
+Root dependency and configuration hashes also match the prior restoration baseline. No middleware/proxy/global style or shared source was changed.
+Ignored .next/ and node_modules/ were inspected at directory level and left untouched. tsconfig.tsbuildinfo matches the restoration baseline and was preserved.
+Old source file hashes match the restoration baseline; no source files were written.
+
+5. REMAINING CHANGES OUTSIDE FTM
+ M next-env.d.ts ? pre-existing generated-reference change, preserved due to uncertain original attribution.
+No untracked migration artifact remains outside the FTM-owned paths. Root Python/assets are explicitly required FTM companions.
+No staged changes were altered; the staged diff remains empty.
+Shared dependencies used by FTM remain supplied by existing root node_modules/package manifests, Next.js root layout/global Tailwind pipeline, and existing root TypeScript configuration. No shared dependency was changed.
+
+6. VERIFICATION RESULTS
+Final git status and final diff-name-status were inspected and saved to cleanup-final-git-status.txt and cleanup-final-diff-name-status.txt.
+git diff --check passed. Git emitted only its existing LF-to-CRLF notice for app/(ftm)/.gitignore.
+FTM import check: 266 code files, 853 references, zero missing imports.
+Backend syntax: 15/15 files passed. Runtime module-loading test passed.
+Node test suite: 3 passed, 1 failed. The real Python solver integration remains blocked by Windows Application Control (WinError 4551) on the installed OR-Tools DLL; see cleanup-node-tests.txt.
+Python checks: 7/7 runtime files parsed; all 13 declared core requirement/version checks passed; fastapi, uvicorn, pydantic, requests and Flask imported. OR-Tools native import failed with the same Windows policy error. See cleanup-python-checks.txt and python-checks.json.
+Fresh FTM TypeScript check: 83 diagnostics; exact match with the pre-cleanup final diagnostic list: true. No new diagnostics. See cleanup-ftm-diagnostics.json.
+Route inventory is unchanged. Existing collisions at /, /dashboard and /api/health remain; resolving them would require a URL/shared-routing decision outside this cleanup.
+No Next build/dev server was started, because it can regenerate protected root/generated files and the known route conflicts already block a clean build.
+No live Supabase/OTP/passkey/Fleet AI provider requests or deployments were made.
+
+New cleanup artifacts are confined to app/(ftm)/docs/: cleanup-baseline.json, cleanup-integrity.json, cleanup-archive/ftm-migrate.ps1.txt, cleanup-preserved-ftm-files.json, cleanup-node-tests.txt, cleanup-python-checks.txt, cleanup-ftm-diagnostics.json, cleanup-final-git-status.txt, cleanup-final-diff-name-status.txt and cleanup-report.txt.
+Existing import-verification.json and python-checks.json were regenerated by their available checks; their contents remain unchanged.

@@ -3,6 +3,7 @@ import { hasPermission } from "../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../lib/server/ftmRequestAuth";
 import { normalizeBooking } from "../../../lib/server/ftmBookings";
 import { belongsToAirshipCourier, getAirshipCouriers } from "../../../lib/server/ftmCourier";
+import { syncFreightStatusFromTrip } from "../../../lib/server/ftmFreightIntegration";
 
 export const dynamic = "force-dynamic";
 
@@ -29,15 +30,28 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   try { body = await request.json(); } catch { return NextResponse.json({ error: "A valid JSON request body is required." }, { status: 400 }); }
   const db = context.serviceClient;
   if (body.action === "cancel") {
+    const cancelReason = typeof body.reason === "string" ? body.reason.trim() || null : null;
     const { data, error } = await db.rpc("cancel_ftm_booking", {
       p_booking_id: id,
       p_actor_id: context.user.id,
-      p_reason: typeof body.reason === "string" ? body.reason.trim() || null : null,
+      p_reason: cancelReason,
     });
     if (error) {
       const status = /not found/i.test(error.message) ? 404 : /completed/i.test(error.message) ? 409 : 500;
       return NextResponse.json({ error: error.message }, { status });
     }
+    await syncFreightStatusFromTrip(
+      db,
+      {
+        bookingId: id,
+        routePlanId: scopedBooking.route_plan_id ? String(scopedBooking.route_plan_id) : null,
+      },
+      {
+        eventType: "cancelled",
+        bookingId: id,
+        remarks: cancelReason || "Booking cancelled in FTM",
+      },
+    );
     return NextResponse.json(normalizeBooking(data));
   }
   return NextResponse.json({ error: "Booking route details are managed by its saved Route Plan. Only resource assignment or cancellation is available here." }, { status: 400 });

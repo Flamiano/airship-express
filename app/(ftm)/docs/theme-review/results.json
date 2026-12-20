@@ -1,0 +1,376 @@
+{
+  "at": "2026-12-15T15:46:35.062Z",
+  "role": "admin\n",
+  "results": [
+    {
+      "route": "/dashboard",
+      "status": 200,
+      "path": "/dashboard",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Welcome back, Kanesy0621",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Welcome back, Kanesy0621",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/vrds/dashboard",
+      "status": 200,
+      "path": "/vrds/dashboard",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "VRDS Dispatch Operations",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "VRDS Dispatch Operations",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/vrds/missions",
+      "status": 200,
+      "path": "/vrds/missions",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Active Dispatch",
+        "main": true,
+        "navbar": true,
+        "leaflet": true
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Active Dispatch",
+        "main": true,
+        "navbar": true,
+        "leaflet": true
+      },
+      "pass": true
+    },
+    {
+      "route": "/vrds/bookings",
+      "status": 200,
+      "path": "/vrds/bookings",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Booking Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Booking Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/vrds/parcels",
+      "status": 200,
+      "path": "/vrds/parcels",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Streamlined Parcel Logistics & Hub Distribution",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Streamlined Parcel Logistics & Hub Distribution",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/vrds/route-planning",
+      "status": 200,
+      "path": "/vrds/route-planning",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "",
+        "main": true,
+        "navbar": true,
+        "leaflet": true
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "",
+        "main": true,
+        "navbar": true,
+        "leaflet": true
+      },
+      "pass": true
+    },
+    {
+      "route": "/fvm",
+      "status": 200,
+      "path": "/fvm",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fleet overview",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fleet overview",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/fvm/inventory",
+      "status": 200,
+      "path": "/fvm/inventory",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Vehicle inventory",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Vehicle inventory",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/fvm/analytics",
+      "status": 200,
+      "path": "/fvm/analytics",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fleet intelligence dashboard",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fleet intelligence dashboard",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/fvm/maintenance",
+      "status": 200,
+      "path": "/fvm/maintenance",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Maintenance operations",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Maintenance operations",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/fvm/supplies",
+      "status": 200,
+      "path": "/fvm/supplies",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Supply Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Supply Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/driver/overview",
+      "status": 200,
+      "path": "/driver/overview",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Performance Overview",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Performance Overview",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/driver/performance",
+      "status": 200,
+      "path": "/driver/performance",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Performance",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Performance",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/driver/safety",
+      "status": 200,
+      "path": "/driver/safety",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Safety Scores",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Safety Scores",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/driver/leaderboard",
+      "status": 200,
+      "path": "/driver/leaderboard",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Performance Leaderboard",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Driver Performance Leaderboard",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    }
+  ],
+  "errors": [
+    {
+      "route": "/fvm/supplies",
+      "error": "Hydration failed because the server rendered HTML didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\nhttps://react.dev/link/hydration-mismatch\n\n  ...\n    <ErrorBoundary errorComponent={undefined} errorStyles={undefined} errorScripts={undefined}>\n      <LoadingBoundary name=\"supplies/\" loading={null}>\n        <HTTPAccessFallbackBoundary notFound={undefined} forbidden={undefined} unauthorized={undefined}>\n          <RedirectBoundary>\n            <RedirectErrorBoundary router={{...}}>\n              <InnerLayoutRouter url=\"/fvm/supplies\" tree={[...]} params={{}} cacheNode={{rsc:{...}, ...}} ...>\n                <SegmentViewNode type=\"page\" pagePath=\"(ftm)/(pag...\">\n                  <SegmentTrieNode>\n                  <ClientPageRoot Component={function FvmSupplyManagementPage} serverProvidedParams={{...}}>\n                    <FvmSupplyManagementPage params={Promise} searchParams={Promise}>\n                      <div className=\"flex min-h...\">\n                        <GlobalNavbar>\n                        <main className=\"mx-auto w-...\">\n                          <header className=\"flex flex-...\">\n                            <div>\n                            <div className=\"flex flex-...\">\n                              <button>\n                              <button>\n+                             <button\n+                               onClick={function onClick}\n+                               className=\"inline-flex h-10 items-center gap-2 rounded-lg border border-rose-300 bg-ro...\"\n+                             >\n                              ...\n                          ...\n                        ...\n                ...\n              ...\n"
+    },
+    {
+      "route": "/fuel",
+      "error": "Attempted to use detached Frame '69FF3D1BC9000FF74BAFF37831356A2A'."
+    }
+  ]
+}

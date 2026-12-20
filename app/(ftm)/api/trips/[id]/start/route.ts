@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
 import { normalizeTrip, updateTripStatus, validateTripAssignment } from "../../../../lib/server/ftmTrips";
+import { syncFreightStatusFromTrip } from "../../../../lib/server/ftmFreightIntegration";
 
 export const dynamic = "force-dynamic";
 
@@ -57,5 +58,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const result = await updateTripStatus(context.serviceClient, id, "In Transit", 5, { pickupStatus: "started", bookingId: trip.booking_id });
   if (result.error) return NextResponse.json({ error: `Unable to update trip: ${result.error.message}` }, { status: 500 });
   if (!result.data) return NextResponse.json({ error: "Trip not found" }, { status: 404 });
-  return NextResponse.json(normalizeTrip(result.data));
+  const freightSync = await syncFreightStatusFromTrip(
+    context.serviceClient,
+    {
+      bookingId: trip.booking_id ? String(trip.booking_id) : null,
+      tripId: id,
+      routePlanId: trip.route_plan_id ? String(trip.route_plan_id) : null,
+    },
+    {
+      eventType: "in_transit",
+      tripId: id,
+      remarks: "Driver started delivery trip",
+    },
+  );
+  return NextResponse.json({
+    ...normalizeTrip(result.data),
+    ...(freightSync.matched > 0 ? { freight_sync: freightSync } : {}),
+  });
 }

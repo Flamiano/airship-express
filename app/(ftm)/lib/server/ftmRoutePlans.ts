@@ -146,7 +146,18 @@ function buildRoutePlanPayload(record: RoutePlan) {
     route_details: record.route_details || record.routeDetails || null,
     planned_delivery_date: record.planned_delivery_date || record.plannedDeliveryDate || null,
     status: record.status || "draft",
-    generated_by: record.generated_by || "OR-Tools",
+    generated_by:
+      record.generated_by ||
+      (() => {
+        const opt = isRoutePlanRecord(record.optimization_result)
+          ? record.optimization_result
+          : isRoutePlanRecord(record.optimizationResult)
+            ? record.optimizationResult
+            : null;
+        if (opt?.engine === "or-tools" && opt?.manuallyAdjusted !== true) return "OR-Tools (VRPTW-PDPTW)";
+        if (opt?.engine === "heuristic-fallback") return "Heuristic Fallback (Not OR-Tools)";
+        return "Manual";
+      })(),
     created_by: record.created_by || null,
   };
 }
@@ -184,10 +195,24 @@ export async function runFtmRouteOptimizer(
   const order = solved.orderedStopIds.map((id) => stopById.get(id)?.name || id);
   const distanceKm = Number((solved.distanceMi * 1.609344).toFixed(2));
   const durationMin = Number(solved.etaMinutes.toFixed(1));
+
+  // Real baseline distance from input stop order using OSRM matrix
+  const baselineSequence = [0, ...solverStops.map((_, i) => i + 1), solverStops.length + 1];
+  const baselineMi = baselineSequence
+    .slice(0, -1)
+    .reduce((sum, from, i) => sum + (osrmCosts.distanceMatrix[from]?.[baselineSequence[i + 1]] ?? 0), 0);
+  const naiveDistanceKm = Number((baselineMi * 1.609344).toFixed(2));
+  const pctShorter = naiveDistanceKm > 0
+    ? Number((((naiveDistanceKm - distanceKm) / naiveDistanceKm) * 100).toFixed(1))
+    : 0;
+
   const routes = (solved.routes || []).map((route, index) => ({
     vehicle_id: index,
     stops: route.orderedStopIds.map((id) => stopById.get(id)?.name || id),
     distance_km: Number((route.distanceMi * 1.609344).toFixed(2)),
+    load_kg: route.loadKg ?? null,
+    capacity_kg: route.capacityKg ?? null,
+    utilization_pct: route.utilizationPct ?? null,
   }));
   const firstPolyline = solved.routes?.[0]?.polyline || [];
 
@@ -197,14 +222,15 @@ export async function runFtmRouteOptimizer(
     routes,
     distance_km: distanceKm,
     duration_min: durationMin,
-    naive_distance_km: distanceKm,
-    pct_shorter: 0,
+    naive_distance_km: naiveDistanceKm,
+    pct_shorter: pctShorter,
     distance_source: "osrm-road-distance",
     route_provider: "osrm-table-costs",
     route_geometry: firstPolyline.length
       ? { type: "LineString", coordinates: firstPolyline.map((point) => [point.lng, point.lat]) }
       : null,
-    solver: "OR-Tools (GUIDED_LOCAL_SEARCH)",
+    solver: "OR-Tools (CVRP-PDPTW-VRPTW)",
+    solver_metadata: solved.solverMetadata || null,
     used_ortools: true,
   };
 }

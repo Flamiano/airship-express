@@ -1,0 +1,36 @@
+{
+  "at": "2026-12-16T00:18:51.279Z",
+  "role": "admin\n",
+  "results": [
+    {
+      "route": "/fuel",
+      "status": 200,
+      "path": "/fuel",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fuel Overview",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fuel Overview",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    }
+  ],
+  "errors": [
+    {
+      "route": "/fuel/consumption",
+      "error": "Navigation timeout of 120000 ms exceeded"
+    }
+  ]
+}

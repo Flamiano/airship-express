@@ -1,0 +1,12 @@
+CURRENT FTM PYTHON RUNTIME LOCATION
+app/(ftm)/lib/server/python/
+
+Moved all five original root python/ files with identical contents. The root python/ directory no longer exists.
+Updated ftmPythonOptimizer.ts, scripts/integrate-missing.cjs, scripts/check-python.py and tests/test_optimizer.py.
+Historical restoration/cleanup reports intentionally retain their original recorded paths. The current full tree and file inventory were refreshed.
+
+Local service command from workspace root:
+py -3 -m uvicorn main:app --app-dir "app/(ftm)/lib/server/python" --host 127.0.0.1 --port 8001
+
+Verification: moved-file hashes preserved; protected files unchanged; 853 imports resolve; 15 backend syntax checks pass; all seven Python runtime files parse; TypeScript remains at the same 83 pre-existing diagnostics.
+Real OR-Tools import/solve remains blocked by Windows Application Control (WinError 4551). No successful optimizer execution is claimed.

@@ -4,6 +4,7 @@ import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
 import { normalizeBooking } from "../../lib/server/ftmBookings";
 import { isRoutePlanSchemaUnavailable, normalizeRoutePlan } from "../../lib/server/ftmRoutePlans";
+import { deriveTripWorkflowState } from "../../lib/tripWorkflow";
 
 export const dynamic = "force-dynamic";
 
@@ -56,10 +57,62 @@ export async function GET(request: Request) {
   }
   const assignmentsByBooking = new Map((bookingAssignmentsResult.data || []).map((assignment) => [String(assignment.booking_id), assignment] as const));
   const tripsResult = bookingIds.length
-    ? await context.serviceClient.from("trips").select("booking_id,status").in("booking_id", bookingIds)
+    ? await context.serviceClient
+        .from("trips")
+        .select("id,booking_id,status,progress,delay_reason,pickup_status,created_at,updated_at,actual_arrival")
+        .in("booking_id", bookingIds)
+        .order("created_at", { ascending: false })
     : { data: [], error: null };
   if (tripsResult.error) return NextResponse.json({ error: `Unable to load booking missions: ${tripsResult.error.message}` }, { status: 500 });
-  const missionByBooking = new Map((tripsResult.data || []).map((trip) => [String(trip.booking_id), String(trip.status || "Unknown")] as const));
+
+  const tripRows = (tripsResult.data || []) as Array<Record<string, unknown>>;
+  const tripByBooking = new Map<string, Record<string, unknown>>();
+  for (const trip of tripRows) {
+    const bId = String(trip.booking_id || "");
+    if (bId && !tripByBooking.has(bId)) tripByBooking.set(bId, trip);
+  }
+  const latestTripIds = [...new Set([...tripByBooking.values()].map((t) => String(t.id || "")).filter(Boolean))];
+
+  const [stopsRes, eventsRes] = latestTripIds.length
+    ? await Promise.all([
+        context.serviceClient.from("trip_stops").select("*").in("trip_id", latestTripIds),
+        context.serviceClient.from("trip_events").select("*").in("trip_id", latestTripIds).order("created_at", { ascending: true }),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }];
+
+  const stopsByTrip = new Map<string, Array<Record<string, unknown>>>();
+  if (!stopsRes.error) {
+    for (const row of (stopsRes.data || []) as Array<Record<string, unknown>>) {
+      const tId = String(row.trip_id || "");
+      if (!tId) continue;
+      const list = stopsByTrip.get(tId) || [];
+      list.push(row);
+      stopsByTrip.set(tId, list);
+    }
+  }
+  const eventsByTrip = new Map<string, Array<{ status?: string | null; remarks?: string | null; created_at?: string | null }>>();
+  if (!eventsRes.error) {
+    for (const row of (eventsRes.data || []) as Array<{ trip_id?: unknown; status?: string | null; remarks?: string | null; created_at?: string | null }>) {
+      const tId = String(row.trip_id || "");
+      if (!tId) continue;
+      const list = eventsByTrip.get(tId) || [];
+      list.push(row);
+      eventsByTrip.set(tId, list);
+    }
+  }
+
+  const workflowByBooking = new Map<string, ReturnType<typeof deriveTripWorkflowState>>();
+  for (const [bId, trip] of tripByBooking.entries()) {
+    const tId = String(trip.id || "");
+    workflowByBooking.set(
+      bId,
+      deriveTripWorkflowState(
+        trip,
+        stopsByTrip.get(tId) || [],
+        eventsByTrip.get(tId) || []
+      )
+    );
+  }
   const assignedVehicleIds = [...new Set(routePlanBookings.flatMap((booking) => {
     const assignment = assignmentsByBooking.get(String(booking.id));
     const id = booking.vehicle_id || assignment?.vehicle_id;
@@ -103,12 +156,29 @@ export async function GET(request: Request) {
         && airshipDriverIds.has(String(booking.driver_id || assignment?.driver_id)));
   });
 
-  return NextResponse.json(airshipBookings.map((booking) => normalizeBooking({
-    ...booking,
-    routePlan: booking.route_plan_id ? routePlansById.get(String(booking.route_plan_id)) || null : null,
-    assignment_status: assignmentsByBooking.get(String(booking.id))?.status || (booking.driver_id && booking.vehicle_id ? "assigned" : "unassigned"),
-    mission_status: missionByBooking.get(String(booking.id)) || "not created",
-  })));
+  return NextResponse.json(airshipBookings.map((booking) => {
+    const bId = String(booking.id);
+    const workflow = workflowByBooking.get(bId);
+    const missionStatus = workflow?.display_status || "not created";
+    let effectiveBookingStatus = booking.status;
+    if (workflow) {
+      if (workflow.display_status === "Returned to Origin") effectiveBookingStatus = "Returned to Origin";
+      else if (workflow.display_status === "Returning") effectiveBookingStatus = "Returning";
+      else if (workflow.display_status === "Cancelled") effectiveBookingStatus = "Cancelled";
+      else if (workflow.display_status === "Missing Parcel Reported") effectiveBookingStatus = "Missing Parcel Reported";
+      else if (/completed|delivered/i.test(workflow.display_status)) effectiveBookingStatus = "Completed";
+    }
+    return normalizeBooking({
+      ...booking,
+      status: effectiveBookingStatus,
+      routePlan: booking.route_plan_id ? routePlansById.get(String(booking.route_plan_id)) || null : null,
+      assignment_status: assignmentsByBooking.get(bId)?.status || (booking.driver_id && booking.vehicle_id ? "assigned" : "unassigned"),
+      mission_status: missionStatus,
+      mission_is_active: workflow ? workflow.is_active_trip : null,
+      mission_has_active_returns: workflow ? workflow.has_active_returns : null,
+      mission_outcome_summary: workflow ? workflow.outcome_summary : null,
+    });
+  }));
 }
 
 export async function POST(request: Request) {

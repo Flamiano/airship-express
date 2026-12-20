@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { Activity, Clock3, Crosshair, MapPin, Package, Route, Truck, UserRound } from "lucide-react";
+import { isActiveMapTrip } from "../../../lib/activeTripMap";
 import type { DashboardTrip, DashboardVehicle, DashboardBooking } from "../page";
 import type { LeafletMarker } from "../../../components/map/LeafletMap";
-import { isCompletedTripStatus, isOperationalTrip, isTripInTransitStatus } from "../../../lib/parcelTypes";
+import { isCompletedTripStatus, isTripInTransitStatus } from "../../../lib/parcelTypes";
+import { getTripDisplayStatus, isTripCompletedWorkflow } from "../../../lib/tripWorkflow";
 import { SkeletonMap } from "../../../components/global/PageSkeleton";
 
 const LeafletMap = dynamic(() => import("../../../components/map/LeafletMap"), {
@@ -151,6 +153,12 @@ function resolveTripStops(
 ): RouteStop[] {
   const tripRecord = asRecord(trip) ?? {};
   const bookingRecord = asRecord(booking);
+  if (Array.isArray(tripRecord.active_map_stops) && (tripRecord.active_map_stops.length > 0 || tripRecord.active_map_route_changed)) {
+    return tripRecord.active_map_stops.map((stop) => {
+      const row = asRecord(stop) ?? {};
+      return { name: String(row.name || row.address || "Stop"), label: String(row.name || row.address || "Stop"), lat: row.lat ?? row.latitude, lng: row.lng ?? row.longitude, status: String(row.status || "pending") };
+    });
+  }
   const explicitStops = Array.isArray(tripRecord.stops) ? tripRecord.stops : [];
   const planStops = Array.isArray(routePlan?.stops) ? routePlan.stops : [];
   const bookingStops = Array.isArray(bookingRecord?.stops) ? bookingRecord.stops : [];
@@ -190,10 +198,6 @@ function distanceKmBetween(start: LatLng, end: LatLng) {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return earthRadiusKm * c;
 }
-
-const isActiveTripStatus = (status?: string | null) => {
-  return isOperationalTrip({ id: status ? "status" : null, status });
-};
 
 function hasFreshDeviceLocation(trip: DashboardTrip, now: number) {
   const tripRecord = asRecord(trip) ?? {};
@@ -245,6 +249,7 @@ export default function MapSection({
   const [isMissionModalOpen, setIsMissionModalOpen] = useState(false);
   const [mapFocusRequest, setMapFocusRequest] = useState(0);
   const [pickupRoadPaths, setPickupRoadPaths] = useState<Record<string, { key: string; points: LatLng[]; distanceKm: number | null; durationMin: number | null }>>({});
+  const [activeRoadPaths, setActiveRoadPaths] = useState<Record<string, { key: string; points: LatLng[] }>>({});
   const [internalFullscreen, setInternalFullscreen] = useState(false);
   const [showCoordinates] = useState(true);
   const [showOnlyTrackingVehicles, setShowOnlyTrackingVehicles] = useState(false);
@@ -314,7 +319,7 @@ export default function MapSection({
     [trips]
   );
   const activeTrips = useMemo(
-    () => uniqueTrips.filter((trip) => isActiveTripStatus(trip.status)),
+    () => uniqueTrips.filter((trip) => isActiveMapTrip(trip as Record<string, unknown>)),
     [uniqueTrips]
   );
 
@@ -325,6 +330,10 @@ export default function MapSection({
 
   const normalizeTripStatus = (value?: string | null) => {
     const status = String(value || "").trim().toLowerCase();
+    if (/^returning$/i.test(status)) return "Returning";
+    if (/^returned(\s+to\s+origin)?$/i.test(status)) return "Returned to Origin";
+    if (/cancelled|canceled/i.test(status)) return "Cancelled";
+    if (/missing parcel/i.test(status)) return "Missing Parcel Reported";
     if (isCompletedTripStatus(status)) return "Completed";
     if (/critical|late|delayed/.test(status)) return "Delayed";
     if (/approach|near|arriving/.test(status)) return "Approaching";
@@ -384,12 +393,12 @@ export default function MapSection({
         || bookingCargoCount;
       const routePlan = (routePlanId ? routePlansById[routePlanId] : null) || routePlansByTripId[tripId] || null;
       const resolvedRoutePlanId = routePlanId || (routePlan ? String(routePlan.id || "") : "");
-      const routePlanPolyline = normalizeRoutePlanPolyline(routePlan);
+      const routePlanPolyline = tripRecord.active_map_route_changed ? null : normalizeRoutePlanPolyline(routePlan);
 
       const orderedStops = resolveTripStops(trip, booking, routePlan);
       const routeDetails = asRecord(routePlan?.routeDetails);
       const routeDetailsSnakeCase = asRecord(routePlan?.route_details);
-      const routeDestination = routeDetails?.destination || routeDetailsSnakeCase?.destination;
+      const routeDestination = tripRecord.active_map_route_changed ? null : routeDetails?.destination || routeDetailsSnakeCase?.destination;
       const destinationRecord = routeDestination || orderedStops[orderedStops.length - 1] || null;
       const destinationStop = orderedStops[orderedStops.length - 1];
       const planDestinationIsSeparate = Boolean(routeDestination || destinationStop);
@@ -411,14 +420,14 @@ export default function MapSection({
           routePlan.pickupLongitude ?? routePlan.pickup_longitude
         ) : null);
       const destPos = pointFromRouteRecord(destinationRecord)
-        || trip.toCoords || validCoordinates(trip.to_latitude, trip.to_longitude);
+        || (tripRecord.active_map_route_changed ? null : trip.toCoords || validCoordinates(trip.to_latitude, trip.to_longitude));
       const validOrderedStopPoints = orderedStops.map((stop) => pointFromRouteRecord(stop));
       const routeWaypoints = [originPos, ...validOrderedStopPoints.filter((point): point is LatLng => Boolean(point)), ...(destPos ? [destPos] : [])]
         .filter((point): point is LatLng => Boolean(point))
         .filter((point, index, points) => index === 0 || point.lat !== points[index - 1].lat || point.lng !== points[index - 1].lng);
       const routeCoordinatesComplete = Boolean(originPos && destPos) && validOrderedStopPoints.every(Boolean);
       const pickupStatus = String(tripRecord.pickup_status || tripRecord.pickupStatus || "").toLowerCase().replace(/[_-]+/g, " ");
-      const routeStarted = pickupStatus === "started" || routeIsStarted(trip.status);
+      const routeStarted = tripRecord.active_map_route_changed === true || pickupStatus === "started" || routeIsStarted(trip.status);
 
       const { etaMinutes, progress } = calculateEtaAndProgress(trip, now);
 
@@ -460,7 +469,7 @@ export default function MapSection({
         locationIsFresh: now !== null && hasFreshDeviceLocation(trip, now),
         progress,
         etaMinutes,
-        status: normalizeTripStatus(trip.status),
+        status: normalizeTripStatus(getTripDisplayStatus(trip as Record<string, unknown>)),
         bookingId,
         courier,
         stops,
@@ -473,6 +482,24 @@ export default function MapSection({
 
     return tripDeliveries;
   }, [visibleTrips, vehicles, bookings, parcels, routePlansById, routePlansByTripId, now, resolveDriverName]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all(deliveries.map(async (delivery) => {
+      const waypoints = delivery.routeWaypoints || [];
+      if (delivery.routePlanPolyline || waypoints.length < 2) return;
+      const key = JSON.stringify(waypoints);
+      if (activeRoadPaths[delivery.id]?.key === key) return;
+      try {
+        const response = await fetch("/api/route", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ waypoints }), cache: "no-store" });
+        if (!response.ok) return;
+        const result = await response.json();
+        const points = normalizeRoutePlanPolyline(result.polyline);
+        if (!cancelled && points) setActiveRoadPaths((current) => ({ ...current, [delivery.id]: { key, points } }));
+      } catch { /* Retry on the next trip refresh. */ }
+    }));
+    return () => { cancelled = true; };
+  }, [deliveries, activeRoadPaths]);
 
   const selectedDelivery = deliveries.find((delivery) => delivery.id === selectedDeliveryId) || null;
   const focusableDelivery = selectedDelivery?.currentPos && selectedDelivery.originPos
@@ -544,6 +571,11 @@ export default function MapSection({
     () => {
       const paths: Array<{ points: LatLng[]; color: string; label: string; dashArray?: string }> = [];
 
+      deliveries.filter((delivery) => !selectedDelivery || delivery.id === selectedDelivery.id).forEach((delivery) => {
+        const stored = activeRoadPaths[delivery.id];
+        const points = delivery.routePlanPolyline || (stored?.key === JSON.stringify(delivery.routeWaypoints || []) ? stored.points : null);
+        if (points) paths.push({ points, color: /returning/i.test(delivery.status) ? "#d97706" : "#db2777", label: "Active trip route" });
+      });
       const pickupPath = selectedDelivery && pickupRouteRequest
         ? pickupRoadPaths[selectedDelivery.id]
         : null;
@@ -558,7 +590,7 @@ export default function MapSection({
       }
       return paths;
     },
-    [selectedDelivery, pickupRouteRequest, pickupRoadPaths]
+    [deliveries, activeRoadPaths, selectedDelivery, pickupRouteRequest, pickupRoadPaths]
   );
 
   const filteredDeliveries = useMemo(() => {
@@ -575,12 +607,16 @@ export default function MapSection({
 
       filteredDeliveries.forEach((delivery) => {
         // Skip if a different delivery is selected
-        if (selectedDeliveryId && delivery.id !== selectedDeliveryId) {
+        if (selectedDelivery && delivery.id !== selectedDeliveryId) {
           return;
         }
 
-        const deliveryMarkers: LeafletMarker[] = [];
-        if (selectedDeliveryId === delivery.id && delivery.originPos) deliveryMarkers.push({
+        const deliveryMarkers: LeafletMarker[] = delivery.stops.flatMap((stop, index) => {
+          const position = validCoordinates(stop.lat, stop.lng);
+          return position ? [{ id: `${delivery.id}-stop-${index}`, position, color: stop.status === "returning" ? "#d97706" : "#2563eb", label: stop.status === "returning" ? "Return" : String(index + 1), meta: { title: stop.name } }] : [];
+        });
+        if (delivery.destPos) deliveryMarkers.push({ id: `${delivery.id}-destination`, position: delivery.destPos, color: "#2563eb", label: "Destination", meta: { title: delivery.destination } });
+        if (delivery.originPos) deliveryMarkers.push({
           id: `${delivery.id}-pickup`,
           position: delivery.originPos,
           color: "#db2777",
@@ -590,7 +626,7 @@ export default function MapSection({
         if (delivery.currentPos) deliveryMarkers.push({
             id: delivery.id,
             position: delivery.currentPos,
-            color: /delayed|critical/i.test(delivery.status) ? "#e11d48" : delivery.locationIsFresh ? "#be185d" : "#64748b",
+            color: /returning/i.test(delivery.status) ? "#d97706" : /delayed|critical/i.test(delivery.status) ? "#e11d48" : delivery.locationIsFresh ? "#be185d" : "#64748b",
             isVehicle: true,
             label: (
               <div className="space-y-1 text-sm leading-tight">
@@ -638,14 +674,14 @@ export default function MapSection({
 
       return markers;
     },
-    [filteredDeliveries, showCoordinates, selectedDeliveryId]
+    [filteredDeliveries, showCoordinates, selectedDeliveryId, selectedDelivery]
   );
 
   const stats = [
     { icon: "directions_car", value: locatedVehicles.length, unit: "vehicles", label: "Located Vehicles" },
     { icon: "alt_route", value: activeTrips.length, unit: "active", label: "Active Trips" },
     { icon: "local_shipping", value: activeTrips.filter((trip) => isTripInTransitStatus(trip.status)).length, unit: "in transit", label: "In Transit" },
-    { icon: "task_alt", value: uniqueTrips.filter((trip) => isCompletedTripStatus(trip.status)).length, unit: "completed", label: "Completed" },
+    { icon: "task_alt", value: uniqueTrips.filter((trip) => isTripCompletedWorkflow(trip as Record<string, unknown>)).length, unit: "completed", label: "Completed" },
   ];
 
   const vehicleCards = filteredDeliveries.map((delivery) => ({
@@ -1013,7 +1049,7 @@ export default function MapSection({
             </div>
           </div>
         </div>,
-        document.body
+        document.getElementById("ftm-modal-root") ?? document.body
       )}
     </>
   );

@@ -41,6 +41,14 @@ import FtmProfileAvatar from "../../../components/global/FtmProfileAvatar";
 import GlobalFooter from "../../../components/global/GlobalFooter";
 import GlobalNavbar from "../../../components/global/GlobalNavbar";
 import { getAlerts, getDrivers, getTrips } from "../../../lib/api";
+import {
+  getTripDisplayStatus,
+  isTripCancelledWorkflow,
+  isTripCompletedWorkflow,
+  isTripMissingWorkflow,
+  isTripReturnedWorkflow,
+  isTripReturningWorkflow,
+} from "../../../lib/tripWorkflow";
 
 type Driver = {
   id: string;
@@ -128,7 +136,7 @@ type DriverMetric = {
 const periodOptions: Period[] = ["Today", "Last 7 Days", "Last 30 Days", "This Month", "Custom Range"];
 const tripStatuses = new Set([
   "pending", "scheduled", "assigned", "accepted", "in progress", "in transit", "dispatched", "picked up",
-  "out for delivery", "delayed", "late", "exception", "completed", "complete", "delivered",
+  "out for delivery", "delayed", "late", "exception", "returning", "completed", "complete", "delivered",
 ]);
 const rankingOptions: Array<{ value: Ranking; label: string; available: boolean }> = [
   { value: "completed", label: "Completed Deliveries", available: true },
@@ -161,15 +169,16 @@ function makePeriod(period: Period, startDate: string, endDate: string) {
 }
 
 function normalizedStatus(trip: Trip) {
-  return String(trip.status || "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  return getTripDisplayStatus(trip as Record<string, unknown>).trim().toLowerCase().replace(/[_-]+/g, " ");
 }
 
 function isCompleted(trip: Trip) {
-  return ["completed", "complete", "delivered"].includes(normalizedStatus(trip));
+  return isTripCompletedWorkflow(trip as Record<string, unknown>);
 }
 
 function isCancelled(trip: Trip) {
-  return /cancel|void|deleted/.test(normalizedStatus(trip));
+  const rec = trip as Record<string, unknown>;
+  return isTripCancelledWorkflow(rec) || isTripReturnedWorkflow(rec) || /cancel|void|deleted/.test(normalizedStatus(trip));
 }
 
 function isEligibleTrip(trip: Trip) {
@@ -220,7 +229,9 @@ function duration(trip: Trip) {
 }
 
 function hasException(trip: Trip) {
-  if (isCancelled(trip)) return false;
+  const rec = trip as Record<string, unknown>;
+  if (isTripCancelledWorkflow(rec)) return false;
+  if (isTripReturningWorkflow(rec) || isTripReturnedWorkflow(rec) || isTripMissingWorkflow(rec)) return true;
   return Boolean(trip.exception_type || trip.exceptionType) || /late|delay|exception|fail/.test(normalizedStatus(trip));
 }
 

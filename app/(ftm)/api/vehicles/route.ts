@@ -5,6 +5,7 @@ import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers } fro
 import { buildVehiclePayload, getNextVehicleId, normalizeVehicle } from "../../lib/server/ftmVehicles";
 import { isOperationalTrip } from "../../lib/parcelTypes";
 import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
+import { getActiveDesignatedVehicles } from "../../lib/server/ftmDesignatedVehicles";
 
 export const dynamic = "force-dynamic";
 
@@ -60,14 +61,19 @@ export async function GET(request: Request) {
     }
     return { data: rows, error: null };
   };
-  const [tripsResult, assignmentsResult, bookingAssignmentsResult] = await Promise.all([
+  const [tripsResult, assignmentsResult, bookingAssignmentsResult, designatedVehicles] = await Promise.all([
     loadVehicleTrips(),
     vehicleIds.length
-      ? context.serviceClient.from("driver_assignments").select("vehicle_id,driver_id").in("vehicle_id", vehicleIds)
+      ? context.serviceClient.from("driver_assignments").select("vehicle_id,driver_id").in("vehicle_id", vehicleIds).is("released_at", null)
       : Promise.resolve({ data: [], error: null }),
     vehicleIds.length
       ? context.serviceClient.from("booking_assignments").select("vehicle_id,driver_id,status,assigned_at").in("vehicle_id", vehicleIds).order("assigned_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
+    getActiveDesignatedVehicles(context.serviceClient).catch(() => ({
+      links: [],
+      byDriverId: new Map(),
+      byVehicleId: new Map(),
+    })),
   ]);
   const assignmentDriversByVehicle = new Map<string, Set<string>>();
   (assignmentsResult.data || []).forEach((assignment) => {
@@ -243,6 +249,8 @@ export async function GET(request: Request) {
       } : null,
       driver_id: driverId,
       driver: (driverId && driverNameById.get(driverId)) || activeTrip?.driver_name || null,
+      designated_driver_id: designatedVehicles.byVehicleId.get(vehicleId)?.driverId || null,
+      designated_driver_name: designatedVehicles.byVehicleId.get(vehicleId)?.driverName || null,
       assignment_conflict: assignmentConflict,
       trip_data_available: !tripsResult.error,
       assignment_data_available: !bookingAssignmentsResult.error || !assignmentsResult.error,

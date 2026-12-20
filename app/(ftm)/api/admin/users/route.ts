@@ -159,7 +159,7 @@ export async function POST(request: Request) {
     || !departmentId || jobPosition.length > 120 || !validEmploymentStatuses.includes(employmentStatus)) {
     return NextResponse.json({ error: "Complete the required name, email, employee ID, department, and employment status fields with valid values." }, { status: 400 });
   }
-  if (!["admin", "fleet_manager", "finance", "dispatcher", "driver", "customer"].includes(role)) {
+  if (!["admin", "fleet_manager", "finance", "dispatcher", "driver", "department_requester", "customer"].includes(role)) {
     return NextResponse.json({ error: "Choose a supported FTM role." }, { status: 400 });
   }
 

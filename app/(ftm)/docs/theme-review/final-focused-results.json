@@ -1,0 +1,79 @@
+{
+  "at": "2026-12-16T01:01:42.172Z",
+  "role": "admin\n",
+  "results": [
+    {
+      "route": "/dashboard",
+      "status": 200,
+      "path": "/dashboard",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Welcome back, Kanesy0621",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Welcome back, Kanesy0621",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/account/settings",
+      "status": 200,
+      "path": "/account/settings",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "System Settings",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "System Settings",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/account/profile",
+      "status": 200,
+      "path": "/account/profile",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "My profile",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "My profile",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    }
+  ],
+  "errors": []
+}

@@ -91,7 +91,7 @@ function tripToAlert(trip) {
     trip_id: trip.id || null,
     booking_id: trip.booking_id || null,
     action_required: needsAction,
-    action_url: '/vrds/bookings',
+    action_url: '/vrds/missions?tab=assignment',
     metadata: { reason: `Trip status changed to ${String(trip.status || 'unknown').toLowerCase()}.`, status, progress: trip.progress ?? null, updated_at: trip.updated_at || null },
   };
 }

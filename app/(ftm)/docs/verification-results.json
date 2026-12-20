@@ -1,0 +1,93 @@
+{
+  "backendSyntax": {
+    "passed": 15,
+    "total": 15
+  },
+  "imports": {
+    "files": 266,
+    "references": 853,
+    "missing": []
+  },
+  "python": {
+    "syntaxPassed": 7,
+    "syntaxTotal": 7,
+    "requirementSpecsPassed": 13,
+    "requirementSpecsTotal": 13,
+    "importResults": [
+      {
+        "module": "fastapi",
+        "passed": true
+      },
+      {
+        "module": "uvicorn",
+        "passed": true
+      },
+      {
+        "module": "pydantic",
+        "passed": true
+      },
+      {
+        "module": "requests",
+        "passed": true
+      },
+      {
+        "module": "flask",
+        "passed": true
+      },
+      {
+        "module": "ortools.constraint_solver.pywrapcp",
+        "passed": false,
+        "error": "[WinError 4551] An Application Control policy has blocked this file"
+      }
+    ]
+  },
+  "nodeTests": {
+    "passed": 3,
+    "failed": 1,
+    "blockedTest": "standalone Node adapter executes Python and keeps the legacy response contract",
+    "reason": "OR-Tools DLL blocked by Windows Application Control: WinError 4551. Also reproduced outside sandbox."
+  },
+  "pythonTests": {
+    "executed": 0,
+    "status": "blocked during module import",
+    "reason": "OR-Tools DLL blocked by Windows Application Control: WinError 4551"
+  },
+  "typeScript": {
+    "initialFtmDiagnostics": 406,
+    "initialCheckerNote": "Initial isolated run omitted Next image ambient declarations, accounting for six of its diagnostics. The final checker includes next-env.d.ts.",
+    "finalFtmDiagnostics": 83,
+    "newDiagnosticSignatures": [],
+    "fullRootDiagnostics": 616,
+    "generatedNextDiagnostics": 443,
+    "otherProjectDiagnostics": 90
+  },
+  "routeCollisions": [
+    {
+      "url": "/dashboard",
+      "files": [
+        "app/(fms)/dashboard/page.tsx",
+        "app/(ftm)/(pages)/dashboard/page.tsx"
+      ]
+    },
+    {
+      "url": "/api/health",
+      "files": [
+        "app/(ftm)/api/health/route.ts",
+        "app/(supplyChain)/api/health/route.ts"
+      ]
+    },
+    {
+      "url": "/",
+      "files": [
+        "app/(ftm)/page.tsx",
+        "app/(supplyChain)/page.tsx",
+        "app/page.tsx"
+      ]
+    }
+  ],
+  "protectedFileChanges": [],
+  "oldSourceChanges": [],
+  "liveSupabaseAuthentication": "not executed; real credentials were not copied or used",
+  "deployment": "none",
+  "nextBuild": "not run; existing URL collisions prevent a clean build, and protected root/generated files were left untouched"
+}

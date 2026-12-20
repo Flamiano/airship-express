@@ -1,0 +1,139 @@
+{
+  "syntax": [
+    {
+      "file": "app\\(ftm)\\lib\\server\\python\\main.py",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python\\optimize.py",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python\\ortools_api.py",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools-service\\app.py",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\app.py",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\cli.py",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\optimize_service.py",
+      "passed": true
+    }
+  ],
+  "requirements": [
+    {
+      "file": "app\\(ftm)\\lib\\server\\python\\requirements.txt",
+      "requirement": "fastapi>=0.115,<1",
+      "installed": "0.139.0",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python\\requirements.txt",
+      "requirement": "ortools>=9.10,<10",
+      "installed": "9.15.6755",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python\\requirements.txt",
+      "requirement": "uvicorn>=0.30,<1",
+      "installed": "0.51.0",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools-service\\requirements.txt",
+      "requirement": "fastapi>=0.115,<1",
+      "installed": "0.139.0",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools-service\\requirements.txt",
+      "requirement": "uvicorn>=0.30,<1",
+      "installed": "0.51.0",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools-service\\requirements.txt",
+      "requirement": "ortools>=9.10,<10",
+      "installed": "9.15.6755",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools-service\\requirements.txt",
+      "requirement": "pydantic>=2.7,<3",
+      "installed": "2.13.4",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\requirements.txt",
+      "requirement": "fastapi>=0.115",
+      "installed": "0.139.0",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\requirements.txt",
+      "requirement": "uvicorn[standard]>=0.30",
+      "installed": "0.51.0",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\requirements.txt",
+      "requirement": "pydantic>=2.7",
+      "installed": "2.13.4",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\requirements.txt",
+      "requirement": "ortools>=9.10",
+      "installed": "9.15.6755",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\requirements.txt",
+      "requirement": "requests>=2.31",
+      "installed": "2.34.2",
+      "passed": true
+    },
+    {
+      "file": "app\\(ftm)\\lib\\server\\python-services\\ortools_service\\requirements.txt",
+      "requirement": "flask>=3,<4",
+      "installed": "3.1.3",
+      "passed": true
+    }
+  ],
+  "imports": [
+    {
+      "module": "fastapi",
+      "passed": true
+    },
+    {
+      "module": "uvicorn",
+      "passed": true
+    },
+    {
+      "module": "pydantic",
+      "passed": true
+    },
+    {
+      "module": "requests",
+      "passed": true
+    },
+    {
+      "module": "flask",
+      "passed": true
+    },
+    {
+      "module": "ortools.constraint_solver.pywrapcp",
+      "passed": false,
+      "error": "[WinError 4551] An Application Control policy has blocked this file"
+    }
+  ]
+}

@@ -1,13 +1,27 @@
+import { getTripDisplayStatus, isTripCancelledWorkflow, isTripReturnedWorkflow, isTripReturningWorkflow } from "../../../lib/tripWorkflow";
 import type { DashboardBooking, DashboardTrip } from "../page";
 
 export default function NewsAlerts({ trips, bookings }: { trips: DashboardTrip[]; bookings: DashboardBooking[] }) {
   const items = [
-    ...trips.slice(0, 3).map((trip) => ({
-      text: `Trip ${trip.id || "unidentified"} is ${trip.status || "without a status"}.`,
-      tag: "Trip Update",
-      date: trip.updatedAt ? new Date(trip.updatedAt).toLocaleDateString() : "Recent",
-      dateClass: /cancel|fail|error/i.test(trip.status || "") ? "text-accent1" : "text-brand",
-    })),
+    ...trips.slice(0, 3).map((trip) => {
+      const displayStatus = getTripDisplayStatus(trip);
+      const isAlertTone =
+        isTripCancelledWorkflow(trip) ||
+        isTripReturningWorkflow(trip) ||
+        /cancel|fail|error|delay|missing/i.test(displayStatus);
+      return {
+        text: `Trip ${trip.id || "unidentified"} is ${displayStatus || "without a status"}.`,
+        tag: isTripReturningWorkflow(trip)
+          ? "Return to Origin"
+          : isTripReturnedWorkflow(trip)
+          ? "Returned"
+          : isTripCancelledWorkflow(trip)
+          ? "Cancelled"
+          : "Trip Update",
+        date: trip.updatedAt ? new Date(trip.updatedAt).toLocaleDateString() : "Recent",
+        dateClass: isAlertTone ? "text-accent1" : "text-brand",
+      };
+    }),
     ...bookings.slice(0, 2).map((booking) => ({
       text: `Booking ${booking.id || "unidentified"} is ${booking.status || "without a status"}.`,
       tag: "Booking Update",

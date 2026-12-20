@@ -1,0 +1,184 @@
+{
+  "at": "2026-12-16T00:52:53.962Z",
+  "role": "admin\n",
+  "results": [
+    {
+      "route": "/cost",
+      "status": 200,
+      "path": "/cost",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Transportation Cost Analysis & Optimization (TCAO)",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "",
+        "main": false,
+        "navbar": false,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/alerts",
+      "status": 200,
+      "path": "/alerts",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Active Operational Alerts",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Active Operational Alerts",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/vrds/incoming-requests",
+      "status": 200,
+      "path": "/vrds/incoming-requests",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Incoming Delivery Requests",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Incoming Delivery Requests",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/users",
+      "status": 200,
+      "path": "/account/settings",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "System Settings",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "System Settings",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/supply-operations",
+      "status": 200,
+      "path": "/",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fleet & TransportManagementPortal",
+        "main": false,
+        "navbar": false,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Fleet & TransportManagementPortal",
+        "main": false,
+        "navbar": false,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/vrds/history",
+      "status": 200,
+      "path": "/vrds/history",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Trip History & Audit Logs",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Trip History & Audit Logs",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/history",
+      "status": 200,
+      "path": "/history",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Trip History & Audit Logs",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Trip History & Audit Logs",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    }
+  ],
+  "errors": [
+    {
+      "route": "/account/settings",
+      "error": "Waiting for selector `.ftm-portal-theme` failed"
+    },
+    {
+      "route": "/account/profile",
+      "error": "Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed."
+    }
+  ]
+}

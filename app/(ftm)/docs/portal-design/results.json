@@ -1,0 +1,27 @@
+{
+  "at": "2026-12-16T01:01:51.162Z",
+  "checks": [
+    "Desktop login fits viewport",
+    "Mobile login fits viewport",
+    "Desktop requests fits viewport",
+    "320px request layout fits viewport",
+    "768px request layout fits viewport",
+    "1024px request layout fits viewport",
+    "1280px request layout fits viewport",
+    "Refresh works",
+    "Status filter works",
+    "Desktop form fits viewport",
+    "320px form layout fits viewport",
+    "768px form layout fits viewport",
+    "1024px form layout fits viewport",
+    "1280px form layout fits viewport",
+    "Live request summary renders",
+    "Request summary follows form changes",
+    "Dark form fits viewport",
+    "Mobile form fits viewport",
+    "Mobile requests fits viewport",
+    "Mobile navigation works",
+    "No browser runtime errors"
+  ],
+  "errors": []
+}

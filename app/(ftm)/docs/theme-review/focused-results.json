@@ -1,0 +1,60 @@
+{
+  "at": "2026-12-16T00:49:02.037Z",
+  "role": "admin\n",
+  "results": [
+    {
+      "route": "/dashboard",
+      "status": 200,
+      "path": "/dashboard",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Welcome back, Kanesy0621",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Welcome back, Kanesy0621",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    },
+    {
+      "route": "/fvm/supplies",
+      "status": 200,
+      "path": "/fvm/supplies",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Supply Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Supply Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    }
+  ],
+  "errors": [
+    {
+      "route": "/dashboard",
+      "error": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'rgba(0, 0, 0, 0)'\n- 'rgb(15, 17, 26)'\n      ^\n"
+    }
+  ]
+}

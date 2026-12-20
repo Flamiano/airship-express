@@ -35,6 +35,7 @@ import RoleRestricted from "../../components/global/RoleRestricted";
 import { fetchJson } from "../../lib/api";
 import { getCurrentRole, hasAppPermission } from "../../lib/roleAccess";
 import { getFleetVehicleStatus, type FleetVehicleStatus } from "./fleetData";
+import { getTripDisplayStatus } from "../../lib/tripWorkflow";
 import { documentExpiry, isVehicleAssigned } from "./inventory/components/inventoryTypes";
 
 type Row = Record<string, unknown>;
@@ -393,7 +394,7 @@ export default function FvmWorkspace() {
                 return <div key={id} className="grid gap-1.5 py-3 sm:grid-cols-[minmax(130px,0.8fr)_minmax(130px,1fr)_minmax(130px,1.2fr)_auto] sm:items-center">
                   <div><p className="text-[11px] font-bold text-slate-800">{vehicleLabel(vehicle)}</p><p className="text-[9px] text-slate-500">{text(vehicle.driver) || "Driver not assigned"}</p></div>
                   <div><p className="text-[9px] font-bold uppercase text-slate-400">{kind}</p><p className="text-[10px] text-slate-700">{cargo}</p></div>
-                  <div><p className="text-[10px] text-slate-700">To {destination}</p><p className="text-[9px] text-slate-500">{text(trip.status) || "Status not recorded"} · ETA {eta}</p></div>
+                  <div><p className="text-[10px] text-slate-700">To {destination}</p><p className="text-[9px] text-slate-500">{getTripDisplayStatus(trip) || "Status not recorded"} · ETA {eta}</p></div>
                   <a href="/vrds/missions" className="text-[10px] font-semibold text-pink-700 hover:underline">View trips</a>
                 </div>;
               })}</div> : <p className="rounded-lg bg-slate-50 px-3 py-5 text-center text-[10px] text-slate-500">No active vehicle trips are linked right now.</p>}
@@ -457,7 +458,7 @@ export default function FvmWorkspace() {
 
         <nav aria-label="Fleet management actions" className="flex flex-wrap items-center gap-2 border-t border-pink-100 pt-3">
           <a href="/fvm/inventory" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-700 transition hover:border-pink-300 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300">Manage inventory<ArrowRight className="h-3 w-3" /></a>
-          {canAssign && <a href="/vrds/bookings" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-700 transition hover:border-pink-300 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300">Manage assignments<ArrowRight className="h-3 w-3" /></a>}
+          {canAssign && <a href="/vrds/missions?tab=assignment" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-700 transition hover:border-pink-300 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300">Manage assignments<ArrowRight className="h-3 w-3" /></a>}
           <a href="/fvm/maintenance" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-700 transition hover:border-pink-300 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300">Maintenance records<ArrowRight className="h-3 w-3" /></a>
           <a href="/fvm/analytics" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-700 transition hover:border-pink-300 hover:text-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300">Fleet analytics<ArrowRight className="h-3 w-3" /></a>
         </nav>
@@ -483,7 +484,7 @@ export default function FvmWorkspace() {
               Destination: field(selectedVehicle.active_trip as Row, "to_location", "toLocation"),
             }).filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt className="text-[9px] font-bold uppercase text-slate-400">{label}</dt><dd className="mt-1 text-xs font-semibold text-slate-700">{String(value)}</dd></div>)}</dl></section>}
             {selectedVehicle.active_trip != null && <a href="/vrds/missions" className="inline-flex items-center gap-2 rounded-lg border border-pink-200 px-3 py-2 text-[11px] font-bold text-pink-700 hover:bg-pink-50">Open trip monitoring<ArrowRight className="h-3.5 w-3.5" /></a>}
-            {canAssign && <a href="/vrds/bookings" className="inline-flex items-center gap-2 rounded-lg bg-pink-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-pink-700">Manage assignments<ArrowRight className="h-3.5 w-3.5" /></a>}
+            {canAssign && <a href="/vrds/missions?tab=assignment" className="inline-flex items-center gap-2 rounded-lg bg-pink-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-pink-700">Manage assignments<ArrowRight className="h-3.5 w-3.5" /></a>}
           </div>
         </section>
       </div>}

@@ -103,7 +103,7 @@ function mapCanonicalAlert(alert: CanonicalAlertRecord): ActiveAlert {
           ? "/driver/safety"
           : alert.category === "FLEET"
             ? "/fvm"
-            : "/vrds/bookings"),
+            : "/vrds/missions?tab=assignment"),
     sourceType: alert.source_type ?? undefined,
     sourceId: alert.source_id,
     driverId: alert.driver_id,
@@ -528,7 +528,7 @@ function ActiveAlerts() {
                     <button type="button" onClick={() => void resolveAlert(alert)} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">Resolve</button>
                     {alert.vehicleId && <Link href={`/fvm/inventory?vehicle=${encodeURIComponent(alert.vehicleId)}`} className="px-2 py-1.5 text-xs font-semibold text-pink-700 hover:underline">Vehicle details</Link>}
                     {alert.tripId && <Link href="/vrds/missions" className="px-2 py-1.5 text-xs font-semibold text-pink-700 hover:underline">Trip details</Link>}
-                    {alert.bookingId && <Link href="/vrds/bookings" className="px-2 py-1.5 text-xs font-semibold text-pink-700 hover:underline">Booking details</Link>}
+                    {alert.bookingId && <Link href="/vrds/missions?tab=assignment" className="px-2 py-1.5 text-xs font-semibold text-pink-700 hover:underline">Dispatch details</Link>}
                   </div>
                 </div>
               ))

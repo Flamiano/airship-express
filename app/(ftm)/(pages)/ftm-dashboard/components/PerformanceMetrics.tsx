@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { isCompletedTripStatus, isOperationalTrip } from "../../../lib/parcelTypes";
+import {
+  getTripDisplayStatus,
+  isTripActiveWorkflow,
+  isTripCancelledWorkflow,
+  isTripCompletedWorkflow,
+  isTripReturnedWorkflow,
+  isTripReturningWorkflow,
+} from "../../../lib/tripWorkflow";
 import type { DashboardTrip, DashboardVehicle } from "../page";
 
 type Period = "All" | "Today" | "Week";
@@ -10,7 +17,7 @@ export default function PerformanceMetrics({ trips, vehicles }: { trips: Dashboa
   const vehicleStates = vehicles.map((vehicle) => normalizeState(vehicle.status || vehicle.availability));
   const knownVehicles = vehicleStates.filter((state) => state !== "unknown");
   const availableCount = vehicleStates.filter((state) => state === "available").length;
-  const tripStates = filteredTrips.map((trip) => normalizeTripState(trip.status));
+  const tripStates = filteredTrips.map((trip) => normalizeTripState(trip));
   const knownTrips = tripStates.filter((state) => state !== "unknown");
   const activeCount = tripStates.filter((state) => state === "active").length;
   const completedCount = tripStates.filter((state) => state === "completed").length;
@@ -51,11 +58,13 @@ function normalizeState(value: unknown): "available" | "active" | "maintenance" 
   return "unknown";
 }
 
-function normalizeTripState(value: unknown): "active" | "completed" | "delayed" | "pending" | "unknown" {
-  const status = String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ");
-  if (isCompletedTripStatus(status)) return "completed";
+function normalizeTripState(trip: DashboardTrip): "active" | "completed" | "returned" | "cancelled" | "delayed" | "pending" | "unknown" {
+  if (isTripCompletedWorkflow(trip)) return "completed";
+  if (isTripReturnedWorkflow(trip)) return "returned";
+  if (isTripCancelledWorkflow(trip)) return "cancelled";
+  if (isTripReturningWorkflow(trip) || isTripActiveWorkflow(trip)) return "active";
+  const status = getTripDisplayStatus(trip).trim().toLowerCase().replace(/[_-]+/g, " ");
   if (/delayed|late|exception|issue|critical|failed/.test(status)) return "delayed";
-  if (isOperationalTrip({ status })) return "active";
   if (/pending|booked|requested|new/.test(status)) return "pending";
   return "unknown";
 }

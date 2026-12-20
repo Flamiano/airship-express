@@ -1,0 +1,435 @@
+FTM RESTORATION REPORT
+Current new workspace: C:\Users\Adrian D. Aseo\Desktop\airship-express
+Read-only original source: C:/Users/Adrian D. Aseo/Desktop/airship-express-main
+
+SOURCE COMPARISON AND COPYING
+20 files were copied in this pass; 45 existing restored/adapted destination files were preserved.
+No project source files were moved or removed. No old-source files, protected root configs, root npm manifests, or other modules were changed.
+Root Python and public/ftm are FTM-owned companion runtime/assets directories.
+
+EXACT SOURCE -> DESTINATION DECISIONS (hashes are in restoration-manifest.json):
+SKIPPED: app/(ftm)/backend/config/courierWarehouses.js -> app/(ftm)/lib/server/backend/config/courierWarehouses.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/config/db.js -> app/(ftm)/lib/server/backend/config/db.js (preserved existing adapted implementation)
+SKIPPED: app/(ftm)/backend/services/aiProvider.js -> app/(ftm)/lib/server/backend/services/aiProvider.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/services/alertService.js -> app/(ftm)/lib/server/backend/services/alertService.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/services/costCategoryService.js -> app/(ftm)/lib/server/backend/services/costCategoryService.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/services/courierAssignmentService.js -> app/(ftm)/lib/server/backend/services/courierAssignmentService.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/services/fleetAiService.js -> app/(ftm)/lib/server/backend/services/fleetAiService.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/services/fleetTools.js -> app/(ftm)/lib/server/backend/services/fleetTools.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/services/routeOptimizer.js -> app/(ftm)/lib/server/backend/services/routeOptimizer.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/routes/pickupRoutes.js -> app/(ftm)/lib/server/backend/routes/pickupRoutes.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/models/Booking.js -> app/(ftm)/lib/server/backend/models/Booking.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/models/RoutePlan.js -> app/(ftm)/lib/server/backend/models/RoutePlan.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/models/Trip.js -> app/(ftm)/lib/server/backend/models/Trip.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/models/User.js -> app/(ftm)/lib/server/backend/models/User.js (already restored; identical)
+SKIPPED: app/(ftm)/backend/models/Vehicle.js -> app/(ftm)/lib/server/backend/models/Vehicle.js (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/cards/StructuredCards.tsx -> app/(ftm)/components/global/fleet-ai/cards/StructuredCards.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/ChatHeader.tsx -> app/(ftm)/components/global/fleet-ai/ChatHeader.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/ChatInput.tsx -> app/(ftm)/components/global/fleet-ai/ChatInput.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/ChatWindow.tsx -> app/(ftm)/components/global/fleet-ai/ChatWindow.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/config/chatbotConfig.ts -> app/(ftm)/components/global/fleet-ai/config/chatbotConfig.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/FleetAIChatbot.tsx -> app/(ftm)/components/global/fleet-ai/FleetAIChatbot.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/FleetContext.tsx -> app/(ftm)/components/global/fleet-ai/FleetContext.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/hooks/useChat.ts -> app/(ftm)/components/global/fleet-ai/hooks/useChat.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/hooks/useFleetAI.ts -> app/(ftm)/components/global/fleet-ai/hooks/useFleetAI.ts (preserved existing adapted implementation)
+SKIPPED: app/(ftm)/web/components/fleet-ai/hooks/useRobotAnimation.ts -> app/(ftm)/components/global/fleet-ai/hooks/useRobotAnimation.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/MessageBubble.tsx -> app/(ftm)/components/global/fleet-ai/MessageBubble.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/MessageList.tsx -> app/(ftm)/components/global/fleet-ai/MessageList.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/QuickActions.tsx -> app/(ftm)/components/global/fleet-ai/QuickActions.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/Robot3D.tsx -> app/(ftm)/components/global/fleet-ai/Robot3D.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/RobotScene.tsx -> app/(ftm)/components/global/fleet-ai/RobotScene.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/RobotStatus.tsx -> app/(ftm)/components/global/fleet-ai/RobotStatus.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/services/chatbotService.ts -> app/(ftm)/components/global/fleet-ai/services/chatbotService.ts (preserved existing adapted implementation)
+SKIPPED: app/(ftm)/web/components/fleet-ai/services/fleetService.ts -> app/(ftm)/components/global/fleet-ai/services/fleetService.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/types/chatbot.ts -> app/(ftm)/components/global/fleet-ai/types/chatbot.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/types/fleet.ts -> app/(ftm)/components/global/fleet-ai/types/fleet.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/TypingIndicator.tsx -> app/(ftm)/components/global/fleet-ai/TypingIndicator.tsx (already restored; identical)
+SKIPPED: app/(ftm)/web/components/fleet-ai/utils/chatbotCommands.ts -> app/(ftm)/components/global/fleet-ai/utils/chatbotCommands.ts (preserved existing adapted implementation)
+SKIPPED: app/(ftm)/web/components/fleet-ai/utils/formatResponse.ts -> app/(ftm)/components/global/fleet-ai/utils/formatResponse.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/lib/supabaseClientFactory.ts -> app/(ftm)/lib/supabase/supabaseClientFactory.ts (already restored; identical)
+SKIPPED: app/(ftm)/web/python/main.py -> python/main.py (already restored; identical)
+SKIPPED: app/(ftm)/web/python/optimize.py -> python/optimize.py (already restored; identical)
+SKIPPED: app/(ftm)/web/python/ortools_api.py -> python/ortools_api.py (already restored; identical)
+SKIPPED: app/(ftm)/web/python/requirements.txt -> python/requirements.txt (already restored; identical)
+COPIED: app/(ftm)/backend/ortools_service/app.py -> app/(ftm)/lib/server/python-services/ortools_service/app.py
+COPIED: app/(ftm)/backend/ortools_service/optimize_service.py -> app/(ftm)/lib/server/python-services/ortools_service/optimize_service.py
+COPIED: app/(ftm)/backend/ortools_service/README.md -> app/(ftm)/lib/server/python-services/ortools_service/README.md
+COPIED: app/(ftm)/backend/ortools_service/requirements.txt -> app/(ftm)/lib/server/python-services/ortools_service/requirements.txt
+COPIED: app/(ftm)/backend/ortools_service/test_payload.json -> app/(ftm)/lib/server/python-services/ortools_service/test_payload.json
+COPIED: app/(ftm)/backend/ortools-service/app.py -> app/(ftm)/lib/server/python-services/ortools-service/app.py
+COPIED: app/(ftm)/backend/ortools-service/README.md -> app/(ftm)/lib/server/python-services/ortools-service/README.md
+COPIED: app/(ftm)/backend/ortools-service/requirements.txt -> app/(ftm)/lib/server/python-services/ortools-service/requirements.txt
+COPIED: app/(ftm)/web/public/airship-logo.png -> public/ftm/airship-logo.png
+SKIPPED: app/(ftm)/web/public/bg-login.mp4 -> public/ftm/bg-login.mp4 (already restored; identical)
+COPIED: app/(ftm)/web/public/images/airship.png -> public/ftm/images/airship.png
+COPIED: app/(ftm)/web/public/images/logo-remove-bg.png -> public/ftm/images/logo-remove-bg.png
+COPIED: app/(ftm)/web/public/images/partners/fb.png -> public/ftm/images/partners/fb.png
+COPIED: app/(ftm)/web/public/images/partners/flash.png -> public/ftm/images/partners/flash.png
+COPIED: app/(ftm)/web/public/images/partners/gogo.png -> public/ftm/images/partners/gogo.png
+COPIED: app/(ftm)/web/public/images/partners/ig-nbg.png -> public/ftm/images/partners/ig-nbg.png
+COPIED: app/(ftm)/web/public/images/partners/jnt.png -> public/ftm/images/partners/jnt.png
+COPIED: app/(ftm)/web/public/images/partners/lazada.png -> public/ftm/images/partners/lazada.png
+COPIED: app/(ftm)/web/public/images/partners/lbc.png -> public/ftm/images/partners/lbc.png
+COPIED: app/(ftm)/web/public/images/partners/shopee.png -> public/ftm/images/partners/shopee.png
+COPIED: app/(ftm)/web/public/images/partners/tiktok.png -> public/ftm/images/partners/tiktok.png
+SKIPPED: app/(ftm)/web/public/vehicle.png.jpg -> public/ftm/vehicle.png.jpg (already restored; identical)
+
+EXACT MODIFICATIONS AND CREATIONS RELATIVE TO THE START-OF-PASS HASH SNAPSHOT:
+CREATED: app/(auth)/ftmAuth/layout.tsx
+MODIFIED: app/(auth)/ftmAuth/page.tsx
+MODIFIED: app/(ftm)/(pages)/vrds/dashboard/page.tsx
+CREATED: app/(ftm)/.env.example
+CREATED: app/(ftm)/.gitignore
+MODIFIED: app/(ftm)/api/events/assignments/route.ts
+MODIFIED: app/(ftm)/components/global/FtmChatbotGate.tsx
+MODIFIED: app/(ftm)/components/global/FtmLoader.tsx
+MODIFIED: app/(ftm)/components/global/GlobalNavbar.tsx
+MODIFIED: app/(ftm)/components/providers/FtmLoadingProvider.tsx
+MODIFIED: app/(ftm)/ftm.css
+MODIFIED: app/(ftm)/layout.tsx
+MODIFIED: app/(ftm)/lib/server/backend/config/db.js
+MODIFIED: app/(ftm)/lib/server/backend/services/routeOptimizer.js
+MODIFIED: app/(ftm)/lib/server/ftmRequestAuth.ts
+MODIFIED: app/(ftm)/lib/server/ftmSupabase.ts
+CREATED: app/(ftm)/lib/server/python-services/ortools-service/app.py
+CREATED: app/(ftm)/lib/server/python-services/ortools-service/README.md
+CREATED: app/(ftm)/lib/server/python-services/ortools-service/requirements.txt
+CREATED: app/(ftm)/lib/server/python-services/ortools_service/app.py
+CREATED: app/(ftm)/lib/server/python-services/ortools_service/cli.py
+CREATED: app/(ftm)/lib/server/python-services/ortools_service/optimize_service.py
+CREATED: app/(ftm)/lib/server/python-services/ortools_service/README.md
+CREATED: app/(ftm)/lib/server/python-services/ortools_service/requirements.txt
+CREATED: app/(ftm)/lib/server/python-services/ortools_service/test_payload.json
+MODIFIED: app/(ftm)/lib/supabase/supabaseClient.ts
+MODIFIED: app/(ftm)/scripts/audit-restoration.cjs
+CREATED: app/(ftm)/scripts/check-python.py
+CREATED: app/(ftm)/scripts/integrate-missing.cjs
+MODIFIED: app/(ftm)/scripts/typecheck.cjs
+CREATED: app/(ftm)/scripts/verify-restoration.cjs
+CREATED: app/(ftm)/tests/runtime.test.cjs
+CREATED: app/(ftm)/tests/test_optimizer.py
+CREATED: public/ftm/airship-logo.png
+CREATED: public/ftm/images/airship.png
+CREATED: public/ftm/images/logo-remove-bg.png
+CREATED: public/ftm/images/partners/fb.png
+CREATED: public/ftm/images/partners/flash.png
+CREATED: public/ftm/images/partners/gogo.png
+CREATED: public/ftm/images/partners/ig-nbg.png
+CREATED: public/ftm/images/partners/jnt.png
+CREATED: public/ftm/images/partners/lazada.png
+CREATED: public/ftm/images/partners/lbc.png
+CREATED: public/ftm/images/partners/shopee.png
+CREATED: public/ftm/images/partners/tiktok.png
+CREATED: python/.gitignore
+MODIFIED: python/requirements.txt
+CREATED before snapshot: app/(ftm)/scripts/typecheck.cjs
+CREATED before snapshot: app/(ftm)/scripts/audit-restoration.cjs
+
+GENERATED FTM-OWNED VERIFICATION ARTIFACTS:
+app/(ftm)/docs/css-check.json
+app/(ftm)/docs/final-ftm-files.json
+app/(ftm)/docs/final-ftm-tree.txt
+app/(ftm)/docs/ftm-after-diagnostics.json
+app/(ftm)/docs/ftm-before-diagnostics.json
+app/(ftm)/docs/ftm-final-diagnostics.json
+app/(ftm)/docs/import-verification.json
+app/(ftm)/docs/python-checks.json
+app/(ftm)/docs/restoration-baseline.json
+app/(ftm)/docs/restoration-changes.json
+app/(ftm)/docs/restoration-manifest.json
+app/(ftm)/docs/root-final-diagnostics.json
+app/(ftm)/docs/verification-results.json
+app/(ftm)/docs/restoration-report.txt
+
+IMPLEMENTATION NOTES
+Existing pages, API route files, models, Fleet AI, and passkey implementations were preserved. No API URL or response contract was renamed.
+Restored independent Python service variants live under lib/server/python-services; web/python already existed as the FTM-owned root python/ runtime and was not recopied.
+routeOptimizer.js was already broken in both the old source and the new destination: an unfinished comment swallowed runOptimizer and optimizeAndPersist. Their local subprocess/persistence implementation was reconstructed using the recovered legacy Python service. The existing autoOptimizeForTrip function was retained. The real solve cannot be confirmed on this machine while Windows blocks the native DLL.
+The Node adapter uses the original named-stop payload/result contract; the primary Next.js optimizer still uses the existing root python/optimize.py and matrix-based API.
+backend/config/db.js now supports an optional FTM-owned .env.local for standalone Node execution; existing process variables take precedence. Node 20.12+ is required for process.loadEnvFile.
+The Supabase client factory was preserved with passkeys enabled. Added support for the single-underscore public FTM Supabase URL alongside existing aliases.
+FTM assets are served from /ftm/. Logo imports, navbar/loading assets, and the VRDS courier image were updated within FTM-owned files only.
+The FTM nested layout no longer renders html/body. The auth layout reuses FTM providers after its move outside the FTM route group; Fleet AI stays hidden on all ftmAuth routes.
+Tailwind v3 directives were removed from the FTM stylesheet because the existing root v4 pipeline generates shared utilities. FTM CSS compiled with the existing PostCSS/Tailwind plugin with no warnings. Browser appearance was not tested.
+An explicit auth-result union fixes inference at existing guards; the SSE assignments guard was adjusted to the same discriminator. These changes do not alter response bodies.
+Python requirements add the missing uvicorn/Flask runtime declarations and replace obsolete pinned versions in the older service with ranges compatible with installed Python 3.14 packages. No packages were installed or duplicated; root dependency files were untouched.
+.env.example contains variable names and blank values only. Real .env files were neither copied nor changed. Root Next.js must receive public FTM variables through its existing startup environment; only standalone backend config loads the FTM-owned local file automatically.
+
+CHECK RESULTS
+{
+  "backendSyntax": {
+    "passed": 15,
+    "total": 15
+  },
+  "imports": {
+    "files": 266,
+    "references": 853,
+    "missing": []
+  },
+  "python": {
+    "syntaxPassed": 7,
+    "syntaxTotal": 7,
+    "requirementSpecsPassed": 13,
+    "requirementSpecsTotal": 13,
+    "importResults": [
+      {
+        "module": "fastapi",
+        "passed": true
+      },
+      {
+        "module": "uvicorn",
+        "passed": true
+      },
+      {
+        "module": "pydantic",
+        "passed": true
+      },
+      {
+        "module": "requests",
+        "passed": true
+      },
+      {
+        "module": "flask",
+        "passed": true
+      },
+      {
+        "module": "ortools.constraint_solver.pywrapcp",
+        "passed": false,
+        "error": "[WinError 4551] An Application Control policy has blocked this file"
+      }
+    ]
+  },
+  "nodeTests": {
+    "passed": 3,
+    "failed": 1,
+    "blockedTest": "standalone Node adapter executes Python and keeps the legacy response contract",
+    "reason": "OR-Tools DLL blocked by Windows Application Control: WinError 4551. Also reproduced outside sandbox."
+  },
+  "pythonTests": {
+    "executed": 0,
+    "status": "blocked during module import",
+    "reason": "OR-Tools DLL blocked by Windows Application Control: WinError 4551"
+  },
+  "typeScript": {
+    "initialFtmDiagnostics": 406,
+    "initialCheckerNote": "Initial isolated run omitted Next image ambient declarations, accounting for six of its diagnostics. The final checker includes next-env.d.ts.",
+    "finalFtmDiagnostics": 83,
+    "newDiagnosticSignatures": [],
+    "fullRootDiagnostics": 616,
+    "generatedNextDiagnostics": 443,
+    "otherProjectDiagnostics": 90
+  },
+  "routeCollisions": [
+    {
+      "url": "/dashboard",
+      "files": [
+        "app/(fms)/dashboard/page.tsx",
+        "app/(ftm)/(pages)/dashboard/page.tsx"
+      ]
+    },
+    {
+      "url": "/api/health",
+      "files": [
+        "app/(ftm)/api/health/route.ts",
+        "app/(supplyChain)/api/health/route.ts"
+      ]
+    },
+    {
+      "url": "/",
+      "files": [
+        "app/(ftm)/page.tsx",
+        "app/(supplyChain)/page.tsx",
+        "app/page.tsx"
+      ]
+    }
+  ],
+  "protectedFileChanges": [],
+  "oldSourceChanges": [],
+  "liveSupabaseAuthentication": "not executed; real credentials were not copied or used",
+  "deployment": "none",
+  "nextBuild": "not run; existing URL collisions prevent a clean build, and protected root/generated files were left untouched"
+}
+
+COMMANDS RUN (from the new workspace unless stated):
+node app/(ftm)/scripts/verify-restoration.cjs
+node --check for every JavaScript file under app/(ftm)/lib/server/backend (15 files)
+node --test app/(ftm)/tests/runtime.test.cjs (also attempted outside the sandbox)
+py -3 -B app/(ftm)/tests/test_optimizer.py (also attempted outside the sandbox)
+py -3 -B app/(ftm)/scripts/check-python.py
+node app/(ftm)/scripts/typecheck.cjs ftm-final
+node app/(ftm)/scripts/typecheck.cjs root-final
+
+CURRENT FTM MIGRATION AUDIT ADDENDUM
+This read-only audit addendum supersedes the historical route inventory, Python paths,
+and completeness claims above. The detailed per-path inventory is in
+app/(ftm)/docs/restoration-manifest.json under migrationAudit. No application source
+was changed for this audit.
+
+AUDIT VERDICT
+INCOMPLETE. The worktree represents a substantial FTM restructuring, but 33 legacy
+SQL migrations have no current equivalent, hundreds of differing or unmatched files
+remain unverified, two legacy FTM URLs are still allowed by proxy.ts without matching
+routes, and the OR-Tools deployment binding is not defined in the current repository.
+No live Supabase schema, external URL consumer, or deployment configuration was queried.
+
+CURRENT GIT ACCOUNTING
+- Tracked deletions: 405 (309 under app/(ftm)/web, 87 under app/(ftm)/backend,
+  and 9 other FTM paths).
+- Untracked files: 346 (330 under app/(ftm), 14 under public/ftm, and 2 under
+  app/(auth)/ftmAuth).
+- Modified files: 4; staged files: 0. Branch main remains 38 commits behind
+  origin/main.
+- The 4 existing modifications are app/(auth)/ftmAuth/page.tsx,
+  app/(ftm)/.gitignore, shared proxy.ts, and tsconfig.tsbuildinfo. They were not
+  changed by this audit. No CRBC/Supply Chain, HR, FMS, or other project source
+  appears among the current pending paths.
+
+OLD-TO-NEW MAPPING RESULTS
+Every one of the 405 deleted paths and 346 untracked paths is recorded in the
+migrationAudit arrays in restoration-manifest.json, with per-file hashes where
+computable (the manifest cannot contain its own hash), status, candidate paths,
+evidence, and a purpose/category for new files.
+
+Deleted-file status counts:
+- EXACT MATCH: 37 byte-identical replacements (14 more than the earlier count of 23).
+- MIGRATED: 91 files whose text is identical after newline normalization.
+- ADAPTED: 8 verified path/implementation adaptations.
+- MERGED: 23 files represented by consolidated configuration or the single current
+  bookings workflow.
+- INTENTIONALLY REMOVED: 2 generated cache files (.pyc and .tsbuildinfo).
+- MISSING: 33 legacy SQL migrations with no current FTM SQL equivalent.
+- UNCERTAIN: 211 files; do not restore or clean them without further evidence.
+
+In total, 129 current candidates match legacy text after newline normalization
+(37 raw-byte matches plus 92 newline-only differences). One of those is the health
+handler whose URL changed, so it is classified ADAPTED rather than MIGRATED.
+For the deleted web subtree, 19 matches are byte-identical, 91 are newline-normalized,
+139 have structurally paired but content-different candidates, and 60 have no direct
+one-file destination. The latter two buckets are not proof of preserved behavior.
+The detailed list deliberately leaves unresolved files UNCERTAIN.
+
+The separate read-only airship-express-main snapshot is not the Git HEAD baseline:
+375 of the 405 deleted paths exist in that snapshot; 103 match HEAD bytes, 272 differ,
+and 30 are absent. Snapshot matches are recorded only as supplementary provenance,
+not as proof that a HEAD deletion was migrated.
+
+The 33 missing SQL files comprise 29 backend migrations/seeds and 4 web Supabase
+migrations. The current FTM tree has one SQL migration,
+app/(ftm)/supabase/migrations/20261122_add_actual_fuel_consumed_liters.sql, which has
+no legacy counterpart. This establishes missing repository migration history, not the
+state of a deployed database. In particular, do not restore the old RLS/seed SQL
+blindly; compare its chronology and policies with the actual Supabase migration
+history first.
+
+CURRENT ARCHITECTURE AND ROUTES
+- The current FTM/auth app has 132 page/route URLs versus 128 in the old web app.
+- The old root and dashboard behavior is served on the FTM subdomain through existing
+  shared proxy.ts rewrites: / becomes /ftmAuth and /dashboard becomes /ftm-dashboard.
+  The shared proxy is modified and protected; this audit did not change it.
+- The health handler moved from /api/health to /api/ftm-health. Its handler content
+  matches after newline normalization, but external health-check consumers are
+  unknown. No FTM in-repository caller of /api/health was found.
+- The two old booking pages, /bookings and /vrds/bookings, both implemented assignment
+  generation and dispatch confirmation. Their related workflow is consolidated at
+  /vrds/bookings. proxy.ts still allows /bookings, but does not redirect that path.
+- Passkey enrollment exists at /ftmAuth/passkey-enroll. proxy.ts still allows
+  /passkey-enroll but rewrites it to itself; no Next page or compatibility rewrite
+  exists there. External Supabase email redirect settings were not checked.
+- The source-level import scan found 282 FTM/auth code files and 559 relative imports;
+  no missing relative import was found. This is not a live API or external-module test.
+- A static whole-app route scan found a shared / collision between app/page.tsx and
+  app/(supplyChain)/page.tsx. It is outside FTM and was left untouched.
+
+OR-TOOLS, DEPLOYMENT, AND DOCUMENTATION RISKS
+The old app/(ftm)/web/vercel.json defined the FTM web-to-OR-Tools service binding
+FTM_INTERNAL_ORTOOLS_URL and a FastAPI service rooted at python/. No root or current
+FTM vercel.json exists. Current app/(ftm)/lib/server/ftmPythonOptimizer.ts uses that
+binding on Vercel and returns an explicit 503 if it is absent; local execution uses
+app/(ftm)/lib/server/python/optimize.py. External deployment settings were not
+inspected, so deployment remains UNVERIFIED.
+
+Current docs still refer to removed paths:
+- app/(ftm)/lib/server/python-services/ortools_service/README.md and
+  app/(ftm)/lib/server/python-services/ortools-service/README.md refer to
+  app/(ftm)/web/python and app/(ftm)/web/vercel.json.
+- app/(ftm)/(pages)/vrds/pickup-planning/README.md refers to app/(ftm)/web/app.
+- Historical cleanup/restoration records describe an earlier root python/ and
+  app/(ftm)/api/health state. The current Python files are under
+  app/(ftm)/lib/server/python and the current FTM health endpoint is
+  app/(ftm)/api/ftm-health.
+- app/(ftm)/scripts/integrate-missing.mjs still uses old source-tree paths; it is a
+  restoration utility, not evidence that those paths are current runtime modules.
+
+SAFE NEXT ACTIONS (NO RESTORE/CLEANUP PERFORMED)
+1. Reconcile the 33 missing SQL migrations against the actual Supabase migration
+   history and deployed schema/RLS policies. Restore only reviewed migrations.
+2. Decide whether /bookings and /passkey-enroll need compatibility redirects; review
+   external passkey-email and health-monitor URLs. Any proxy.ts change needs separate
+   approval because it is shared and protected.
+3. Confirm the Vercel FTM_INTERNAL_ORTOOLS_URL service binding and the deployed Python
+   service root before relying on production optimization.
+4. Review the 211 uncertain deleted files and 119 uncertain new-file mappings in the
+   manifest. Do not bulk-restore or delete them based on filename similarity.
+5. Treat the two generated cache deletions as safe not to restore; no other uncertain
+   file is identified as safe for cleanup. The 37 exact matches and 91 newline-only
+   matches already have current destinations and do not need restoration.
+
+No application source, protected configuration, or other project file was edited.
+Only this FTM restoration report and its existing FTM restoration manifest were
+updated. No files were staged; no commit, push, pull, merge, rebase, reset, clean,
+build, test suite, or live integration check was run during this documentation audit.
+node app/(ftm)/scripts/audit-restoration.cjs
+FTM CSS compiled in memory with installed postcss and @tailwindcss/postcss; no protected files written.
+
+REMAINING ISSUES
+83 FTM TypeScript diagnostics match pre-existing destination diagnostic signatures: chart-library typings, nullable values, and inferred collection types. See ftm-final-diagnostics.json for every file and line. None occur in the restored backend/Fleet AI/factory runtime code.
+443 generated .next diagnostics reference old/deleted route locations or conflicting generated route definitions. Generated artifacts were inspected, not deleted or rewritten.
+90 additional full-root TypeScript diagnostics belong to protected non-FTM code; they were not changed.
+Existing route collisions at /, /dashboard and /api/health require a routing decision outside the authorized constraints. They cannot all be preserved as distinct routes with the same URL in one Next.js app.
+Windows Application Control blocks the installed OR-Tools native DLL (WinError 4551), even outside the sandbox. Installed package metadata is not proof that OR-Tools can execute. No solver test is reported as passed.
+Live Supabase login, OTP email, passkey ceremony and Fleet AI provider calls were not exercised without user-supplied local credentials. Their code/imports were preserved and checked.
+No pre-existing runnable FTM test suite was found in the old source; test_payload.json is a fixture. The added Node/Python integration checks remain available for rerunning.
+
+FINAL FILE TREE: see final-ftm-tree.txt (complete); final-ftm-files.json lists every FTM-owned file.
+
+LOCAL RUNTIME ENTRYPOINTS (when Windows permits OR-Tools):
+py -3 -m uvicorn main:app --app-dir python --host 127.0.0.1 --port 8001
+py -3 -m uvicorn app:app --app-dir "app/(ftm)/lib/server/python-services/ortools_service" --host 127.0.0.1 --port 8000
+py -3 -m uvicorn app:app --app-dir "app/(ftm)/lib/server/python-services/ortools-service" --host 127.0.0.1 --port 8002
+py -3 "app/(ftm)/lib/server/python-services/ortools_service/optimize_service.py" (legacy Flask entrypoint; port uses ORTOOLS_SERVICE_PORT)
+Node modules can be required directly from lib/server/backend; no standalone Node HTTP server was present in the supplied source, so none was invented.
+
+TASK-PREPARATION CLEANUP
+Removed the abandoned earlier preparation directory ftm-restoration-work and its files: restore.cjs, typecheck.cjs, plan.json, baseline-diagnostics.json. That unused script targeted the incorrect destination; no migration changes from it occurred in the old source, as verified by Git status and hashes. Also removed the generated FTM Python __pycache__ from local test execution.
+
+FOLLOW-UP VALIDATION (2026-11-23)
+The earlier OR-Tools import failure is interpreter-specific. The Windows `py -3`
+launcher selected Python 3.14.0 at
+`C:\Users\Adrian D. Aseo\AppData\Local\Python\pythoncore-3.14-64\python.exe`;
+its OR-Tools native DLL load was blocked by Application Control (WinError 4551).
+The `python` command selected `C:\Python314\python.exe` (Python 3.14.3), where
+OR-Tools 9.15.6755 and `pywrapcp` imported successfully.
+
+With `PYTHON_EXECUTABLE=C:\Python314\python.exe`, the FTM Node test suite passed
+22/22, including the real Python adapter contract test. The FTM Python optimizer
+suite passed 6/6 using that `python` command. The isolated FTM TypeScript check
+reported 0 diagnostics. FTM-only ESLint still reports 293 errors (warnings were
+suppressed by the `--quiet` run); no lint fixes were made. To run the app or Node
+tests on this machine, set `PYTHON_EXECUTABLE` to the verified interpreter in
+the same process environment. No interpreter setting was persisted.
+
+These checks do not resolve the migration audit's 33 missing SQL migrations,
+211 uncertain legacy-file mappings, or the 38-commit remote gap. No build,
+live integration check, stage, commit, push, or synchronization was performed.
+
+ESM LINT FOLLOW-UP (2026-11-23)
+The intentional CommonJS modules flagged by the FTM ESLint rule were migrated to
+ES modules without changing the root ESLint configuration or package manifests.
+The six backend modules, five utility scripts, and eight Node tests now use `.mjs`;
+their FTM callers and runtime tests use the updated paths. Historical baseline and
+restoration snapshots retain the original filenames as recorded evidence.
+
+Validation after the migration: FTM ESLint reports 0 errors and 106 warnings;
+the FTM TypeScript check reports 0 diagnostics; Node tests pass 22/22; Python
+optimizer tests pass 6/6. Current script entrypoints use `.mjs`, for example:
+`node app/(ftm)/scripts/typecheck.mjs ftm`.

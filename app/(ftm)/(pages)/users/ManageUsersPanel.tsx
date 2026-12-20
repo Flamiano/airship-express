@@ -14,7 +14,7 @@ type PasskeyConfirmation = { kind: "credential"; user: FtmUser; credential: Pass
 type FtmUser = { id: string; email?: string; full_name?: string; first_name?: string | null; middle_name?: string | null; last_name?: string | null; suffix?: string | null; employee_id_number?: string | null; department_id?: string | null; department_name?: string | null; job_position?: string | null; employment_status?: string | null; account_status?: string; email_confirmed_at?: string | null; mfa_status?: string | null; phone?: string | null; avatar_url?: string | null; role?: string | null; last_sign_in_at?: string | null; created_at?: string | null; locked?: boolean; banned_until?: string | null; passkey_count?: number | null; passkey_status?: PasskeyEnrollmentStatus | "Pending"; passkey_registered_at?: string | null; passkey_enrollment_enabled?: boolean };
 type UserOptions = { departments: { id: string; name: string }[]; positions: { id: string; title: string }[] };
 const EMPTY_NEW_USER = { first_name: "", middle_name: "", last_name: "", suffix: "", email: "", phone: "", employee_id_number: "", department_id: "", job_position: "", employment_status: "active", role: "dispatcher", enable_passkey_enrollment: false };
-const ROLES = ["admin", "fleet_manager", "finance", "dispatcher", "driver", "customer"];
+const ROLES = ["admin", "fleet_manager", "finance", "dispatcher", "driver", "department_requester", "customer"];
 type AccessFilter = "all" | "active" | "locked" | "never_signed_in";
 type SortOption = "recent" | "name" | "role";
 

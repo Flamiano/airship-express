@@ -1,0 +1,20 @@
+{
+  "verified_at_utc": "2026-12-15T15:21:02.815515+00:00",
+  "timezone": "Asia/Manila",
+  "supply_chain_approved_requests": {
+    "http_status": 200,
+    "success": true,
+    "count": 1
+  },
+  "authenticated_ftm_proxy": {
+    "http_status": 200,
+    "ok": true,
+    "apiConfigured": true,
+    "count": 1,
+    "source": "supply_chain_api",
+    "warnings": []
+  },
+  "read_only": true,
+  "warehouse_stock_modified": false,
+  "regression_tests": 32
+}

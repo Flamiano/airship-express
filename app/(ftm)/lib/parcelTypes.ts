@@ -13,22 +13,45 @@ export const PARCEL_TYPES = [
 export type ParcelType = (typeof PARCEL_TYPES)[number];
 export const COURIER_NAMES = ["Airship Express"] as const;
 export type CourierName = (typeof COURIER_NAMES)[number];
-export type ParcelStatus = "PICKED_UP" | "BOOKED" | "IN_TRANSIT" | "DELAYED" | "DELIVERED" | "CANCELLED";
+export type ParcelStatus =
+  | "PICKED_UP"
+  | "BOOKED"
+  | "IN_TRANSIT"
+  | "DELAYED"
+  | "DELIVERED"
+  | "RETURNED"
+  | "CANCELLED";
 
 export function isTripInTransitStatus(status?: string | null) {
   const normalized = String(status || "").trim().toLowerCase().replace(/[_-]+/g, " ");
   return /\b(accepted|scheduled|in transit|transit|dispatched|dispatch|delivering|moving|en route|on route)\b/.test(normalized);
 }
 
-export function isOperationalTrip(trip: { id?: string | null; trip_id?: string | null; status?: string | null }) {
+export function isOperationalTrip(trip: {
+  id?: string | null;
+  trip_id?: string | null;
+  status?: string | null;
+  is_active_trip?: boolean | null;
+  display_status?: string | null;
+  has_active_returns?: boolean | null;
+  progress?: number | null;
+}) {
+  if (typeof trip.is_active_trip === "boolean") return trip.is_active_trip;
+  if (trip.has_active_returns === true) return true;
+  const disp = String(trip.display_status || "").trim().toLowerCase();
+  if (disp === "returning") return true;
+  if (["returned to origin", "missing parcel reported", "cancelled", "completed", "delivered"].includes(disp)) {
+    return false;
+  }
   const status = String(trip.status ?? "").trim().toLowerCase();
   if (!status) return false;
-  if (/completed|cancelled|canceled|delivered|failed|closed/.test(status)) return false;
-  return /transit|assigned|accepted|pickup confirmed|pickup assigned|dispatch|scheduled|active|moving|in_transit|in transit|en route|route|delayed|late|critical/.test(status);
+  if (/completed|cancelled|canceled|delivered|failed|closed|returned|rejected/.test(status)) return false;
+  if (status === "delayed" && Number(trip.progress || 0) >= 100) return false;
+  return /transit|assigned|accepted|pickup confirmed|pickup assigned|dispatch|scheduled|active|moving|in_transit|in transit|en route|route|delayed|late|critical|returning/.test(status);
 }
 
 export function isCompletedTripStatus(status?: string | null) {
-  return /\b(completed|delivered|finished|arrived)\b/i.test(String(status ?? "").replace(/[_-]+/g, " "));
+  return /^(completed|delivered|finished|arrived)$/i.test(String(status ?? "").replace(/[_-]+/g, " ").trim());
 }
 
 export type Parcel = {
@@ -38,6 +61,9 @@ export type Parcel = {
   senderPhone: string;
   recipientName: string;
   recipientPhone: string;
+  pickupAddress?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
   destinationAddress: string;
   bulk_qr_code?: string;
   bulkQrCode?: string;
@@ -45,6 +71,9 @@ export type Parcel = {
   parcel_count?: number | null;
   package_count?: number | null;
   quantity?: number | null;
+  parcelCount?: number;
+  priority?: string;
+  requestedDeliveryDate?: string | null;
   destLat: number;
   destLng: number;
   parcelType: ParcelType;
@@ -58,7 +87,7 @@ export type Parcel = {
   tripId?: string;
 };
 
-export type BookingStatus = "PENDING" | "DRIVER_VEHICLE_ASSIGNED" | "DISPATCHED" | "COMPLETED" | "CANCELLED";
+export type BookingStatus = "PENDING" | "DRIVER_VEHICLE_ASSIGNED" | "DISPATCHED" | "RETURNING" | "COMPLETED" | "RETURNED" | "MISSING_PARCEL" | "CANCELLED";
 
 export type RoutePlanPoint = {
   id?: string;
@@ -176,6 +205,9 @@ export type Booking = {
   routePlan?: PersistedRoutePlan | null;
   assignmentStatus?: string | null;
   missionStatus?: string | null;
+  missionIsActive?: boolean | null;
+  missionHasActiveReturns?: boolean | null;
+  missionOutcomeSummary?: Record<string, unknown> | null;
   id: string;
   parcelIds: string[];
   parcelCount?: number;
@@ -237,6 +269,7 @@ export const PARCEL_STATUS_LABEL: Record<ParcelStatus, string> = {
   IN_TRANSIT: "In transit",
   DELAYED: "Delayed",
   DELIVERED: "Delivered",
+  RETURNED: "Returned to Origin",
   CANCELLED: "Cancelled",
 };
 
@@ -244,6 +277,9 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
   PENDING: "Pending assignment",
   DRIVER_VEHICLE_ASSIGNED: "Ready to dispatch",
   DISPATCHED: "Dispatched",
+  RETURNING: "Returning",
   COMPLETED: "Completed",
+  RETURNED: "Returned to Origin",
+  MISSING_PARCEL: "Missing Parcel Reported",
   CANCELLED: "Cancelled",
 };

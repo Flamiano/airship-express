@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { stripStopMeta } from "../tripWorkflow";
 
 type AlertRecord = Record<string, unknown> & { metadata?: Record<string, unknown> | null };
 const SEVERITIES = new Set(["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]);
@@ -84,15 +85,49 @@ function maintenanceToAlert(record: AlertRecord) {
   };
 }
 
+function tripEventToAlert(ev: AlertRecord, tripById: Map<string, AlertRecord>) {
+  const rawStatus = String(ev.status || "").trim();
+  if (!/cancel|fail|missing|return/i.test(rawStatus)) return null;
+  const tripId = String(ev.trip_id || "");
+  const trip = tripById.get(tripId) || {};
+  const cleanMsg = stripStopMeta(ev.remarks) || `Trip ${tripId}: ${rawStatus}`;
+  const isResolved = /return confirmed|pickup cancelled|auto-cancelled/i.test(rawStatus);
+  const severity = /missing|cancelled/i.test(rawStatus) ? "HIGH" : /failed|return in progress/i.test(rawStatus) ? "MEDIUM" : "INFO";
+  return {
+    alert_type: `TRIP_EVENT_${rawStatus.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`,
+    category: "OPERATIONS",
+    severity,
+    status: isResolved ? "RESOLVED" : "ACTIVE",
+    title: rawStatus,
+    message: cleanMsg,
+    source_type: "TRIP_EXCEPTION_EVENT",
+    source_id: String(ev.id || `${tripId}:${rawStatus}:${ev.created_at || ""}`),
+    driver_id: trip.driver_id || null,
+    vehicle_id: trip.vehicle_id || null,
+    trip_id: tripId || null,
+    booking_id: trip.booking_id || null,
+    action_required: !isResolved,
+    action_url: isResolved ? "/vrds/history" : "/vrds/missions",
+    metadata: {
+      reason: cleanMsg,
+      status: rawStatus,
+      reported_at: ev.created_at || null,
+    },
+  };
+}
+
 function tripToAlert(trip: AlertRecord) {
   const status = String(trip.status || "UNKNOWN").trim().toUpperCase();
-  const needsAction = /DELAY|LATE|CANCEL|REJECT|UNAVAILABLE|FAILED/.test(status);
+  const isClosedReturnedOrMissing = status === "DELAYED" && Number(trip.progress || 0) >= 100;
+  const needsAction = !isClosedReturnedOrMissing && /DELAY|LATE|CANCEL|REJECT|UNAVAILABLE|FAILED/.test(status);
   return {
     alert_type: `TRIP_${status}`,
     category: "OPERATIONS",
     severity: needsAction ? (/CANCEL|FAILED|UNAVAILABLE/.test(status) ? "HIGH" : "MEDIUM") : "INFO",
-    status: status === "COMPLETED" ? "RESOLVED" : "ACTIVE",
-    title: `Trip ${status.replace(/_/g, " ").toLowerCase()}`,
+    status: status === "COMPLETED" || status === "CANCELLED" || isClosedReturnedOrMissing ? "RESOLVED" : "ACTIVE",
+    title: isClosedReturnedOrMissing
+      ? "Trip closed (Returned / Exception archived)"
+      : `Trip ${status.replace(/_/g, " ").toLowerCase()}`,
     message: `Trip ${trip.id} is ${String(trip.status || "unknown").toLowerCase()}.`,
     source_type: "TRIP_STATUS",
     source_id: `${trip.id}:${status}`,
@@ -101,7 +136,7 @@ function tripToAlert(trip: AlertRecord) {
     trip_id: trip.id || null,
     booking_id: trip.booking_id || null,
     action_required: needsAction,
-    action_url: "/vrds/bookings",
+    action_url: status === "CANCELLED" || isClosedReturnedOrMissing ? "/vrds/history" : "/vrds/missions",
     metadata: { reason: `Trip status changed to ${String(trip.status || "unknown").toLowerCase()}.`, status, progress: trip.progress ?? null, updated_at: trip.updated_at || null },
   };
 }
@@ -136,17 +171,25 @@ async function syncSourceAlerts(supabase: SupabaseClient) {
     supabase.from("maintenance_history").select("*").order("created_at", { ascending: false }).limit(200),
     supabase.from("trips").select("id, booking_id, vehicle_id, driver_id, status, progress, updated_at").order("updated_at", { ascending: false }).limit(200),
     supabase.from("vehicles").select("id, plate_number, status, availability, updated_at").order("updated_at", { ascending: false }).limit(200),
+    supabase.from("trip_events").select("id, trip_id, status, remarks, created_at").order("created_at", { ascending: false }).limit(200),
   ]);
   const sources: AlertRecord[] = [];
   if (!results[0].error) sources.push(...(results[0].data || []).map(incidentToAlert));
   if (!results[1].error) sources.push(...(results[1].data || []).map(notificationToAlert));
   if (!results[2].error) sources.push(...(results[2].data || []).map(maintenanceToAlert));
+  const tripMap = new Map(((results[3].data || []) as AlertRecord[]).map((t) => [String(t.id), t]));
   if (!results[3].error) sources.push(...(results[3].data || []).map(tripToAlert));
   if (!results[4].error) {
     const vehicleAlerts = (results[4].data || [])
       .map(vehicleToAlert)
       .filter((alert): alert is NonNullable<ReturnType<typeof vehicleToAlert>> => alert !== null);
     sources.push(...vehicleAlerts);
+  }
+  if (!results[5].error) {
+    const evAlerts = ((results[5].data || []) as AlertRecord[])
+      .map((ev) => tripEventToAlert(ev, tripMap))
+      .filter((a): a is NonNullable<ReturnType<typeof tripEventToAlert>> => a !== null);
+    sources.push(...evAlerts);
   }
   const valid = sources.filter((source): source is AlertRecord => source !== null);
   if (!valid.length) return [];
@@ -311,7 +354,7 @@ export async function listSystemHistory(supabase: SupabaseClient, userId: string
       related_id: entry.alert_id ? String(entry.alert_id) : null,
       previous_value: previous,
       new_value: next,
-      href: alert.source_type === "INCIDENT_REPORT" ? "/driver/safety" : alert.category === "MAINTENANCE" ? "/fvm/maintenance" : alert.vehicle_id ? `/fvm/inventory?vehicle=${encodeURIComponent(String(alert.vehicle_id))}` : alert.booking_id ? "/vrds/bookings" : alert.trip_id ? "/vrds/missions" : "/alerts",
+      href: alert.source_type === "INCIDENT_REPORT" ? "/driver/safety" : alert.category === "MAINTENANCE" ? "/fvm/maintenance" : alert.vehicle_id ? `/fvm/inventory?vehicle=${encodeURIComponent(String(alert.vehicle_id))}` : alert.booking_id ? "/vrds/missions?tab=assignment" : alert.trip_id ? "/vrds/missions" : "/alerts",
     });
   }
 
@@ -319,12 +362,13 @@ export async function listSystemHistory(supabase: SupabaseClient, userId: string
     const tripId = String(entry.trip_id || "");
     const trip = tripById.get(tripId);
     if (isDriver && (!trip || String(trip.driver_id || "") !== userId)) continue;
+    const cleanDesc = stripStopMeta(entry.remarks) || `Trip ${tripId} status recorded as ${String(entry.status || "updated").replace(/_/g, " ")}.`;
     activities.push({
       id: `trip:${String(entry.id)}`,
       timestamp: entry.created_at ? String(entry.created_at) : null,
       category: "Transport",
       action: String(entry.status || "Trip update"),
-      description: String(entry.remarks || `Trip ${tripId} status recorded as ${String(entry.status || "updated").replace(/_/g, " ")}.`),
+      description: cleanDesc,
       module: "Trips",
       actor_id: entry.created_by ? String(entry.created_by) : null,
       actor_name: null,
@@ -332,7 +376,7 @@ export async function listSystemHistory(supabase: SupabaseClient, userId: string
       related_id: tripId || null,
       previous_value: null,
       new_value: String(entry.status || "") || null,
-      href: "/vrds/missions",
+      href: /cancel|return confirming|return confirmed/i.test(String(entry.status || "")) ? "/vrds/history" : "/vrds/missions",
     });
   }
 

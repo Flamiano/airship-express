@@ -1,3 +1,4 @@
+import { buildActiveTripMapState } from "../../lib/activeTripMap";
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
@@ -7,6 +8,7 @@ import { normalizeVehicle } from "../../lib/server/ftmVehicles";
 import { normalizeRoutePlan } from "../../lib/server/ftmRoutePlans";
 import { belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
 import { isOperationalTrip } from "../../lib/parcelTypes";
+import { deriveTripWorkflowState, type WorkflowStopRecord } from "../../lib/tripWorkflow";
 
 export const dynamic = "force-dynamic";
 
@@ -296,12 +298,13 @@ export async function GET(request: Request) {
         || Boolean(bookingAssignment?.driver_id && airshipDriverIds.has(String(bookingAssignment.driver_id)));
     });
     const linkedBookingIds = [...new Set(scopedTripRows.map((trip) => trip.booking_id).filter(Boolean).map(String))];
-    const [eventsResult, proofResult] = scopedTripRows.length
+    const [eventsResult, proofResult, tripStopsResult] = scopedTripRows.length
       ? await Promise.all([
         fetchAllPages((from, to) => supabase.from("trip_events").select("trip_id,status,remarks,created_at,created_by").in("trip_id", scopedTripRows.map((trip) => trip.id)).order("created_at", { ascending: true }).range(from, to)),
         fetchAllPages((from, to) => supabase.from("proof_of_delivery").select("trip_id,driver_id,receiver_name,receiver_signature_url,delivery_photo_url,remarks,delivered_at").in("trip_id", scopedTripRows.map((trip) => trip.id)).range(from, to)),
+        fetchAllPages((from, to) => supabase.from("trip_stops").select("*").in("trip_id", scopedTripRows.map((trip) => trip.id)).order("sequence", { ascending: true }).range(from, to)),
       ])
-      : [{ data: [], error: null }, { data: [], error: null }];
+      : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
     const linkedBookingSet = new Set(linkedBookingIds);
     const bookingAssignmentsResult = {
       data: (bookingAssignmentsByTripResult.data || []).filter((assignment) => linkedBookingSet.has(String(assignment.booking_id))),
@@ -352,17 +355,38 @@ export async function GET(request: Request) {
       const key = String(event.trip_id);
       eventsByTrip.set(key, [...(eventsByTrip.get(key) || []), event]);
     });
+    const tripStopsByTrip = new Map<string, DashboardRecord[]>();
+    (tripStopsResult.data || []).forEach((stop) => {
+      const key = String(stop.trip_id);
+      tripStopsByTrip.set(key, [...(tripStopsByTrip.get(key) || []), stop]);
+    });
     const proofByTrip = new Map<string, DashboardRecord>(
       (proofResult.data || []).map((proof: DashboardRecord): [string, DashboardRecord] => [String(proof.trip_id), proof])
     );
+    const workflowByTripId = new Map<string, ReturnType<typeof deriveTripWorkflowState>>();
+    for (const trip of tripRows) {
+      const tripId = String(trip.id);
+      const routePlan = routePlanForTrip(trip);
+      const deliveryStops = Array.isArray(routePlan?.deliveryDestinations) ? routePlan.deliveryDestinations : [];
+      const dbStops = tripStopsByTrip.get(tripId) || [];
+      const baseStops = (dbStops.length ? dbStops : deliveryStops) as WorkflowStopRecord[];
+      workflowByTripId.set(tripId, deriveTripWorkflowState(trip, baseStops, eventsByTrip.get(tripId) || []));
+    }
+
     const activeTripByVehicle = new Map<string, NonNullable<Parameters<typeof normalizeTrip>[0]>>();
-    tripRows.filter((trip) => trip.vehicle_id && isOperationalTrip({ id: String(trip.id), status: String(trip.status) })).forEach((trip) => {
-      const key = String(trip.vehicle_id);
-      const current = activeTripByVehicle.get(key);
-      const currentTime = Date.parse(current?.updated_at || current?.created_at || "") || 0;
-      const tripTime = Date.parse(String(trip.updated_at || trip.created_at || "")) || 0;
-      if (!current || tripTime > currentTime) activeTripByVehicle.set(key, trip);
-    });
+    tripRows
+      .filter((trip) => {
+        if (!trip.vehicle_id) return false;
+        const wf = workflowByTripId.get(String(trip.id));
+        return wf ? wf.is_active_trip : isOperationalTrip({ id: String(trip.id), status: String(trip.status) });
+      })
+      .forEach((trip) => {
+        const key = String(trip.vehicle_id);
+        const current = activeTripByVehicle.get(key);
+        const currentTime = Date.parse(current?.updated_at || current?.created_at || "") || 0;
+        const tripTime = Date.parse(String(trip.updated_at || trip.created_at || "")) || 0;
+        if (!current || tripTime > currentTime) activeTripByVehicle.set(key, trip);
+      });
 
     const vehicles = vehicleRows.map((row) => {
       const vehicle = normalizeVehicle(row);
@@ -413,9 +437,13 @@ export async function GET(request: Request) {
         vehicleId: trip.vehicle_id,
         tripId: trip.id,
       });
+      const wf = workflowByTripId.get(String(trip.id));
       return {
         ...normalizeTrip({
         ...trip,
+        display_status: wf?.display_status || trip.status || null,
+        is_active_trip: wf?.is_active_trip,
+        has_active_returns: wf?.has_active_returns,
         bookings: booking || null,
         routePlan: routePlan || null,
         distance_km: routePlan?.optimizedDistanceKm ?? trip.distance_km,
@@ -429,6 +457,19 @@ export async function GET(request: Request) {
         load_kg: trip.load_kg ?? booking?.cargo_weight ?? null,
         }),
         status: trip.status || null,
+        display_status: wf?.display_status || trip.status || null,
+        is_active_trip: wf ? wf.is_active_trip : true,
+        has_active_returns: wf ? wf.has_active_returns : false,
+        ...(wf ? buildActiveTripMapState(trip, wf,
+          vehiclesResult.data?.find((row) => String(row.id) === String(trip.vehicle_id)),
+          driver, trip.booking_id ? bookingAssignmentsByBookingId.get(String(trip.booking_id)) : null, routePlan) : { active_map_eligible: false }),
+        active_stops: wf?.active_stops || [],
+        active_return_tasks: wf?.active_return_tasks || [],
+        archived_stops: wf?.archived_stops || [],
+        trip_history: wf?.trip_history || [],
+        outcome_summary: wf?.outcome_summary || null,
+        current_stop: wf?.current_stop || null,
+        stops: wf?.stops || [],
         driverName: driver?.full_name || trip.driver_name || null,
         currentLocation,
         locationLat: currentLocation?.lat ?? null,
@@ -489,14 +530,25 @@ export async function GET(request: Request) {
       const etaValue = trip.estimated_arrival || routePlan?.expected_arrival || routeSchedule?.expected_arrival || routeSchedule?.window_end;
       const eta = etaValue ? new Date(String(etaValue)) : null;
       const flightTimeLeft = eta && !Number.isNaN(eta.getTime()) ? `${Math.max(0, Math.ceil((eta.getTime() - Date.now()) / 60000))} min` : "ETA unavailable";
+      const primaryReturn = Array.isArray((trip as DashboardRecord).active_return_tasks)
+        ? ((trip as DashboardRecord).active_return_tasks as DashboardRecord[])[0]
+        : null;
+      const returnDestName = (primaryReturn?.return_destination as DashboardRecord | undefined)?.name;
       return [{
         tripId: trip.id || null,
         vehicleId: trip.vehicle_id || null,
         driverId: trip.driver_id || null,
         driverName: trip.driverName || null,
         vehiclePlate: trip.vehicle_plate || null,
-        destination: trip.to_location || booking?.dropoff_location || routePlan?.destination || "Assigned route",
-        status: trip.status,
+        destination:
+          (typeof returnDestName === "string" && returnDestName.trim()
+            ? `Returning to ${returnDestName}`
+            : null) ||
+          trip.to_location ||
+          booking?.dropoff_location ||
+          routePlan?.destination ||
+          "Assigned route",
+        status: String((trip as DashboardRecord).display_status || trip.status || ""),
         flightTimeLeft,
         cargoWeight: trip.load_kg ?? booking?.cargo_weight ?? routePlan?.cargo_weight ?? "-",
         lat: currentLocation.lat,
@@ -525,8 +577,23 @@ export async function GET(request: Request) {
       }).length,
     }));
 
+    const activeTripsCount = trips.filter((t) => Boolean((t as DashboardRecord).is_active_trip)).length;
+    const returningTripsCount = trips.filter((t) => String((t as DashboardRecord).display_status || "") === "Returning").length;
+    const returnedTripsCount = trips.filter((t) => String((t as DashboardRecord).display_status || "") === "Returned to Origin").length;
+    const cancelledTripsCount = trips.filter((t) => String((t as DashboardRecord).display_status || "") === "Cancelled").length;
+
     return NextResponse.json({
-      counts: { vehicles: vehicles.length, trips: trips.length, bookings: bookings.length, drivers: drivers.length, parcels: parcels.length },
+      counts: {
+        vehicles: vehicles.length,
+        trips: trips.length,
+        activeTrips: activeTripsCount,
+        returningTrips: returningTripsCount,
+        returnedTrips: returnedTripsCount,
+        cancelledTrips: cancelledTripsCount,
+        bookings: bookings.length,
+        drivers: drivers.length,
+        parcels: parcels.length,
+      },
       vehicles,
       trips,
       bookings,

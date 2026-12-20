@@ -1,0 +1,241 @@
+{
+  "changedProtected": [],
+  "changedOld": [],
+  "changes": [
+    {
+      "file": "app/(auth)/ftmAuth/layout.tsx",
+      "hash": "ef6bf15023a83ab2e82e2a1baf0fdf059c6e7f1bab98a5af8f63a2f0400e52f9",
+      "action": "created"
+    },
+    {
+      "file": "app/(auth)/ftmAuth/page.tsx",
+      "hash": "b9b38ebdd9c87f47ef86439cf2b110125d88a3b48ba17d395decd178c0dd617f",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/(pages)/vrds/dashboard/page.tsx",
+      "hash": "e9ea246aa6dcee49dbd9aae3a921f2bd6d8dad96eff4d25543f6a59a787d1923",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/.env.example",
+      "hash": "b1bd018a725187829ea9251ec735026b110f501818f1c782d8ced83c1c38e575",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/.gitignore",
+      "hash": "ab015cfd65ce3c3ec58050cd4b7adbdec7e273f30a2ca7bfba5aee89b629a639",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/api/events/assignments/route.ts",
+      "hash": "c7c37e0571266240d447c12e4d12b9d4ffeb1032704a006ba9d1d18ab1491ce9",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/components/global/FtmChatbotGate.tsx",
+      "hash": "064c7523c286309040e5ce08a075b367820bdcff91cbb84a896b9577a32fc567",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/components/global/FtmLoader.tsx",
+      "hash": "8b4e1455b2d0c459db253be56499ee57b11dd9a56d3a0ee87dff4b0e331d7539",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/components/global/GlobalNavbar.tsx",
+      "hash": "637e47dd678a37ee766cb33aeb833c577c497cc8c75a84e3c34389eae1d7f870",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/components/providers/FtmLoadingProvider.tsx",
+      "hash": "50e0b833865532a96124384052e0e55838f95944951db3e0eb3c30bcf6c8b6db",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/ftm.css",
+      "hash": "8343b690b660509e76420291862fb7d3a75f05acd1a883ce6f1ae40909992ea2",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/layout.tsx",
+      "hash": "9bff6422be4f790d3f0ae67caba8c23d4c9aa9229f7988d839349324314315d0",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/config/db.js",
+      "hash": "6686e9a4e93685d2c63d979b8b7dbcf55f5438ee1e804a0d351d09c1e0536a88",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/routeOptimizer.js",
+      "hash": "b5155312140ea9fbc8e524a8a37db544b38ace16be2ebe7a465895b54b498bfd",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/lib/server/ftmRequestAuth.ts",
+      "hash": "15f877fa61b0caf326e378331fe62c8653eb572d6a5e723fc73c56159a208443",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/lib/server/ftmSupabase.ts",
+      "hash": "d77eb49d6f9a38834d92577370f5591110e6f0d6a4fdb5b2d1bc82534de95b35",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools-service/app.py",
+      "hash": "af0364cf0b0d559fe83ff80ad278faf1f48af075c00e1bf545eae23cc4f4c6fc",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools-service/README.md",
+      "hash": "00bcb9475d8cc7e7b760a6a5e0482b450aaec8e782ce57cce07da3eb643f229a",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools-service/requirements.txt",
+      "hash": "22e8cccef5da0e8c57c67440a9a3e0cd4feabad24bd9b9dab4d97f96299123fb",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools_service/app.py",
+      "hash": "b58c8cac58f574427f21822182eeba46a68998d4751ea9600739530c8b0371ca",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools_service/cli.py",
+      "hash": "7aaea3ed80bc99eca2de88c9a0c94c4c148d64fdba34f196474aa8f6052796aa",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools_service/optimize_service.py",
+      "hash": "d71d3fde55e8ffa774e470e89d64086f4ef8584398ac58e88b5a36773a89aa5f",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools_service/README.md",
+      "hash": "fcf302c5ccd7a47c0b9d842af7f291c8d5c4f793b400d7b87ca736ded62f983d",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools_service/requirements.txt",
+      "hash": "20bdc9e7737d7688a0a0330cb743023b12b2d1c2151eeb87ea5e2a17f8cbcc24",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/server/python-services/ortools_service/test_payload.json",
+      "hash": "2954eec48a317042f16712a00fc2e3b67215869aef6f3e9122889787d68d91c4",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/lib/supabase/supabaseClient.ts",
+      "hash": "c0580d01aedf2362bcf898f2a95c54facfae2848dfb93cf8dfecdb5d2b2ab13f",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/scripts/audit-restoration.cjs",
+      "hash": "5688c6ae2ef2251db614cc81e3b93e3abac257854776c34fb878d1336e5f37c6",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/scripts/check-python.py",
+      "hash": "f0ad68df3b84e8bc1046c287ccd7fa16240243950b322c09819b0eb230224763",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/scripts/integrate-missing.cjs",
+      "hash": "7a2c9b5cb15919b9a4e4d1be984737df30866e857b0fcdf39eaa3cf7c7129486",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/scripts/typecheck.cjs",
+      "hash": "cb31f96dce2a39f1a74fa08b8077759910366afb93bc07d6da716c3ddcd034fd",
+      "action": "modified"
+    },
+    {
+      "file": "app/(ftm)/scripts/verify-restoration.cjs",
+      "hash": "2aa1a8e91813bac60fd9abeec07f9ff9eb9867846d7eda733367f6aad451fa0c",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/tests/runtime.test.cjs",
+      "hash": "1ce8585ed06000bcda3b03f1630fdb91d1711603117de1524be03735d8500d7c",
+      "action": "created"
+    },
+    {
+      "file": "app/(ftm)/tests/test_optimizer.py",
+      "hash": "302213fffa15127742bf0c295ed0cf5e8085869bfd6282a36b83050684bac633",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/airship-logo.png",
+      "hash": "638e3b39c6d95b5ddea9568245370cd04e2791ba7acd690d8742c67416b92ab3",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/airship.png",
+      "hash": "ab2234fa23b26bbd2309f69b68dbf036556b85c63b0385a51f0c6d5c6808eec9",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/logo-remove-bg.png",
+      "hash": "c02b18dcdf42abaff28129ac91033cdcb162232f9431b32ef3bd0b7cefeffb40",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/fb.png",
+      "hash": "54bfefd0179d19b2ddc5a48c79def73571e09d11ec3944b73dbb685ecad1a470",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/flash.png",
+      "hash": "ab3f855444db7cd88c3c3f9401d55784a576c856e23850338a86c5b487e3221f",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/gogo.png",
+      "hash": "61aba58b0c85899f8b9790b72a5f0bc37b7cbb35f0223c097fb31c15054c049e",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/ig-nbg.png",
+      "hash": "0b982d643c5127facc969954931974d7eb3a60227aa5217425efafbc567672c5",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/jnt.png",
+      "hash": "81008d7c78469bc394558e91d189094a0a5b3947375b67e340fc537e9354ea4f",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/lazada.png",
+      "hash": "a76f3dc9646835efda02cf864bd6ef4992568270aa66c506ae337c762ec45bde",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/lbc.png",
+      "hash": "691703bae870c48d39cd9e81743e5dedba7965a683ff8692604d5098095f7293",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/shopee.png",
+      "hash": "c81eefeaeb46e05075c98fd34cbd02996b87a7661daa099b4906a8cc28d92996",
+      "action": "created"
+    },
+    {
+      "file": "public/ftm/images/partners/tiktok.png",
+      "hash": "ebea7b9b5aa9ddca584866d3e4bb29ed105afae5409a873962982d7f6535a6d5",
+      "action": "created"
+    },
+    {
+      "file": "python/.gitignore",
+      "hash": "4cad133d4f0a6cf4bba15f1b8bbae48d6a55f20b94f75487c51a93cc6a5af59f",
+      "action": "created"
+    },
+    {
+      "file": "python/requirements.txt",
+      "hash": "22925903bbd380207d569d4ac4f84182131826fad39ddda3170439766b53f8b2",
+      "action": "modified"
+    }
+  ]
+}

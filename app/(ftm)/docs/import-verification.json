@@ -1,0 +1,68 @@
+{
+  "filesChecked": 283,
+  "importsChecked": 881,
+  "missing": [],
+  "backendSyntax": [
+    {
+      "file": "app/(ftm)/lib/server/backend/config/courierWarehouses.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/config/db.mjs",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/models/Booking.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/models/RoutePlan.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/models/Trip.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/models/User.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/models/Vehicle.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/routes/pickupRoutes.mjs",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/aiProvider.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/alertService.mjs",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/costCategoryService.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/courierAssignmentService.js",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/fleetAiService.mjs",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/fleetTools.mjs",
+      "passed": true
+    },
+    {
+      "file": "app/(ftm)/lib/server/backend/services/routeOptimizer.mjs",
+      "passed": true
+    }
+  ],
+  "collisions": []
+}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import "./ftm.css";
+import "./ftm-theme.css";
 import CursorHost from "./components/global/CursorHost";
 import { ThemeProvider } from "./components/providers/ThemeProvider";
 import FtmSettingsProvider from "./components/providers/FtmSettingsProvider";
@@ -21,13 +22,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="ftm-soft-app font-sans antialiased min-h-screen flex flex-col">
+    <div className="ftm-soft-app ftm-portal-theme font-sans antialiased min-h-screen flex flex-col">
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
           rel="stylesheet"
         />
+        <div id="ftm-modal-root" />
         <FtmSettingsProvider>
           <FtmProfileAvatarProvider>
             <ThemeProvider>

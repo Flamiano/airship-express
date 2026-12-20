@@ -1,3 +1,12 @@
+import {
+  isTripActiveWorkflow,
+  isTripCancelledWorkflow,
+  isTripCompletedWorkflow,
+  isTripMissingWorkflow,
+  isTripReturnedWorkflow,
+  isTripReturningWorkflow,
+} from "../../lib/tripWorkflow";
+
 export type FleetVehicleStatus = "Available" | "On Trip" | "Under Maintenance" | "Inactive" | "Unverified";
 export type FleetRecord = Record<string, unknown>;
 
@@ -14,16 +23,23 @@ function normalized(value: unknown) {
 }
 
 export function isActiveFleetTrip(trip: FleetRecord) {
-  const status = normalized(trip.status);
-  if (/complete|deliver|arrived|cancel|reject|fail|finished/.test(status)) return false;
-  return /assign|accept|pickup|scheduled|dispatch|transit|deliver|enroute|active|moving|progress|delay|late/.test(status);
+  return isTripActiveWorkflow(trip);
 }
 
 export function isCompletedFleetTrip(trip: FleetRecord) {
-  return /complete|deliver|arrived|finished|success/.test(normalized(trip.status ?? trip.booking_status));
+  return isTripCompletedWorkflow(trip) || /complete|deliver|arrived|finished|success/.test(normalized(trip.status ?? trip.booking_status));
 }
 
 export function isDelayedFleetTrip(trip: FleetRecord, now: number) {
+  if (
+    isCompletedFleetTrip(trip) ||
+    isTripCancelledWorkflow(trip) ||
+    isTripReturnedWorkflow(trip) ||
+    isTripReturningWorkflow(trip) ||
+    isTripMissingWorkflow(trip)
+  ) {
+    return false;
+  }
   if (/delay|late|overdue/.test(normalized(trip.status ?? trip.delivery_status))) return true;
   const eta = field(trip, "estimated_arrival", "estimatedArrival", "eta_at");
   return Boolean(eta && now > 0 && isActiveFleetTrip(trip) && new Date(String(eta)).getTime() < now);

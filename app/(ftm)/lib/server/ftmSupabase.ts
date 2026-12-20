@@ -55,17 +55,18 @@ function getOptionalKey(name: string, prefix: "sb_publishable_" | "sb_secret_") 
   loadFtmEnv();
   const key = cleanEnv(process.env[name]);
   if (!key) return undefined;
-  const isLegacyAnonKey = prefix === "sb_publishable_" && (() => {
+  const expectedJwtRole = prefix === "sb_secret_" ? "service_role" : "anon";
+  const isLegacyJwtKey = (() => {
     const payload = key.split(".")[1];
     if (!payload) return false;
     try {
       const decoded = Buffer.from(payload, "base64url").toString("utf8");
-      return JSON.parse(decoded).role === "anon";
+      return JSON.parse(decoded).role === expectedJwtRole;
     } catch {
       return false;
     }
   })();
-  if (!key.startsWith(prefix) && !isLegacyAnonKey) {
+  if (!key.startsWith(prefix) && !isLegacyJwtKey) {
     throw new Error(`${name} must use a Supabase ${prefix === "sb_secret_" ? "secret" : "publishable"} key.`);
   }
   return key;
@@ -172,6 +173,72 @@ export function createFtmHrServiceClient() {
   if (!url) throw new Error("FTM_HR_SUPABASE_URL is required when the HR secret key is configured.");
   if (!key) return null;
   return createClient(getRequiredUrl("FTM_HR_SUPABASE_URL"), key, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+export function getFtmFreightConfig() {
+  loadFtmEnv();
+  const url = cleanEnv(process.env.FTM_FREIGHT_SUPABASE_URL);
+  const serviceRoleKey = getOptionalKey("FTM_FREIGHT_SUPABASE_SERVICE_ROLE_KEY", "sb_secret_");
+  const rawApiBaseUrl = cleanEnv(process.env.FTM_FREIGHT_API_BASE_URL);
+  const allowLocalHttpApi = cleanEnv(process.env.FTM_FREIGHT_ALLOW_LOCAL_HTTP_API) === "true";
+  const apiToken = cleanEnv(process.env.FTM_FREIGHT_API_TOKEN) || cleanEnv(process.env.FTM_FREIGHT_WEBHOOK_SECRET);
+  const webhookSecret = cleanEnv(process.env.FTM_FREIGHT_WEBHOOK_SECRET);
+  const statusWebhookUrl = cleanEnv(process.env.FTM_FREIGHT_STATUS_WEBHOOK_URL);
+  let apiBaseUrl: string | null = null;
+  if (rawApiBaseUrl) {
+    const parsed = new URL(rawApiBaseUrl);
+    const isLocalHost = ["localhost", "127.0.0.1"].includes(parsed.hostname);
+    const isLocalHttp = parsed.protocol === "http:" && isLocalHost;
+    if (parsed.protocol !== "https:" && !isLocalHttp) {
+      throw new Error("FTM_FREIGHT_API_BASE_URL must use HTTPS or a local http://localhost / http://127.0.0.1 URL.");
+    }
+    if (!isLocalHost || allowLocalHttpApi) {
+      apiBaseUrl = rawApiBaseUrl.replace(/\/+$/, "");
+    }
+  }
+  if (url) {
+    const parsed = new URL(url);
+    const isLocalHttp = parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname);
+    if (parsed.protocol !== "https:" && !isLocalHttp) {
+      throw new Error("FTM_FREIGHT_SUPABASE_URL must be a valid Supabase project URL.");
+    }
+  }
+  const apiConfigured = Boolean(apiBaseUrl && apiToken);
+  const supabaseConfigured = Boolean(url && serviceRoleKey);
+  const preferHttpApi = Boolean(apiConfigured && cleanEnv(process.env.FTM_FREIGHT_PREFER_HTTP_API) === "true");
+  const primaryChannel: "freight_http_api" | "freight_supabase" | "unconfigured" = preferHttpApi
+    ? "freight_http_api"
+    : supabaseConfigured
+      ? "freight_supabase"
+      : apiConfigured
+        ? "freight_http_api"
+        : "unconfigured";
+  return {
+    url: url || null,
+    serviceRoleKey: serviceRoleKey || null,
+    apiBaseUrl,
+    apiToken: apiToken || null,
+    webhookSecret: webhookSecret || null,
+    statusWebhookUrl: statusWebhookUrl || null,
+    apiConfigured,
+    supabaseConfigured,
+    preferHttpApi,
+    primaryChannel,
+    configured: apiConfigured || supabaseConfigured,
+  };
+}
+
+/** Connects server-side FTM integration routes to the external Freight & Shipment Supabase project. */
+export function createFtmFreightClient() {
+  const { url, serviceRoleKey } = getFtmFreightConfig();
+  if (!url || !serviceRoleKey) return null;
+  return createClient(url, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,

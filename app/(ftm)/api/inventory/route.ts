@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
-import { createFtmParcelClient } from "../../lib/server/ftmSupabase";
 
 export const dynamic = "force-dynamic";
 
@@ -12,13 +11,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Permission denied: fvm.view" }, { status: 403 });
   }
 
-  const inventorySupabase = createFtmParcelClient();
-  if (!inventorySupabase) return NextResponse.json({ error: "Parcel data database is not configured" }, { status: 503 });
-  const { data, error } = await inventorySupabase
-    .from("inventory_items")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(2000);
-  if (error) return NextResponse.json({ error: `Unable to load inventory items: ${error.message}` }, { status: 500 });
-  return NextResponse.json(data || []);
+  return NextResponse.json(
+    {
+      error:
+        "Direct access to Supply Chain inventory is restricted in FTM. View FTM-requested supplies via /api/fvm/supplies.",
+    },
+    { status: 403, headers: { "Cache-Control": "private, no-store" } }
+  );
 }

@@ -5,6 +5,7 @@ import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
 import { AIRSHIP_COURIER_NAME, belongsToAirshipCourier, getAirshipCouriers } from "../../lib/server/ftmCourier";
 import { FTM_PARCELS_SCHEMA_SETUP, syncRouteParcelLinks, validateRouteParcelSelection, validateRouteParcelSuggestions } from "../../lib/server/ftmParcels";
+import { linkTransportationRequestsToRoutePlan } from "../../lib/server/ftmIncomingTransport";
 import { createRoutePlanIdempotencyKey, isOpenRoutePlan, isRoutePlanSchemaUnavailable, normalizeRoutePlan, prepareRoutePlanPayload, upsertRoutePlan } from "../../lib/server/ftmRoutePlans";
 
 export const dynamic = "force-dynamic";
@@ -258,7 +259,37 @@ async function createRoutePlan(request: Request) {
       }, { status: 200 });
     }
   }
-  return NextResponse.json(normalizeRoutePlan(data), { status: 200 });
+  let linkedTransportRequestIds: string[] = [];
+  let transportRequestLinkWarning: string | null = null;
+  const requestedTransportIds = Array.isArray(routeDetails.linked_transport_request_ids)
+    ? routeDetails.linked_transport_request_ids.map(String).filter(Boolean)
+    : Array.isArray(body.linked_transport_request_ids)
+      ? body.linked_transport_request_ids.map(String).filter(Boolean)
+      : [];
+  if (requestedTransportIds.length) {
+    try {
+      const linkRes = await linkTransportationRequestsToRoutePlan(context.serviceClient, {
+        requestIds: requestedTransportIds,
+        routePlanId: String(data.id),
+        routePlanName: String(data.name || payload.name || data.id),
+        scheduledAt: typeof data.scheduled_at === "string" ? data.scheduled_at : null,
+        expectedArrival: typeof data.expected_arrival === "string" ? data.expected_arrival : null,
+        actorName: String(context.profile?.full_name || context.user.email || "Fleet Planner"),
+      });
+      linkedTransportRequestIds = linkRes.linkedIds;
+      if (linkRes.warnings.length) {
+        transportRequestLinkWarning = linkRes.warnings.join(" ");
+      }
+    } catch (linkErr) {
+      transportRequestLinkWarning = linkErr instanceof Error ? linkErr.message : "Unable to link delivery requests to this route plan.";
+    }
+  }
+
+  return NextResponse.json({
+    ...normalizeRoutePlan(data),
+    ...(linkedTransportRequestIds.length ? { linked_transport_request_ids: linkedTransportRequestIds } : {}),
+    ...(transportRequestLinkWarning ? { transport_request_link_warning: transportRequestLinkWarning } : {}),
+  }, { status: 200 });
 }
 
 export async function POST(request: Request) {

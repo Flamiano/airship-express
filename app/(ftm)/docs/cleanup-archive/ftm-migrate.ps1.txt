@@ -1,0 +1,80 @@
+$ErrorActionPreference = 'Stop'
+$workspace = (Get-Location).Path
+$ftm = Join-Path $workspace 'app/(ftm)'
+if ((Resolve-Path -LiteralPath $ftm).Path -ne (Join-Path $workspace 'app\(ftm)')) { throw 'Unexpected FTM path' }
+$mapping = @{}
+$duplicates = @()
+$baseline = @{}
+Get-ChildItem -LiteralPath (Join-Path $workspace 'app') -Recurse -File | Where-Object { -not $_.FullName.StartsWith($ftm + '\') } | ForEach-Object { $baseline[$_.FullName.Substring($workspace.Length + 1)] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+$baseline | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $ftm 'docs/other-modules-before.json')
+function Plan-Move($source, $target) {
+  $script:mapping[$source.Replace('\','/')] = $target.Replace('\','/')
+}
+$pageNames = @('account','alerts','cost','dashboard','driver','fuel','fvm','history','unauthorized','users','vrds')
+$configPattern = '^(package(-lock)?\.json|tsconfig.*|next\.config\..*|tailwind\.config\..*|postcss\.config\..*|vercel\.json|middleware\.ts|\.gitignore|\.gitattributes|\.hintrc|\.env.*|next-env\.d\.ts|\.eslintrc.*)$'
+Get-ChildItem -LiteralPath (Join-Path $ftm 'web/app') -Recurse -File | ForEach-Object {
+  $rel = $_.FullName.Substring((Join-Path $ftm 'web/app').Length + 1).Replace('\','/')
+  $first = $rel.Split('/')[0]
+  if ($_.Name -match $configPattern) { return }
+  $dest = $rel
+  if ($pageNames -contains $first) { $dest = '(pages)/ftm/' + $rel }
+  elseif ($rel -eq 'page.tsx') { $dest = '(pages)/ftm/page.tsx' }
+  elseif ($first -eq 'ftmAuth') { $dest = '../(auth)/ftmAuth/' + $rel.Substring(8) }
+  elseif ($first -eq 'passkey-enroll') { $dest = '../(auth)/ftmAuth/' + $rel }
+  elseif ($first -eq 'auth') { $dest = '../(auth)/ftmAuth/legacy-auth/' + $rel.Substring(5) }
+  elseif ($first -eq 'health') { $dest = 'api/health/' + $rel.Substring(7) }
+  elseif ($rel.StartsWith('api/fleet-ai/')) { $dest = 'ai/api/' + $rel.Substring(13) }
+  elseif ($rel.StartsWith('components/')) {
+    $category = 'ui'
+    if ($_.BaseName -match 'Provider$') { $category = 'providers' }
+    elseif ($_.BaseName -match 'Modal|Otp') { $category = 'modals' }
+    elseif ($_.BaseName -match 'Map') { $category = 'map' }
+    elseif ($_.BaseName -match 'Navbar|Footer|Cursor|Gate|Restricted|Connection') { $category = 'global' }
+    $dest = 'components/' + $category + '/' + $_.Name
+  }
+  elseif ($rel -eq 'globals.css') { $dest = 'ftm.css' }
+  if ($dest -eq 'lib/supabaseClient.ts') { $dest = 'lib/supabase/supabaseClient.ts' }
+  Plan-Move ('app/(ftm)/web/app/' + $rel) ('app/(ftm)/' + $dest)
+}
+Get-ChildItem -LiteralPath (Join-Path $ftm 'web/lib') -File | ForEach-Object {
+  $source = 'app/(ftm)/web/lib/' + $_.Name
+  $canonical = 'app/(ftm)/web/app/lib/' + $_.Name
+  if ($mapping.ContainsKey($canonical)) { $mapping[$source] = $mapping[$canonical]; $script:duplicates += $source }
+  else { $dest = 'lib/' + $_.Name; if ($_.BaseName -match 'supabase') { $dest = 'lib/supabase/' + $_.Name }; Plan-Move $source ('app/(ftm)/' + $dest) }
+}
+Get-ChildItem -LiteralPath (Join-Path $ftm 'web/components') -Recurse -File | ForEach-Object {
+  $rel = $_.FullName.Substring((Join-Path $ftm 'web/components').Length + 1).Replace('\','/')
+  $dest = 'components/ui/' + $rel
+  if ($rel.StartsWith('fleet-ai/')) {
+    $part = $rel.Substring(9)
+    $dest = 'ai/' + $part
+    if (-not $part.Contains('/') -or $part.StartsWith('cards/')) { $dest = 'ai/components/' + $part }
+  }
+  Plan-Move ('app/(ftm)/web/components/' + $rel) ('app/(ftm)/' + $dest)
+}
+foreach ($folder in @('backend/migrations','web/supabase')) {
+  Get-ChildItem -LiteralPath (Join-Path $ftm $folder) -Recurse -File -Filter '*.sql' | ForEach-Object { Plan-Move ('app/(ftm)/' + $folder + '/' + $_.FullName.Substring((Join-Path $ftm $folder).Length + 1).Replace('\','/')) ('app/(ftm)/migrations/' + $_.Name) }
+}
+foreach ($asset in @('bg-login.mp4','vehicle.png.jpg','airship-logo.png')) { Plan-Move ('app/(ftm)/web/public/' + $asset) ('public/ftm/' + $asset) }
+Plan-Move 'app/(ftm)/web/global.d.ts' 'app/(ftm)/global.d.ts'
+# Runtime used by the retained Next.js APIs, migrated out of the standalone backend.
+foreach ($name in @('fleetAiService','fleetTools','aiProvider')) { Plan-Move ('app/(ftm)/backend/services/' + $name + '.js') ('app/(ftm)/ai/services/server/' + $name + '.js') }
+Plan-Move 'app/(ftm)/backend/routes/pickupRoutes.js' 'app/(ftm)/lib/server/pickupHandlers.js'
+Plan-Move 'app/(ftm)/backend/services/courierAssignmentService.js' 'app/(ftm)/lib/server/courierAssignmentService.js'
+Plan-Move 'app/(ftm)/backend/config/db.js' 'app/(ftm)/lib/supabase/runtime.js'
+$mapping | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $ftm 'docs/move-map.json')
+$duplicates | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $ftm 'docs/merged-duplicates.json')
+foreach ($source in @($mapping.Keys)) {
+  if ($duplicates -contains $source) { continue }
+  $from = [IO.Path]::GetFullPath((Join-Path $workspace $source))
+  $to = [IO.Path]::GetFullPath((Join-Path $workspace $mapping[$source]))
+  if (-not $from.StartsWith($ftm + '\') -or -not $to.StartsWith($workspace + '\')) { throw 'Move escaped workspace' }
+  if (-not (Test-Path -LiteralPath $from)) { throw "Missing source: $source" }
+  New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+  if (Test-Path -LiteralPath $to) {
+    if ($to -eq (Join-Path $workspace 'app\(auth)\ftmAuth\page.tsx')) { Remove-Item -LiteralPath $to }
+    elseif ((Get-FileHash -LiteralPath $from).Hash -eq (Get-FileHash -LiteralPath $to).Hash) { Remove-Item -LiteralPath $from; continue }
+    else { throw "Destination collision: $to" }
+  }
+  Move-Item -LiteralPath $from -Destination $to
+}

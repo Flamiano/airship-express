@@ -3,6 +3,7 @@ import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest, type FtmRequestContext } from "../../../../lib/server/ftmRequestAuth";
 import { belongsToAirshipCourier, getAirshipCouriers } from "../../../../lib/server/ftmCourier";
 import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
+import { syncTransportRequestFromTrip } from "../../../../lib/server/ftmIncomingTransport";
 
 export const dynamic = "force-dynamic";
 
@@ -173,6 +174,20 @@ export async function PATCH(request: Request, { params }: Params) {
       created_by: context.user.id,
     });
     if (eventError) return NextResponse.json({ error: `Status changed, but its history could not be recorded: ${eventError.message}` }, { status: 500 });
+    if (trip.booking_id && (status === "in_transit" || status === "delivered")) {
+      const scMatch = String(item.notes || "").match(/SC_ITEM_ID=([^\s;|,]+)/);
+      if (scMatch?.[1]) {
+        await syncTransportRequestFromTrip(
+          context,
+          String(trip.booking_id),
+          status === "delivered" ? "deliver" : "pickup",
+          {
+            scItemIds: [scMatch[1]],
+            remarks: String(body.remarks || "").trim() || undefined,
+          }
+        );
+      }
+    }
     return NextResponse.json(item);
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });

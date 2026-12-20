@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { isOperationalTrip } from "../../../lib/parcelTypes";
+import { isTripActiveWorkflow } from "../../../lib/tripWorkflow";
 import type { DashboardBooking, DashboardTrip, DashboardVehicle } from "../page";
 
 type Period = "All" | "Today" | "Week";
@@ -8,7 +8,7 @@ export default function SpecializedLogistics({ trips, vehicles, bookings }: { tr
   const [period, setPeriod] = useState<Period>("All");
   const filteredTrips = useMemo(() => filterByPeriod(trips, period, (trip) => trip.createdAt || trip.created_at), [trips, period]);
   const filteredBookings = useMemo(() => filterByPeriod(bookings, period, (booking) => booking.created_at), [bookings, period]);
-  const activeMissions = filteredTrips.filter((trip) => isOperationalTrip({ id: trip.id, status: trip.status })).length;
+  const activeMissions = filteredTrips.filter((trip) => isTripActiveWorkflow(trip as Record<string, unknown>)).length;
   const pickupLocations = new Set(filteredBookings.map((booking) => booking.pickup_location?.trim()).filter(Boolean)).size;
   const deliveryLocations = new Set(filteredBookings.map((booking) => booking.dropoff_location?.trim()).filter(Boolean)).size;
   const capacityValues = vehicles.map((vehicle) => Number(vehicle.capacityKg)).filter((capacity) => Number.isFinite(capacity) && capacity > 0);

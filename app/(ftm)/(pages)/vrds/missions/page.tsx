@@ -3,14 +3,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  Activity, AlertCircle, ArrowDownUp, ArrowRight, CalendarClock, Check, CheckCircle2,
-  Clock3, MapPin, Package, RefreshCw, Route, Search, Truck, UserRound, X,
+  Activity, AlertCircle, ArrowDownUp, ArrowRight, Ban, CalendarClock, Check, CheckCircle2,
+  Clock3, MapPin, Package, RefreshCw, RotateCcw, Route, Search, Truck, UserRound, X,
 } from "lucide-react";
 import GlobalNavbar from "../../../components/global/GlobalNavbar";
 import GlobalFooter from "../../../components/global/GlobalFooter";
+import DispatchAssignmentPanel from "./DispatchAssignmentPanel";
 import type { LeafletMarker } from "../../../components/map/LeafletMap";
 import type { PersistedRoutePlan, RoutePlanDetails, RoutePlanPoint } from "../../../lib/parcelTypes";
+import { isActiveMapTrip } from "../../../lib/activeTripMap";
 import { fetchJson } from "../../../lib/api";
+import {
+  getTripDisplayStatus,
+  isTripActiveWorkflow,
+  isTripCancelledWorkflow,
+  isTripCompletedWorkflow,
+  isTripReturnedWorkflow,
+  isTripReturningWorkflow,
+  stripStopMeta,
+  type TripOutcomeSummary,
+  type WorkflowReturnTask,
+  type WorkflowStopRecord,
+} from "../../../lib/tripWorkflow";
 
 const LeafletMap = dynamic(() => import("../../../components/map/LeafletMap"), { ssr: false });
 
@@ -49,6 +63,17 @@ type DispatchTrip = RawRecord & {
   pickupStatus?: string | null;
   pickupProofUrl?: string | null;
   pickupConfirmedAt?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
+  active_map_eligible?: boolean;
+  active_map_route_changed?: boolean;
+  active_map_stops?: RoutePlanPoint[];
+  active_stops?: WorkflowStopRecord[] | null;
+  active_return_tasks?: WorkflowReturnTask[] | null;
+  archived_stops?: WorkflowStopRecord[] | null;
+  outcome_summary?: TripOutcomeSummary | null;
+  events?: Array<{ status?: string | null; remarks?: string | null; created_at?: string | null }> | null;
 };
 type DispatchBooking = RawRecord & {
   id: string;
@@ -91,7 +116,7 @@ type VehicleGpsRecord = RawRecord & {
   lng?: number | string | null;
   recorded_at?: string | null;
 };
-type BoardFilter = "all" | "active" | "needs-assignment" | "in-progress" | "delayed" | "completed";
+type BoardFilter = "all" | "active" | "returning" | "needs-assignment" | "in-progress" | "delayed" | "completed" | "returned" | "cancelled";
 type SortMode = "latest" | "oldest" | "scheduled";
 
 function asRows<T>(value: unknown, label: string): T[] {
@@ -142,30 +167,41 @@ function normalizedStatus(value: unknown) {
   return String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ");
 }
 
+function isReturning(trip: DispatchTrip) {
+  return isTripReturningWorkflow(trip);
+}
+
+function isReturned(trip: DispatchTrip) {
+  return isTripReturnedWorkflow(trip);
+}
+
 function isCompleted(trip: DispatchTrip) {
-  return /completed|delivered|finished|arrived/.test(normalizedStatus(trip.status));
+  return isTripCompletedWorkflow(trip);
 }
 
 function isCancelled(trip: DispatchTrip) {
-  return /cancelled|canceled|failed|rejected/.test(normalizedStatus(trip.status));
+  return isTripCancelledWorkflow(trip);
 }
 
 function isDelayed(trip: DispatchTrip) {
+  if (isCompleted(trip) || isCancelled(trip) || isReturned(trip) || isReturning(trip)) return false;
   if (/delayed|late|critical/.test(normalizedStatus(trip.status))) return true;
   const arrival = trip.estimatedArrival || text(trip, "estimated_arrival", "eta_at");
-  return Boolean(arrival && !isCompleted(trip) && !isCancelled(trip) && new Date(arrival).getTime() < Date.now());
+  return Boolean(arrival && new Date(arrival).getTime() < Date.now());
 }
 
 function isInProgress(trip: DispatchTrip) {
+  if (isCompleted(trip) || isCancelled(trip) || isReturned(trip)) return false;
   return /in transit|transit|delivering|en route|moving|dispatching|dispatched/.test(normalizedStatus(trip.status));
 }
 
 function needsAssignment(trip: DispatchTrip) {
+  if (isCompleted(trip) || isCancelled(trip) || isReturned(trip)) return false;
   return (!trip.driverId && !trip.driver_id) || (!trip.vehicleId && !trip.vehicle_id) || /pending assignment|unassigned/.test(normalizedStatus(trip.status));
 }
 
 function isActive(trip: DispatchTrip) {
-  return !isCompleted(trip) && !isCancelled(trip);
+  return isTripActiveWorkflow(trip);
 }
 
 function routePlanFor(trip: DispatchTrip, booking?: DispatchBooking): PersistedRoutePlan | null {
@@ -239,16 +275,28 @@ function savedRoutePolyline(plan?: PersistedRoutePlan | null): Point[] | null {
   return points.length > 1 ? points : null;
 }
 
+function activePointsFor(trip: DispatchTrip, booking?: DispatchBooking): RoutePlanPoint[] {
+  if (Array.isArray(trip.active_map_stops) && (trip.active_map_stops.length > 0 || trip.active_map_route_changed)) return trip.active_map_stops as RoutePlanPoint[];
+  if (Array.isArray(trip.active_stops) && trip.active_stops.length > 0) {
+    return trip.active_stops as unknown as RoutePlanPoint[];
+  }
+  return pointsFor(trip, booking).filter((point) => {
+    const raw = point as Record<string, unknown>;
+    const st = String(raw.status || "").toLowerCase();
+    return !raw.hidden_from_active_deliveries && st !== "cancelled" && st !== "returned";
+  });
+}
+
 function trackingWaypoints(trip: DispatchTrip, booking?: DispatchBooking): Point[] {
   const plan = routePlanFor(trip, booking);
-  const stops = pointsFor(trip, booking);
+  const stops = activePointsFor(trip, booking);
   const planPickup = plan ? {
     lat: Number(plan.pickupLatitude ?? plan.pickup_latitude),
     lng: Number(plan.pickupLongitude ?? plan.pickup_longitude),
   } : null;
   const origin = tripPointFrom(trip, "from")
     || (planPickup && Number.isFinite(planPickup.lat) && Number.isFinite(planPickup.lng) && (planPickup.lat !== 0 || planPickup.lng !== 0) ? planPickup : null);
-  const destination = tripPointFrom(trip, "to") || pointCoordinates(routeDetailsFor(plan).destination) || pointCoordinates(stops[stops.length - 1]);
+  const destination = trip.active_map_route_changed ? null : tripPointFrom(trip, "to") || pointCoordinates(routeDetailsFor(plan).destination) || pointCoordinates(stops[stops.length - 1]);
   const points = [origin, ...stops.map(pointCoordinates), destination].filter((point): point is Point => Boolean(point));
   return points.filter((point, index) => index === 0 || point.lat !== points[index - 1].lat || point.lng !== points[index - 1].lng);
 }
@@ -263,7 +311,9 @@ function formatDate(value: unknown, includeTime = true) {
 }
 
 function statusStyle(trip: DispatchTrip) {
-  if (isCancelled(trip)) return "border-slate-200 bg-slate-50 text-slate-600";
+  if (isReturning(trip)) return "border-amber-200 bg-amber-50 text-amber-800";
+  if (isReturned(trip)) return "border-sky-200 bg-sky-50 text-sky-700";
+  if (isCancelled(trip)) return "border-rose-200 bg-rose-50 text-rose-700";
   if (isCompleted(trip)) return "border-emerald-200 bg-emerald-50 text-emerald-700";
   if (isDelayed(trip)) return "border-rose-200 bg-rose-50 text-rose-700";
   if (isInProgress(trip)) return "border-sky-200 bg-sky-50 text-sky-700";
@@ -272,23 +322,35 @@ function statusStyle(trip: DispatchTrip) {
 }
 
 function statusLabel(trip: DispatchTrip) {
-  if (isCancelled(trip)) return "Cancelled";
-  if (isCompleted(trip)) return "Completed";
-  if (isDelayed(trip)) return "Delayed";
-  const value = String(trip.status || "Assigned").replace(/[_-]+/g, " ").trim();
-  return value.replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return getTripDisplayStatus(trip);
 }
 
 function StatusBadge({ trip }: { trip: DispatchTrip }) {
-  const dot = isCompleted(trip) ? "bg-emerald-500" : isDelayed(trip) ? "bg-rose-500" : isInProgress(trip) ? "bg-sky-500" : needsAssignment(trip) ? "bg-amber-500" : "bg-pink-500";
+  const dot = isReturning(trip)
+    ? "bg-amber-500"
+    : isReturned(trip)
+      ? "bg-sky-500"
+      : isCompleted(trip)
+        ? "bg-emerald-500"
+        : isCancelled(trip) || isDelayed(trip)
+          ? "bg-rose-500"
+          : isInProgress(trip)
+            ? "bg-sky-500"
+            : needsAssignment(trip)
+              ? "bg-amber-500"
+              : "bg-pink-500";
   return <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${statusStyle(trip)}`}><span className={`h-1.5 w-1.5 rounded-full ${dot}`} />{statusLabel(trip)}</span>;
 }
 
-function SummaryMetric({ label, value, detail, icon: Icon, tone }: { label: string; value: number; detail: string; icon: typeof Activity; tone: string }) {
-  return <article className="rounded-2xl border border-rose-100/80 bg-white p-4 shadow-[0_4px_16px_rgba(190,24,93,0.045)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_22px_rgba(190,24,93,0.08)]">
-    <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p><p className="mt-2 text-2xl font-extrabold leading-none text-slate-900 tabular-nums">{value}</p></div><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone}`}><Icon className="h-4 w-4" /></span></div>
-    <p className="mt-2 text-[10px] text-slate-500">{detail}</p>
-  </article>;
+function SummaryMetric({ label, value, detail, icon: Icon, tone, onClick }: { label: string; value: number; detail: string; icon: typeof Activity; tone: string; onClick?: () => void }) {
+  const cardClass = "rounded-2xl border border-rose-100/80 bg-white p-4 text-left shadow-[0_4px_16px_rgba(190,24,93,0.045)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_22px_rgba(190,24,93,0.08)]";
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p><p className="mt-2 text-2xl font-extrabold leading-none text-slate-900 tabular-nums">{value}</p></div><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone}`}><Icon className="h-4 w-4" /></span></div>
+      <p className="mt-2 text-[10px] text-slate-500">{detail}</p>
+    </>
+  );
+  return onClick ? <button type="button" onClick={onClick} className={`w-full cursor-pointer ${cardClass}`}>{body}</button> : <article className={cardClass}>{body}</article>;
 }
 
 function InfoCell({ label, value, icon: Icon }: { label: string; value: string; icon?: typeof Activity }) {
@@ -324,6 +386,9 @@ export default function VrdsMissionsPage() {
   const [sortMode, setSortMode] = useState<SortMode>("latest");
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [focusedTripId, setFocusedTripId] = useState<string | null>(null);
+  const [activeView, setActiveView] = useState<"active" | "assignment">("active");
+  const [highlightRoutePlanId, setHighlightRoutePlanId] = useState<string | null>(null);
+  const [savedRouteQueueCount, setSavedRouteQueueCount] = useState(0);
   const [mapFocusRequest, setMapFocusRequest] = useState(0);
   const tripsRef = useRef<DispatchTrip[]>([]);
   const pendingAcceptedTripIdRef = useRef<string | null>(null);
@@ -335,12 +400,16 @@ export default function VrdsMissionsPage() {
     setPageError("");
     setDataWarning("");
 
-    const [tripResult, bookingResult, parcelResult, driverResult] = await Promise.allSettled([
+    const [tripResult, bookingResult, parcelResult, driverResult, savedRoutesResult] = await Promise.allSettled([
       fetchJson("/api/trips", { cache: "no-store" }),
       fetchJson("/api/bookings", { cache: "no-store" }),
       fetchJson("/api/parcels?history=true", { cache: "no-store" }),
       fetchJson("/api/drivers", { cache: "no-store" }),
+      fetchJson("/api/bookings/saved-routes", { cache: "no-store" }),
     ]);
+    if (savedRoutesResult.status === "fulfilled" && Array.isArray(savedRoutesResult.value)) {
+      setSavedRouteQueueCount(savedRoutesResult.value.length);
+    }
 
     if (tripResult.status === "fulfilled") {
       try {
@@ -388,6 +457,20 @@ export default function VrdsMissionsPage() {
     return () => window.clearTimeout(timer);
   }, [loadDispatchData]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const routePlanParam = params.get("routePlanId");
+    const tripParam = params.get("trip");
+    if (tabParam === "assignment" || routePlanParam) {
+      setActiveView("assignment");
+      if (routePlanParam) setHighlightRoutePlanId(routePlanParam);
+    } else if (tripParam) {
+      setFocusedTripId(tripParam);
+      setSelectedTripId(tripParam);
+    }
+  }, []);
+
   const refreshDriverLocations = useCallback(async () => {
     try {
       const rows = asRows<TrackedDriver>(await fetchJson("/api/drivers", { cache: "no-store" }), "Driver location");
@@ -420,11 +503,12 @@ export default function VrdsMissionsPage() {
 
   useEffect(() => {
     const interval = window.setInterval(() => {
+      void loadDispatchData(true);
       void refreshDriverLocations();
       void refreshVehicleGps();
     }, 30_000);
     return () => window.clearInterval(interval);
-  }, [refreshDriverLocations, refreshVehicleGps]);
+  }, [loadDispatchData, refreshDriverLocations, refreshVehicleGps]);
 
   useEffect(() => {
     void refreshVehicleGps();
@@ -479,10 +563,10 @@ export default function VrdsMissionsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const pending = trips.filter(isActive).flatMap((trip) => {
+    const pending = trips.filter(isActiveMapTrip).flatMap((trip) => {
       const booking = bookingsById.get(String(trip.bookingId || trip.booking_id || ""));
       const plan = routePlanFor(trip, booking || undefined);
-      if (savedRoutePolyline(plan)) return [];
+      if (!trip.active_map_route_changed && savedRoutePolyline(plan)) return [];
       const waypoints = trackingWaypoints(trip, booking || undefined);
       if (waypoints.length < 2) return [];
       const waypointKey = waypoints.map((point) => `${point.lat.toFixed(6)},${point.lng.toFixed(6)}`).join(";");
@@ -539,8 +623,9 @@ export default function VrdsMissionsPage() {
   }) : [];
 
   const activeTrips = trips.filter(isActive);
+  const returningCount = activeTrips.filter(isReturning).length;
   const pendingAssignmentCount = activeTrips.filter(needsAssignment).length;
-  const inProgressCount = trips.filter(isInProgress).length;
+  const inProgressCount = activeTrips.filter(isInProgress).length;
   const completedCount = trips.filter(isCompleted).length;
   const delayedCount = activeTrips.filter(isDelayed).length;
   const trackingTimestamp = trackingUpdatedAt ? new Date(trackingUpdatedAt).getTime() : 0;
@@ -559,10 +644,13 @@ export default function VrdsMissionsPage() {
       });
       const statusMatch = filter === "all"
         || (filter === "active" && isActive(trip))
+        || (filter === "returning" && isReturning(trip))
         || (filter === "needs-assignment" && needsAssignment(trip))
         || (filter === "in-progress" && isInProgress(trip))
         || (filter === "delayed" && isDelayed(trip))
-        || (filter === "completed" && isCompleted(trip));
+        || (filter === "completed" && isCompleted(trip))
+        || (filter === "returned" && isReturned(trip))
+        || (filter === "cancelled" && isCancelled(trip));
       if (!statusMatch) return false;
       if (!query) return true;
       const stops = pointsFor(trip, booking || undefined).map(pointName).join(" ");
@@ -594,12 +682,12 @@ export default function VrdsMissionsPage() {
     let routesUnavailable = 0;
     const routeColors = ["#db2777", "#2563eb", "#0f766e", "#b45309", "#7c3aed"];
 
-    trips.filter(isActive).forEach((trip, tripIndex) => {
+    trips.filter(isActiveMapTrip).forEach((trip, tripIndex) => {
       const booking = bookingsById.get(String(trip.bookingId || trip.booking_id || ""));
       const plan = routePlanFor(trip, booking || undefined);
       const routePoints = trackingWaypoints(trip, booking || undefined);
       const waypointKey = routePoints.map((point) => `${point.lat.toFixed(6)},${point.lng.toFixed(6)}`).join(";");
-      const storedPath = savedRoutePolyline(plan);
+      const storedPath = trip.active_map_route_changed ? null : savedRoutePolyline(plan);
       const requestedPath = roadPaths[trip.id];
       const roadPath = storedPath || (requestedPath?.waypointKey === waypointKey ? requestedPath.points : null);
       const routeError = roadPathErrors[trip.id];
@@ -647,14 +735,14 @@ export default function VrdsMissionsPage() {
     return { markers, coloredPaths, markerTripIds, focusPointsByTrip, gpsDriverCount: gpsDriverIds.size, locations, routesPending, routesUnavailable };
   })();
 
-  const focusedTrip = focusedTripId ? trips.find((trip) => trip.id === focusedTripId) || null : null;
+  const focusedTrip = focusedTripId ? trips.find((trip) => trip.id === focusedTripId && isActiveMapTrip(trip)) || null : null;
   const focusedBooking = focusedTrip ? bookingsById.get(String(focusedTrip.bookingId || focusedTrip.booking_id || "")) || null : null;
   const focusedPlan = focusedTrip ? routePlanFor(focusedTrip, focusedBooking || undefined) : null;
-  const focusedTripStarted = Boolean(focusedTrip && (normalizedStatus(focusedTrip.status) === "in transit"
+  const focusedTripStarted = Boolean(focusedTrip && ((focusedTrip.active_map_route_changed === true || normalizedStatus(focusedTrip.status) === "in transit")
     || normalizedStatus(field(focusedTrip, "pickupStatus", "pickup_status")) === "started"));
   const focusedRouteWaypoints = focusedTrip ? trackingWaypoints(focusedTrip, focusedBooking || undefined) : [];
   const focusedWaypointKey = focusedRouteWaypoints.map((point) => `${point.lat.toFixed(6)},${point.lng.toFixed(6)}`).join(";");
-  const focusedSavedRoute = savedRoutePolyline(focusedPlan);
+  const focusedSavedRoute = focusedTrip?.active_map_route_changed ? null : savedRoutePolyline(focusedPlan);
   const focusedRequestedRoute = focusedTrip ? roadPaths[focusedTrip.id] : null;
   const focusedRoutePlanPath = focusedSavedRoute
     || (focusedRequestedRoute?.waypointKey === focusedWaypointKey ? focusedRequestedRoute.points : []);
@@ -791,6 +879,23 @@ export default function VrdsMissionsPage() {
         label: "Pickup",
         meta: { title: "Parcel pickup", subtitle: text(focusedTrip, "fromLocation", "from_location") || text(focusedBooking, "pickup_location", "pickupLocation") || "Pickup origin" },
       }] : []),
+    ...((focusedTrip?.active_return_tasks || [])
+      .map((task, idx): LeafletMarker | null => {
+        const dest = task.return_destination;
+        const pos = pointCoordinates(dest as unknown as RoutePlanPoint);
+        if (!pos) return null;
+        return {
+          id: `mission-${focusedTripId}-return-${task.stop_sequence}-${idx}`,
+          position: pos,
+          color: "#d97706",
+          label: "Return",
+          meta: {
+            title: `Return Origin · ${dest?.name || "Pickup Origin"}`,
+            subtitle: task.failed_dropoff?.failure_reason || "Active Return to Origin task",
+          },
+        };
+      })
+      .filter((m): m is LeafletMarker => Boolean(m))),
   ];
   const focusedMapFocusPoints = focusedMapPath.length > 1
     ? [...focusedMapPath, ...(focusedGpsPosition ? [focusedGpsPosition] : [])]
@@ -818,23 +923,81 @@ export default function VrdsMissionsPage() {
       <GlobalNavbar />
       <main className="mx-auto w-full max-w-[1800px] space-y-5 px-4 py-5 sm:px-6 lg:px-8">
         <header className="flex flex-col gap-4 rounded-2xl border border-rose-100 bg-white p-5 shadow-[0_6px_22px_rgba(190,24,93,0.045)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
-          <div className="min-w-0"><div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-rose-600"><Activity className="h-3.5 w-3.5" /> VRDS · Operations</div><h1 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">Active Dispatch</h1><p className="mt-1 text-xs text-slate-500">Live trip assignments, pickup proof, route schedules, and delivery status.</p></div>
-          <div className="flex shrink-0 flex-wrap gap-2"><button type="button" onClick={() => void loadDispatchData(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-rose-100 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 disabled:opacity-60"><RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> Refresh</button></div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-rose-600"><Activity className="h-3.5 w-3.5" /> VRDS · Dispatch &amp; Active Trips</div>
+            <h1 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">Active Trips &amp; Dispatch Assignment</h1>
+            <p className="mt-1 text-xs text-slate-500">Assign drivers and vehicles to planned routes, and monitor live deliveries, pickup proof, and completion.</p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <a href="/vrds/supply-operations" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-rose-200 hover:text-rose-700">Supply Operations</a>
+            <a href="/vrds/route-planning" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-rose-200 hover:text-rose-700"><Route className="h-3.5 w-3.5" /> Route Planning</a>
+            <button type="button" onClick={() => void loadDispatchData(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-rose-100 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 disabled:opacity-60"><RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> Refresh</button>
+          </div>
         </header>
 
+        <nav aria-label="Dispatch views" className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveView("active")}
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition ${
+              activeView === "active"
+                ? "border-rose-700 bg-rose-700 text-white shadow-sm"
+                : "border-rose-100 bg-white text-slate-700 hover:border-rose-300 hover:text-rose-700"
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            Active Trips &amp; Live Tracking
+            <span className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${activeView === "active" ? "bg-rose-800 text-white" : "bg-rose-50 text-rose-700"}`}>
+              {activeTrips.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("assignment")}
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition ${
+              activeView === "assignment"
+                ? "border-rose-700 bg-rose-700 text-white shadow-sm"
+                : "border-rose-100 bg-white text-slate-700 hover:border-rose-300 hover:text-rose-700"
+            }`}
+          >
+            <Truck className="h-3.5 w-3.5" />
+            Driver &amp; Vehicle Assignment
+            <span className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${activeView === "assignment" ? "bg-rose-800 text-white" : savedRouteQueueCount > 0 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
+              {Math.max(pendingAssignmentCount, savedRouteQueueCount)}
+            </span>
+          </button>
+        </nav>
+
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="Dispatch summary">
-          <SummaryMetric label="Active dispatches" value={activeTrips.length} detail="Not yet completed" icon={Truck} tone="bg-rose-50 text-rose-600" />
-          <SummaryMetric label="Pending assignment" value={pendingAssignmentCount} detail="Trips without assigned resources" icon={UserRound} tone="bg-amber-50 text-amber-700" />
-          <SummaryMetric label="In progress" value={inProgressCount} detail="Pickup confirmed or en route" icon={Activity} tone="bg-sky-50 text-sky-700" />
+          <SummaryMetric label="Active dispatches" value={activeTrips.length} detail={returningCount > 0 ? `${returningCount} returning to origin` : "Not yet completed"} icon={Truck} tone="bg-rose-50 text-rose-600" onClick={() => setActiveView("active")} />
+          <SummaryMetric label="Pending assignment" value={Math.max(pendingAssignmentCount, savedRouteQueueCount)} detail="Planned routes awaiting assignment" icon={UserRound} tone="bg-amber-50 text-amber-700" onClick={() => setActiveView("assignment")} />
+          <SummaryMetric label="In progress" value={inProgressCount} detail={returningCount > 0 ? `${returningCount} active return task${returningCount === 1 ? "" : "s"}` : "Pickup confirmed or en route"} icon={Activity} tone="bg-sky-50 text-sky-700" />
           <SummaryMetric label="Completed" value={completedCount} detail="Delivered dispatches" icon={CheckCircle2} tone="bg-emerald-50 text-emerald-700" />
           <SummaryMetric label="Delayed" value={delayedCount} detail="Past due or flagged late" icon={AlertCircle} tone="bg-rose-50 text-rose-700" />
         </section>
 
+        {activeView === "assignment" ? (
+          <DispatchAssignmentPanel
+            initialRoutePlanId={highlightRoutePlanId}
+            onQueueCountChange={setSavedRouteQueueCount}
+            onViewActiveTrip={(tripId) => {
+              setFocusedTripId(tripId);
+              setActiveView("active");
+            }}
+            onAssignmentComplete={async (tripId) => {
+              await loadDispatchData(true);
+              if (tripId) {
+                setFocusedTripId(tripId);
+                setActiveView("active");
+              }
+            }}
+          />
+        ) : (
         <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] xl:gap-5">
         <section className="order-1 flex min-w-0 flex-col overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-[0_5px_20px_rgba(190,24,93,0.045)] xl:sticky xl:top-4 xl:col-start-2 xl:row-start-1 xl:self-stretch xl:min-h-[480px]">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-rose-100 px-4 py-3.5 sm:px-5">
             <div><div className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${trackingConnection === "live" ? "bg-emerald-500" : "bg-amber-500"}`} /><h2 className="text-sm font-bold text-slate-900">{focusedTrip ? `Mission ${focusedTrip.id}` : "Live tracking"}</h2></div><p className="mt-1 text-[10px] text-slate-500">{focusedTripStarted ? "Pickup complete · following the started delivery route plan" : focusedTrip ? "Vehicle location and driving route to parcel pickup" : "Driver GPS fixes and recorded dispatch routes · live updates with polling fallback"}</p></div>
-            <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${trackingConnection === "live" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}><span className={`h-1.5 w-1.5 rounded-full ${trackingConnection === "live" ? "bg-emerald-500" : "bg-amber-500"}`} />{trackingConnection === "live" ? "Realtime connected" : "Reconnecting · polling active"}</span>{!focusedTrip && <><span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">Road routes {liveTracking.coloredPaths.length}</span>{liveTracking.routesPending > 0 && <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-700">Routing {liveTracking.routesPending}</span>}</>}{trackingUpdatedAt && <span className="text-slate-400">Updated {formatDate(trackingUpdatedAt)}</span>}</div>
+            <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${trackingConnection === "live" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}><span className={`h-1.5 w-1.5 rounded-full ${trackingConnection === "live" ? "bg-emerald-500" : "bg-amber-500"}`} />{trackingConnection === "live" ? "Realtime connected" : "Reconnecting · polling active"}</span>{!focusedTrip && <><span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">Road routes {liveTracking.coloredPaths.length}</span>{liveTracking.routesPending > 0 && <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-700">Routing {liveTracking.routesPending}</span>}</>}{trackingUpdatedAt && <span className="text-slate-400">Updated {formatDate(trackingUpdatedAt)}</span>}<a href="/vrds/branches" className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-rose-700 hover:bg-rose-100">Branches</a></div>
           </header>
           {focusedTrip && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-rose-50/40 px-4 py-3 sm:px-5">
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-[10px] text-slate-600">
@@ -866,7 +1029,7 @@ export default function VrdsMissionsPage() {
             <div className="flex min-w-0 flex-col gap-2 rounded-2xl border border-rose-100 bg-white p-3 shadow-[0_4px_16px_rgba(190,24,93,0.035)]">
               <label className="relative block min-w-0 w-full"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search dispatch, route, driver, vehicle, parcel…" className="block w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-xs outline-none transition focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100" aria-label="Search dispatches" /></label>
               <div className="grid min-w-0 grid-cols-2 gap-2">
-                <select value={filter} onChange={(event) => setFilter(event.target.value as BoardFilter)} aria-label="Filter dispatch status" className="block w-full min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"><option value="active">Active dispatches</option><option value="all">All statuses</option><option value="needs-assignment">Needs assignment</option><option value="in-progress">In progress</option><option value="delayed">Delayed</option><option value="completed">Completed</option></select>
+                <select value={filter} onChange={(event) => setFilter(event.target.value as BoardFilter)} aria-label="Filter dispatch status" className="block w-full min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"><option value="active">Active dispatches</option><option value="returning">Returning to origin</option><option value="all">All statuses</option><option value="needs-assignment">Needs assignment</option><option value="in-progress">In progress</option><option value="delayed">Delayed</option><option value="completed">Completed</option><option value="returned">Returned to origin</option><option value="cancelled">Cancelled</option></select>
                 <select value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)} aria-label="Sort dispatches" className="block w-full min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"><option value="latest">Latest activity</option><option value="oldest">Oldest activity</option><option value="scheduled">Departure time</option></select>
               </div>
             </div>
@@ -874,11 +1037,30 @@ export default function VrdsMissionsPage() {
             <div className="flex items-center justify-between px-1"><div><h2 className="text-sm font-bold text-slate-900">Dispatch board</h2><p className="mt-0.5 text-[10px] text-slate-500">{displayedTrips.length} records {updatedAt ? `· Updated ${formatDate(updatedAt)}` : ""}</p></div><ArrowDownUp className="h-4 w-4 text-rose-400" /></div>
 
             {loading ? <div className="grid gap-3 md:grid-cols-2"><div className="h-52 animate-pulse rounded-2xl border border-rose-100 bg-white" /><div className="h-52 animate-pulse rounded-2xl border border-rose-100 bg-white" /></div>
-              : displayedTrips.length === 0 ? <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white px-6 text-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500"><Route className="h-5 w-5" /></span><p className="mt-3 text-sm font-bold text-slate-800">{trips.length ? "No dispatches match these filters" : "No dispatch records yet"}</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500">{trips.length ? "Try another status or search term." : "Dispatches will appear here when trips are created from bookings."}</p>{trips.length > 0 && <button type="button" onClick={() => { setFilter("all"); setSearch(""); }} className="mt-3 text-xs font-bold text-rose-700 hover:text-rose-800">Clear filters</button>}</div>
+              : displayedTrips.length === 0 ? <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white px-6 text-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500"><Route className="h-5 w-5" /></span><p className="mt-3 text-sm font-bold text-slate-800">{trips.length ? "No dispatches match these filters" : "No dispatch records yet"}</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500">{trips.length ? "Try another status or search term." : "Dispatches will appear here when planned routes are assigned a driver and vehicle."}</p>{trips.length > 0 && <button type="button" onClick={() => { setFilter("all"); setSearch(""); }} className="mt-3 text-xs font-bold text-rose-700 hover:text-rose-800">Clear filters</button>}</div>
               : <div className="grid grid-cols-1 gap-2">{displayedTrips.map((trip) => {
                 const booking = bookingsById.get(String(trip.bookingId || trip.booking_id || ""));
                 const plan = routePlanFor(trip, booking || undefined);
                 const stops = pointsFor(trip, booking || undefined);
+                const failedStops = stops.filter((s) => String((s as Record<string, unknown>).status || "").toLowerCase() === "failed");
+                const cancelledStops = stops.filter((s) => String((s as Record<string, unknown>).status || "").toLowerCase() === "cancelled");
+                const activeReturnTasks = Array.isArray(trip.active_return_tasks) ? trip.active_return_tasks : [];
+                const primaryIssue = failedStops.map((s) => String((s as Record<string, unknown>).issue_type || "")).find(Boolean) || "";
+                const issueLabel = activeReturnTasks.length > 0
+                  ? `Returning (${activeReturnTasks.length})`
+                  : primaryIssue === "wrong_pin"
+                    ? "Wrong Pin"
+                    : primaryIssue === "missing_parcel"
+                      ? "Missing Parcel"
+                      : primaryIssue === "rts"
+                        ? "RTS"
+                        : primaryIssue === "cancelled" || cancelledStops.length > 0
+                          ? "Cancelled"
+                          : primaryIssue === "recipient_refused"
+                            ? "Refused / RTS"
+                            : failedStops.length > 0
+                              ? `${failedStops.length} Stop Issue`
+                              : "";
                 const tripBookingId = String(trip.bookingId || trip.booking_id || "");
                 const tripRoutePlanId = String(trip.routePlanId || trip.route_plan_id || "");
                 const parcelsForTrip = parcels.filter((parcel) => String(parcel.tripId || parcel.trip_id || "") === trip.id
@@ -888,7 +1070,7 @@ export default function VrdsMissionsPage() {
                 const destination = text(trip, "toLocation", "to_location") || routeDetailsFor(plan).destination?.address || routeDetailsFor(plan).destination?.name || (stops.length ? pointName(stops[stops.length - 1]) : "Delivery not recorded");
                 const scheduledDeparture = trip.estimatedDeparture || field(trip, "estimated_departure", "scheduled_at") || routeDetailsFor(plan).schedule?.depart_at || plan?.plannedDeliveryDate || plan?.planned_delivery_date || booking?.bookingDate || field(booking, "booking_date");
                 return <button key={trip.id} type="button" aria-pressed={focusedTripId === trip.id} onClick={() => { suppressAutoFocusRef.current = false; setFocusedTripId(trip.id); setMapFocusRequest((request) => request + 1); }} className={`group min-w-0 rounded-xl border p-3 text-left shadow-[0_2px_8px_rgba(190,24,93,0.035)] transition duration-200 hover:border-rose-200 hover:bg-rose-50/20 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 ${focusedTripId === trip.id ? "border-rose-400 bg-rose-50/40 ring-1 ring-rose-200" : "border-rose-100/90 bg-white"}`}>
-                  <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate font-mono text-[10px] font-bold text-rose-700">{trip.id}</p><p className="mt-1 truncate text-[10px] text-slate-400">Booking {trip.bookingId || trip.booking_id || "Not linked"}</p></div><StatusBadge trip={trip} /></div>
+                  <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate font-mono text-[10px] font-bold text-rose-700">{trip.id}</p><p className="mt-1 truncate text-[10px] text-slate-400">Booking {trip.bookingId || trip.booking_id || "Not linked"}</p></div><div className="flex flex-col items-end gap-1"><StatusBadge trip={trip} />{issueLabel && <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9px] font-bold uppercase text-rose-700">{issueLabel}</span>}</div></div>
                   <div className="mt-3 flex min-w-0 items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" /><p className="min-w-0 text-xs font-bold leading-5 text-slate-900"><span className="line-clamp-1">{origin}</span><span className="my-0.5 flex items-center gap-1 text-[10px] font-medium text-slate-400"><ArrowRight className="h-3 w-3" />{planName(plan)}</span><span className="line-clamp-1">{destination}</span></p></div>
                   <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-rose-50/50 px-2.5 py-2"><p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">Driver</p><p className="mt-1 truncate text-[10px] font-semibold text-slate-800">{text(trip, "driverName", "driver_name") || "Unassigned"}</p></div><div className="rounded-xl bg-slate-50 px-2.5 py-2"><p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">Vehicle</p><p className="mt-1 truncate text-[10px] font-semibold text-slate-800">{text(trip, "vehiclePlate", "vehicle_plate") || "Unassigned"}</p></div></div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[9px] text-slate-500"><span className="inline-flex items-center gap-1"><Package className="h-3 w-3 text-rose-400" />{parcelsForTrip.length} parcels</span><span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3 text-rose-400" />{formatDate(scheduledDeparture)}</span><span className="truncate">{routeDetailsFor(plan).priority || "Normal"} priority</span></div>
@@ -898,6 +1080,7 @@ export default function VrdsMissionsPage() {
               })}</div>}
           </section>
         </div>
+        )}
       </main>
 
       {selectedTrip && <div className="fixed inset-0 z-[1300] flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedTripId(null); }}>
@@ -908,7 +1091,81 @@ export default function VrdsMissionsPage() {
 
             <section className="grid gap-2 sm:grid-cols-2"><InfoCell label="Pickup location" value={text(selectedTrip, "fromLocation", "from_location") || text(selectedBooking, "pickup_location", "pickupLocation") || selectedPlan?.pickupLocation || selectedPlan?.pickup_location || "Not recorded"} icon={MapPin} /><InfoCell label="Delivery location" value={text(selectedTrip, "toLocation", "to_location") || selectedPlanDetails.destination?.address || selectedPlanDetails.destination?.name || (selectedStops.length ? pointName(selectedStops[selectedStops.length - 1]) : "Not recorded")} icon={MapPin} /><InfoCell label="Scheduled departure" value={formatDate(selectedTrip.estimatedDeparture || field(selectedTrip, "estimated_departure", "scheduled_at") || selectedPlanDetails.schedule?.depart_at || selectedPlan?.plannedDeliveryDate || selectedPlan?.planned_delivery_date || selectedBooking?.bookingDate)} icon={CalendarClock} /><InfoCell label="Expected arrival" value={formatDate(selectedTrip.estimatedArrival || field(selectedTrip, "estimated_arrival", "eta_at") || selectedPlanDetails.schedule?.expected_arrival)} icon={Clock3} /><InfoCell label="Created" value={formatDate(selectedTrip.createdAt || field(selectedTrip, "created_at"))} icon={Clock3} /><InfoCell label="Last updated" value={formatDate(selectedTrip.updatedAt || field(selectedTrip, "updated_at"))} icon={RefreshCw} /><InfoCell label="Pickup confirmed" value={formatDate(selectedTrip.pickupConfirmedAt || field(selectedTrip, "pickup_confirmed_at"))} icon={CheckCircle2} /><InfoCell label="Completed" value={formatDate(field(selectedTrip, "completed_at", "actualArrival", "actual_arrival"))} icon={Check} /><InfoCell label="Pickup status" value={String(selectedTrip.pickupStatus || field(selectedTrip, "pickup_status") || "Pending").replace(/[_-]+/g, " ")} icon={CheckCircle2} /><InfoCell label="Distance / duration" value={`${numeric(selectedTrip, "distanceKm", "distance_km") ?? selectedPlan?.optimizedDistanceKm ?? selectedPlan?.distanceKm ?? "Not recorded"}${numeric(selectedTrip, "distanceKm", "distance_km") != null || selectedPlan?.optimizedDistanceKm != null || selectedPlan?.distanceKm != null ? " km" : ""} · ${numeric(selectedTrip, "durationMinutes", "duration_minutes") ?? selectedPlan?.optimizedDurationMinutes ?? selectedPlan?.durationMinutes ?? "Not recorded"}${numeric(selectedTrip, "durationMinutes", "duration_minutes") != null || selectedPlan?.optimizedDurationMinutes != null || selectedPlan?.durationMinutes != null ? " min" : ""}`} icon={Route} /></section>
 
-            {selectedStops.length > 0 && <section><div className="mb-2 flex items-center gap-2"><Route className="h-4 w-4 text-rose-500" /><h3 className="text-xs font-bold text-slate-800">Route plan · {planName(selectedPlan)}</h3></div><ol className="space-y-2">{selectedStops.map((stop, index) => <li key={`${stop.id || stop.name || stop.address}-${index}`} className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[10px] font-bold text-rose-700">{index + 1}</span><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800">{pointName(stop)}</p>{stop.address && <p className="mt-0.5 break-words text-[10px] text-slate-500">{stop.address}</p>}<p className="mt-1 text-[9px] text-slate-400">{stop.arrival ? `Arrival ${formatDate(stop.arrival)}` : "Arrival time not recorded"}{stop.durationMinutes ? ` · ${stop.durationMinutes} min stop` : ""}</p></div></li>)}</ol></section>}
+            {selectedStops.length > 0 && <section><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Route className="h-4 w-4 text-rose-500" /><h3 className="text-xs font-bold text-slate-800">Route plan · {planName(selectedPlan)}</h3></div>{(() => { const detailsRec = selectedPlanDetails as Record<string, unknown>; const optRec = (detailsRec.optimization && typeof detailsRec.optimization === "object" ? detailsRec.optimization : {}) as Record<string, unknown>; const gen = String(field(selectedPlan, "generated_by") || optRec.engine || ""); const manualAdj = Boolean(detailsRec.manually_adjusted || optRec.manuallyAdjusted); const isOr = /or-?tools/i.test(gen) && !manualAdj && !optRec.fallback; const label = manualAdj ? "Manually Adjusted" : isOr ? "Google OR-Tools Optimized" : optRec.fallback ? "Fallback Heuristic (Not OR-Tools)" : gen || "Dispatch Route"; const tone = manualAdj || optRec.fallback ? "border-amber-200 bg-amber-50 text-amber-800" : isOr ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-100 text-slate-700"; return <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${tone}`}>{label}</span>; })()}</div><ol className="space-y-2">{selectedStops.map((stop, index) => { const rawStop = stop as Record<string, unknown>; const st = String(rawStop.status || "upcoming").toLowerCase(); const isDone = st === "completed"; const isFail = st === "failed"; const isSkip = st === "skipped"; const isCancel = st === "cancelled"; const isRet = st === "returning" || String(rawStop.item_return_state || "").toLowerCase() === "returning"; const isReturnedStop = st === "returned" || String(rawStop.item_return_state || "").toLowerCase() === "returned"; const isArr = st === "arrived" || st === "in_progress"; const rawIssue = String(rawStop.issue_type || "").toUpperCase().replace(/_/g, " "); const distKm = rawStop.distance_from_stop_km != null && Number.isFinite(Number(rawStop.distance_from_stop_km)) ? Number(rawStop.distance_from_stop_km) : null; const statusTone = isRet ? "bg-amber-50 text-amber-800" : isReturnedStop ? "bg-sky-50 text-sky-700" : isCancel ? "bg-rose-50 text-rose-700" : isDone ? "bg-emerald-50 text-emerald-700" : isFail ? "bg-rose-50 text-rose-700" : isArr ? "bg-amber-50 text-amber-800" : isSkip ? "bg-slate-200 text-slate-700" : "bg-slate-100 text-slate-600"; const badgeText = String(rawStop.display_status || st).replace(/_/g, " "); return <li key={`${stop.id || stop.name || stop.address}-${index}`} className={`flex items-start gap-3 rounded-xl border p-3 ${rawStop.hidden_from_active_deliveries ? "border-dashed border-slate-200 bg-slate-50/40 opacity-80" : "border-slate-100 bg-slate-50/70"}`}><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[10px] font-bold text-rose-700">{index + 1}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-800">{pointName(stop)}{rawStop.stop_type ? ` · ${String(rawStop.stop_type).toUpperCase()}` : ""}{rawStop.hidden_from_active_deliveries ? " · Archived from active queue" : ""}</p><div className="flex items-center gap-1.5">{rawIssue && <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9px] font-bold uppercase text-rose-700">{rawIssue}</span>}<span className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${statusTone}`}>{badgeText}</span></div></div>{stop.address && <p className="mt-0.5 break-words text-[10px] text-slate-500">{stop.address}</p>}<p className="mt-1 text-[9px] text-slate-400">{stop.arrival ? `Arrival ${formatDate(stop.arrival)}` : "Scheduled stop"}{stop.durationMinutes ? ` · ${stop.durationMinutes} min stop` : ""}{rawStop.receiver_name ? ` · Receiver: ${String(rawStop.receiver_name)}` : ""}</p>{(rawStop.failure_reason || rawStop.skip_reason) ? <p className="mt-1 text-[10px] font-semibold text-rose-700">Reason: {String(rawStop.failure_reason || rawStop.skip_reason)}{distKm != null ? ` (Reported ${distKm.toFixed(2)} km from pin)` : ""}</p> : null}</div></li>; })}</ol></section>}
+
+            {((selectedTrip.active_return_tasks?.length ?? 0) > 0 || (selectedTrip.archived_stops?.length ?? 0) > 0 || Boolean(selectedTrip.outcome_summary?.cancellation_reason || selectedTrip.outcome_summary?.delivery_issue_reason || selectedTrip.outcome_summary?.return_receiver_name || selectedTrip.outcome_summary?.return_proof_url)) && (
+              <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <RotateCcw className="h-4 w-4 text-amber-700" />
+                    <h3 className="text-xs font-bold text-slate-900">Return-to-Origin &amp; Cancellation Audit</h3>
+                  </div>
+                  {(selectedTrip.active_return_tasks?.length ?? 0) > 0 && (
+                    <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+                      {selectedTrip.active_return_tasks?.length} active return task{(selectedTrip.active_return_tasks?.length ?? 0) === 1 ? "" : "s"}
+                    </span>
+                  )}
+                </div>
+
+                {selectedTrip.active_return_tasks && selectedTrip.active_return_tasks.length > 0 && (
+                  <div className="mb-3 space-y-2">
+                    {selectedTrip.active_return_tasks.map((task, idx) => (
+                      <div key={`ret-${task.stop_sequence}-${idx}`} className="rounded-xl border border-amber-200 bg-white p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900">{task.pair_label || `Stop #${task.stop_sequence}`}</span>
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">{task.status_label || task.return_state}</span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-600">Return destination: <span className="font-semibold text-slate-800">{task.return_destination?.name || task.original_pickup?.name || "Origin"}</span>{task.return_destination?.address ? ` · ${task.return_destination.address}` : ""}</p>
+                        {task.failed_dropoff?.failure_reason && <p className="mt-1 text-[11px] text-rose-700">Delivery exception: {task.failed_dropoff.failure_reason}</p>}
+                        {task.missing_parcel_ids?.length > 0 && <p className="mt-1 text-[11px] font-semibold text-rose-700">Missing parcels ({task.missing_parcel_ids.length}): {task.missing_parcel_ids.join(", ")}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {selectedTrip.outcome_summary && (
+                  <div className="grid gap-2 text-[11px] text-slate-700 sm:grid-cols-2">
+                    {selectedTrip.outcome_summary.cancellation_reason && (
+                      <div className="rounded-xl border border-rose-200 bg-white p-3">
+                        <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-rose-700"><Ban className="h-3.5 w-3.5" /> Pre-pickup cancellation</p>
+                        <p className="mt-1 font-semibold text-slate-900">{selectedTrip.outcome_summary.cancellation_reason}</p>
+                        {selectedTrip.outcome_summary.cancelled_at && <p className="mt-0.5 text-[10px] text-slate-500">{formatDate(selectedTrip.outcome_summary.cancelled_at)}</p>}
+                      </div>
+                    )}
+                    {selectedTrip.outcome_summary.delivery_issue_reason && (
+                      <div className="rounded-xl border border-amber-200 bg-white p-3">
+                        <p className="text-[10px] font-bold uppercase text-amber-700">Delivery failure reason</p>
+                        <p className="mt-1 font-semibold text-slate-900">{selectedTrip.outcome_summary.delivery_issue_reason}</p>
+                      </div>
+                    )}
+                    {(selectedTrip.outcome_summary.return_receiver_name || selectedTrip.outcome_summary.return_proof_url || selectedTrip.outcome_summary.return_scan_result || selectedTrip.outcome_summary.scan_fallback_reason) && (
+                      <div className="rounded-xl border border-sky-200 bg-white p-3 sm:col-span-2">
+                        <p className="text-[10px] font-bold uppercase text-sky-700">Verified return handover evidence</p>
+                        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                          {selectedTrip.outcome_summary.return_receiver_name && <span>Received by: <strong>{selectedTrip.outcome_summary.return_receiver_name}</strong></span>}
+                          {selectedTrip.outcome_summary.return_scan_result && <span>Scan verification: <strong>{selectedTrip.outcome_summary.return_scan_result}</strong></span>}
+                          {selectedTrip.outcome_summary.scan_fallback_reason && <span>Controlled fallback: <strong>{selectedTrip.outcome_summary.scan_fallback_reason}</strong></span>}
+                          {selectedTrip.outcome_summary.returned_at && <span>Confirmed at: <strong>{formatDate(selectedTrip.outcome_summary.returned_at)}</strong></span>}
+                          {selectedTrip.outcome_summary.return_proof_url && <a href={selectedTrip.outcome_summary.return_proof_url} target="_blank" rel="noreferrer" className="font-bold text-rose-700 underline">View return photo</a>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {selectedTrip.events && selectedTrip.events.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase text-slate-500">Timeline</p>
+                    {selectedTrip.events.slice(-6).map((evt, idx) => (
+                      <div key={`evt-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px]">
+                        <span className="font-semibold text-slate-800">{evt.status}{evt.remarks ? ` · ${stripStopMeta(evt.remarks)}` : ""}</span>
+                        {evt.created_at && <span className="text-[10px] text-slate-400">{formatDate(evt.created_at)}</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             <section><div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-bold text-slate-800">Parcel manifest</h3><span className="text-[10px] text-slate-400">{selectedTripParcels.length} records</span></div>{selectedTripParcels.length ? <div className="grid gap-2 sm:grid-cols-2">{selectedTripParcels.map((parcel) => <article key={parcel.id} className="min-w-0 rounded-xl border border-slate-100 bg-white p-3"><div className="flex items-start justify-between gap-2"><p className="truncate font-mono text-[10px] font-bold text-rose-700">{text(parcel, "trackingNumber", "tracking_number") || parcel.id}</p><span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-semibold text-slate-600">{String(parcel.status || "Unknown").replace(/[_-]+/g, " ")}</span></div><p className="mt-1 text-[10px] text-slate-700">{text(parcel, "recipientName", "recipient_name") || "Recipient not recorded"}</p><p className="mt-1 line-clamp-2 text-[10px] text-slate-500">{text(parcel, "destinationAddress", "delivery_address", "destination") || "Delivery address not recorded"}</p><p className="mt-1 text-[9px] text-slate-400">{Number(parcel.weightKg ?? parcel.weight_kg) || 0} kg</p></article>)}</div> : <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-[10px] text-slate-500">No linked parcel records were returned for this dispatch.</p>}</section>
 

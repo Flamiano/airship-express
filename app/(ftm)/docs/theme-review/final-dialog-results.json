@@ -1,0 +1,31 @@
+{
+  "at": "2026-12-16T01:04:06.846Z",
+  "role": "admin",
+  "results": [
+    {
+      "route": "/vrds/bookings",
+      "status": 200,
+      "path": "/vrds/bookings",
+      "desktop": {
+        "width": 1440,
+        "scroll": 1440,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Booking Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "mobile": {
+        "width": 390,
+        "scroll": 390,
+        "background": "rgb(235, 240, 247)",
+        "heading": "Booking Management",
+        "main": true,
+        "navbar": true,
+        "leaflet": false
+      },
+      "pass": true
+    }
+  ],
+  "errors": []
+}

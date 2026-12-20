@@ -3,6 +3,8 @@ import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
 import { normalizeTrip, updateRemoteParcelStatus } from "../../../../lib/server/ftmTrips";
+import { syncTransportRequestFromTrip } from "../../../../lib/server/ftmIncomingTransport";
+import { syncFreightStatusFromTrip } from "../../../../lib/server/ftmFreightIntegration";
 
 export const dynamic = "force-dynamic";
 
@@ -62,5 +64,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parcels = createFtmOwnedParcelClient();
     if (parcels) await parcels.from("parcels").update({ status: "picked_up" }).in("id", body.picked_up_parcel_ids);
   }
-  return NextResponse.json(normalizeTrip(data));
+  let supplyChainSync: Awaited<ReturnType<typeof syncTransportRequestFromTrip>> | null = null;
+  if (trip.booking_id) {
+    supplyChainSync = await syncTransportRequestFromTrip(context, String(trip.booking_id), "pickup", {
+      scStatus: "On the Way",
+      remarks: "Driver confirmed pickup with proof",
+    });
+  }
+  const freightSync = await syncFreightStatusFromTrip(
+    context.serviceClient,
+    {
+      bookingId: trip.booking_id ? String(trip.booking_id) : null,
+      tripId: id,
+      routePlanId: trip.route_plan_id ? String(trip.route_plan_id) : null,
+      parcelIds: Array.isArray(body.picked_up_parcel_ids) ? body.picked_up_parcel_ids : [],
+    },
+    {
+      eventType: "picked_up",
+      occurredAt: now,
+      proofOfDeliveryUrl: body.proof_url,
+      remarks: "Driver confirmed pickup with proof",
+      tripId: id,
+    },
+  );
+  return NextResponse.json({
+    ...normalizeTrip(data),
+    ...(supplyChainSync?.synced ? { supply_chain_sync: supplyChainSync } : {}),
+    ...(freightSync.matched > 0 ? { freight_sync: freightSync } : {}),
+  });
 }

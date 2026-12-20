@@ -1,8 +1,10 @@
+import { buildActiveTripMapState } from "../../lib/activeTripMap";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { buildTripPayload, isInTransitStatus, normalizeTrip, normalizeTripStop, notifyDriverTripAssigned, persistTripStops, updateRemoteParcelStatus, updateTripResources, validateTripAssignment } from "../../lib/server/ftmTrips";
+import { deriveTripWorkflowState } from "../../lib/tripWorkflow";
 import { isRoutePlanSchemaUnavailable, normalizeRoutePlan } from "../../lib/server/ftmRoutePlans";
 import { belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from "../../lib/server/ftmCourier";
 
@@ -84,10 +86,10 @@ export async function GET(request: Request) {
   const driverIds = [...new Set(tripRows.map((trip) => trip.driver_id).filter(Boolean).map(String))];
   const [bookingsResult, stopsResult, routePlansResult, routePlansByTripResult, eventsResult, proofResult, vehiclesResult, driversResult, bookingAssignmentsResult] = await Promise.all([
     bookingIds.length ? context.serviceClient.from("bookings").select("*").in("id", bookingIds) : Promise.resolve({ data: [], error: null }),
-    !light && tripRows.length ? context.serviceClient.from("trip_stops").select("trip_id,sequence,name,latitude,longitude,status").in("trip_id", tripRows.map((trip) => trip.id)) : Promise.resolve({ data: [], error: null }),
+    tripRows.length ? context.serviceClient.from("trip_stops").select("*").in("trip_id", tripRows.map((trip) => trip.id)) : Promise.resolve({ data: [], error: null }),
     routePlanIds.length ? context.serviceClient.from("route_plans").select("*").in("id", routePlanIds) : Promise.resolve({ data: [], error: null }),
     tripIds.length ? context.serviceClient.from("route_plans").select("*").in("trip_id", tripIds) : Promise.resolve({ data: [], error: null }),
-    !light && tripRows.length ? context.serviceClient.from("trip_events").select("*").in("trip_id", tripRows.map((trip) => trip.id)).order("created_at", { ascending: true }) : Promise.resolve({ data: [], error: null }),
+    tripRows.length ? context.serviceClient.from("trip_events").select("*").in("trip_id", tripRows.map((trip) => trip.id)).order("created_at", { ascending: true }) : Promise.resolve({ data: [], error: null }),
     tripRows.length && (!light || includePerformanceTimestamps)
       ? includePerformanceTimestamps
         ? context.serviceClient.from("proof_of_delivery").select("trip_id,delivered_at").in("trip_id", tripRows.map((trip) => trip.id))
@@ -95,8 +97,17 @@ export async function GET(request: Request) {
       : Promise.resolve({ data: [], error: null }),
     vehicleIds.length ? context.serviceClient.from("vehicles").select("id,courier_id").in("id", vehicleIds) : Promise.resolve({ data: [], error: null }),
     driverIds.length ? context.serviceClient.from("users").select("id,courier_id,role").in("id", driverIds) : Promise.resolve({ data: [], error: null }),
-    bookingIds.length ? context.serviceClient.from("booking_assignments").select("booking_id,driver_id,vehicle_id,route_plan_id").in("booking_id", bookingIds) : Promise.resolve({ data: [], error: null }),
+    bookingIds.length ? context.serviceClient.from("booking_assignments").select("booking_id,driver_id,vehicle_id,route_plan_id,status").in("booking_id", bookingIds) : Promise.resolve({ data: [], error: null }),
   ]);
+  // Legacy trips can store their resource IDs only on the official assignment.
+  const extraVehicleIds = [...new Set((bookingAssignmentsResult.data || []).map((row) => row.vehicle_id).filter((id) => id && !vehicleIds.includes(String(id))))];
+  const extraDriverIds = [...new Set((bookingAssignmentsResult.data || []).map((row) => row.driver_id).filter((id) => id && !driverIds.includes(String(id))))];
+  const [extraVehicles, extraDrivers] = await Promise.all([
+    extraVehicleIds.length ? context.serviceClient.from("vehicles").select("id,courier_id").in("id", extraVehicleIds) : Promise.resolve({ data: [], error: null }),
+    extraDriverIds.length ? context.serviceClient.from("users").select("id,courier_id,role").in("id", extraDriverIds) : Promise.resolve({ data: [], error: null }),
+  ]);
+  vehiclesResult.data = [...(vehiclesResult.data || []), ...(extraVehicles.data || [])];
+  driversResult.data = [...(driversResult.data || []), ...(extraDrivers.data || [])];
   const routePlanError = [routePlansResult.error, routePlansByTripResult.error]
     .find((candidate) => candidate && !isMissingRoutePlanTripLinkColumn(candidate));
   if (routePlanError && !isRoutePlanSchemaUnavailable(routePlanError)) {
@@ -173,8 +184,52 @@ export async function GET(request: Request) {
       || routePlansByTripId.get(String(trip.id));
     const assignment = trip.booking_id ? assignmentByBookingId.get(String(trip.booking_id)) : null;
     const tripStops = (stops.get(String(trip.id)) || []).sort((left, right) => left.sequence - right.sequence);
+    const eventList = eventsByTrip.get(String(trip.id)) || [];
+    const metaBySeq = new Map<number, Record<string, unknown>>();
+    for (const ev of eventList) {
+      const match = String(ev.remarks || "").match(/\[stop_meta:(\{.*\})\]/i);
+      if (!match) continue;
+      try {
+        const parsed = JSON.parse(match[1]) as Record<string, unknown>;
+        const seq = Number(parsed.stop_sequence);
+        if (Number.isFinite(seq)) metaBySeq.set(seq, { ...(metaBySeq.get(seq) || {}), ...parsed });
+      } catch {
+        // ignore malformed stop meta
+      }
+    }
+    const enrichedTripStops = tripStops.map((s) => {
+      const meta = metaBySeq.get(Number(s.sequence)) || {};
+      return { ...s, ...meta };
+    });
     const routeStops = Array.isArray(routePlan?.deliveryDestinations) ? routePlan.deliveryDestinations : [];
-    const resolvedStops = (tripStops.length ? tripStops : routeStops).map(normalizeTripStop).filter(Boolean);
+    const resolvedStops = (enrichedTripStops.length ? enrichedTripStops : routeStops)
+      .map((s) => {
+        const base = normalizeTripStop(s as Record<string, unknown>);
+        if (!base) return null;
+        const rec = s as Record<string, unknown>;
+        return {
+          ...rec,
+          ...base,
+          sequence: rec.sequence != null ? Number(rec.sequence) : undefined,
+          stop_type: rec.stop_type ? String(rec.stop_type) : undefined,
+          parcel_ids: Array.isArray(rec.parcel_ids) ? rec.parcel_ids.map(String) : undefined,
+          failure_reason: rec.failure_reason != null ? String(rec.failure_reason) : undefined,
+          issue_type: rec.issue_type != null ? String(rec.issue_type) : undefined,
+          distance_from_stop_km: rec.distance_from_stop_km != null ? Number(rec.distance_from_stop_km) : undefined,
+          skip_reason: rec.skip_reason != null ? String(rec.skip_reason) : undefined,
+          receiver_name: rec.receiver_name != null ? String(rec.receiver_name) : undefined,
+          proof_url: rec.proof_url != null ? String(rec.proof_url) : undefined,
+          signature_url: rec.signature_url != null ? String(rec.signature_url) : undefined,
+          arrived_at: rec.arrived_at != null ? String(rec.arrived_at) : undefined,
+          completed_at: rec.completed_at != null ? String(rec.completed_at) : undefined,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    const workflow = deriveTripWorkflowState(
+      trip,
+      resolvedStops as unknown as Parameters<typeof deriveTripWorkflowState>[1],
+      eventList
+    );
     const routeDetails = routePlan?.routeDetails && typeof routePlan.routeDetails === "object"
       ? routePlan.routeDetails as Record<string, unknown>
       : {};
@@ -205,9 +260,22 @@ export async function GET(request: Request) {
       to_latitude: trip.to_latitude ?? booking?.dropoff_latitude,
       to_longitude: trip.to_longitude ?? booking?.dropoff_longitude,
       load_kg: trip.load_kg ?? booking?.cargo_weight,
-      stops: resolvedStops,
-      routePlanStops: resolvedStops,
-      events: eventsByTrip.get(String(trip.id)) || [],
+      ...buildActiveTripMapState(trip, workflow,
+        vehiclesResult.data?.find((row) => String(row.id) === String(trip.vehicle_id || assignment?.vehicle_id)),
+        driversResult.data?.find((row) => String(row.id) === String(trip.driver_id || assignment?.driver_id)),
+        assignment, routePlan),
+      stops: workflow.stops,
+      active_stops: workflow.active_stops,
+      routePlanStops: workflow.stops,
+      active_return_tasks: workflow.active_return_tasks,
+      archived_stops: workflow.archived_stops,
+      trip_history: workflow.trip_history,
+      outcome_summary: workflow.outcome_summary,
+      display_status: workflow.display_status,
+      is_active_trip: workflow.is_active_trip,
+      has_active_returns: workflow.has_active_returns,
+      current_stop: workflow.current_stop,
+      events: eventList,
       proof_of_delivery: proofByTrip.get(String(trip.id)) || null,
       proofOfDelivery: proofByTrip.get(String(trip.id)) || null,
     });

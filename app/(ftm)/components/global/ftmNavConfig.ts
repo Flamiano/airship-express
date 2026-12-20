@@ -41,11 +41,11 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
         icon: "local_shipping",
         children: [
           { label: "Dashboard", path: "/vrds/dashboard", description: "Live dispatch overview." },
-          { label: "Parcels", path: "/vrds/parcels", description: "Receive and group parcels." },
-          { label: "Bookings", path: "/vrds/bookings", description: "Assign and confirm dispatches." },
-          { label: "Active Deliveries", path: "/vrds/missions", description: "Track active deliveries." },
+          { label: "Supply Operations", path: "/vrds/supply-operations", description: "Review department delivery requests, organize deliveries, and manage supply manifests." },
+          { label: "Parcel Operations", path: "/vrds/parcels", description: "Review parcel delivery requests, organize parcel shipments, and plan delivery routes." },
+          { label: "Active Deliveries", path: "/vrds/missions", description: "Assign drivers and vehicles to planned routes and track active deliveries." },
+          { label: "Branches & Locations", path: "/vrds/branches", description: "Manage centralized branches, buildings, floors, and GPS coordinates." },
           { label: "History", path: "/vrds/history", description: "Review completed deliveries." },
-          { label: "Supply Operations", path: "/vrds/supply-operations", description: "Manage company-supply trip manifests and fulfillment." },
         ],
       },
     ],
@@ -64,7 +64,7 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
           { label: "Inventory", path: "/fvm/inventory", description: "Browse vehicles and assets." },
           { label: "Analytics", path: "/fvm/analytics", description: "Inspect fleet analytics." },
           { label: "Maintenance", path: "/fvm/maintenance", description: "Manage service schedules." },
-          { label: "Supply Management", path: "/fvm/supplies", description: "Manage warehouse stock, suppliers, storage, and inventory value." },
+          { label: "Supply Management", path: "/fvm/supplies", description: "Request supplies from Supply Chain and track FTM supply requests and delivery status." },
         ],
       },
       {
@@ -74,7 +74,7 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
         icon: "group",
         children: [
           { label: "Overview", path: "/driver/overview", description: "Monitor driver performance." },
-          { label: "Performance", path: "/driver/performance", description: "Inspect efficiency and trends." },
+          { label: "Performance", path: "/driver/performance", description: "Monitor operational delivery performance, POD-verified completions, workload, and trends." },
           { label: "Safety Scores", path: "/driver/safety", description: "Review safety signals." },
           { label: "Leaderboard", path: "/driver/leaderboard", description: "Compare driver rankings." },
         ],

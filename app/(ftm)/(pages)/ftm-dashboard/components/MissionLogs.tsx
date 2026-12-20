@@ -1,10 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Activity, AlertTriangle, Building2, CheckCircle2, Clock3, MapPin, Package, Search, UserRound } from "lucide-react";
+import { Activity, AlertTriangle, Ban, Building2, CheckCircle2, Clock3, MapPin, Package, RotateCcw, Search, UserRound } from "lucide-react";
+import {
+  getTripDisplayStatus,
+  isTripActiveWorkflow,
+  isTripCancelledWorkflow,
+  isTripCompletedWorkflow,
+  isTripReturnedWorkflow,
+  isTripReturningWorkflow,
+  stripStopMeta,
+  tripStatusBadgeClass,
+} from "../../../lib/tripWorkflow";
 import type { DashboardTrip } from "../page";
 
-type ActivityFilter = "all" | "active" | "completed" | "delayed";
+type ActivityFilter = "all" | "active" | "returning" | "completed" | "returned" | "cancelled" | "delayed";
 type TransportPurpose = "business_parcel" | "company_supply" | "unknown";
 
 function tripPurpose(trip: DashboardTrip): TransportPurpose {
@@ -48,12 +58,22 @@ function tripTimestamp(trip: DashboardTrip) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function matchesFilter(status: string, filter: ActivityFilter) {
+function matchesFilter(trip: DashboardTrip, filter: ActivityFilter) {
   if (filter === "all") return true;
-  if (filter === "completed") return /complete|deliver|arrived|finished/i.test(status);
-  if (filter === "delayed") return /delay|issue|failed|late|exception|critical/i.test(status);
-  return /active|progress|transit|assigned|pickup|pending|dispatch|en route|scheduled/i.test(status)
-    && !/complete|deliver|delay|failed|late|exception/i.test(status);
+  if (filter === "returning") return isTripReturningWorkflow(trip);
+  if (filter === "returned") return isTripReturnedWorkflow(trip);
+  if (filter === "cancelled") return isTripCancelledWorkflow(trip);
+  if (filter === "completed") return isTripCompletedWorkflow(trip);
+  if (filter === "delayed") {
+    return (
+      !isTripReturningWorkflow(trip)
+      && !isTripReturnedWorkflow(trip)
+      && !isTripCancelledWorkflow(trip)
+      && !isTripCompletedWorkflow(trip)
+      && /delay|issue|failed|late|exception|critical/i.test(getTripDisplayStatus(trip))
+    );
+  }
+  return isTripActiveWorkflow(trip);
 }
 
 function formatDate(value: string | null | undefined, style: "short" | "medium" = "medium") {
@@ -95,15 +115,18 @@ export default function MissionLogs({ trips, routePlans = [] }: { trips: Dashboa
   )), [trips]);
   const counts = useMemo(() => ({
     all: assignedTrips.length,
-    active: assignedTrips.filter((trip) => matchesFilter(String(trip.status || ""), "active")).length,
-    completed: assignedTrips.filter((trip) => matchesFilter(String(trip.status || ""), "completed")).length,
-    delayed: assignedTrips.filter((trip) => matchesFilter(String(trip.status || ""), "delayed")).length,
+    active: assignedTrips.filter((trip) => matchesFilter(trip, "active")).length,
+    returning: assignedTrips.filter((trip) => matchesFilter(trip, "returning")).length,
+    completed: assignedTrips.filter((trip) => matchesFilter(trip, "completed")).length,
+    returned: assignedTrips.filter((trip) => matchesFilter(trip, "returned")).length,
+    cancelled: assignedTrips.filter((trip) => matchesFilter(trip, "cancelled")).length,
+    delayed: assignedTrips.filter((trip) => matchesFilter(trip, "delayed")).length,
   }), [assignedTrips]);
 
   const filteredTrips = useMemo(() => {
     const term = query.trim().toLowerCase();
     return assignedTrips
-      .filter((trip) => matchesFilter(String(trip.status || ""), filter))
+      .filter((trip) => matchesFilter(trip, filter))
       .filter((trip) => !term || [
         trip.id,
         trip.route_name,
@@ -111,6 +134,7 @@ export default function MissionLogs({ trips, routePlans = [] }: { trips: Dashboa
         trip.routePlan?.name,
         trip.routePlan?.route_name,
         tripPurpose(trip) === "company_supply" ? "Company Supply supply" : tripPurpose(trip) === "business_parcel" ? "Business Parcel parcel" : "",
+        getTripDisplayStatus(trip),
         trip.status,
         trip.driverName,
         trip.driver,
@@ -118,7 +142,7 @@ export default function MissionLogs({ trips, routePlans = [] }: { trips: Dashboa
         trip.toLocation,
         trip.pickup_location,
         trip.destination_location,
-        ...(trip.events || []).flatMap((event) => [event.status, event.remarks]),
+        ...(trip.events || []).flatMap((event) => [event.status, stripStopMeta(event.remarks)]),
       ].some((value) => String(value || "").toLowerCase().includes(term)))
       .sort((a, b) => (tripTimestamp(b)?.getTime() || 0) - (tripTimestamp(a)?.getTime() || 0));
   }, [assignedTrips, filter, query]);
@@ -138,11 +162,14 @@ export default function MissionLogs({ trips, routePlans = [] }: { trips: Dashboa
           </label>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
           {([
             { id: "all", label: "All trips", count: counts.all, icon: Activity },
             { id: "active", label: "In progress", count: counts.active, icon: Clock3 },
+            { id: "returning", label: "Returning", count: counts.returning, icon: RotateCcw },
             { id: "completed", label: "Completed", count: counts.completed, icon: CheckCircle2 },
+            { id: "returned", label: "Returned", count: counts.returned, icon: RotateCcw },
+            { id: "cancelled", label: "Cancelled", count: counts.cancelled, icon: Ban },
             { id: "delayed", label: "Needs attention", count: counts.delayed, icon: AlertTriangle },
           ] as const).map((item) => {
             const Icon = item.icon;
@@ -163,9 +190,12 @@ export default function MissionLogs({ trips, routePlans = [] }: { trips: Dashboa
       {filteredTrips.length ? (
         <ol className="space-y-3">
           {filteredTrips.map((trip, index) => {
-            const status = String(trip.status || "Status unavailable");
-            const delayed = /delay|issue|failed|late|exception|critical/i.test(status);
-            const completed = /complete|deliver|arrived|finished/i.test(status);
+            const status = getTripDisplayStatus(trip);
+            const returning = isTripReturningWorkflow(trip);
+            const returned = isTripReturnedWorkflow(trip);
+            const cancelled = isTripCancelledWorkflow(trip);
+            const completed = isTripCompletedWorkflow(trip);
+            const delayed = !returning && !returned && !cancelled && !completed && /delay|issue|failed|late|exception|critical/i.test(status);
             const timestamp = tripTimestamp(trip);
             const events = [...(trip.events || [])].sort((a, b) => (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0));
             const routePlan = trip.routePlan || trip.route_plan;
@@ -181,14 +211,23 @@ export default function MissionLogs({ trips, routePlans = [] }: { trips: Dashboa
             ].map((value) => String(value || "").trim()).find(Boolean);
             const origin = trip.fromLocation || trip.pickup_location || "Origin unavailable";
             const destination = trip.toLocation || trip.destination_location || "Destination unavailable";
-            const statusClass = delayed ? "border-rose-100 bg-rose-50 text-rose-700" : completed ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-pink-100 bg-pink-50 text-[#a30040]";
-            const StatusIcon = delayed ? AlertTriangle : completed ? CheckCircle2 : Clock3;
+            const statusClass = tripStatusBadgeClass(status);
+            const StatusIcon = returned || returning ? RotateCcw : cancelled ? Ban : delayed ? AlertTriangle : completed ? CheckCircle2 : Clock3;
+            const iconSurfaceClass = returning
+              ? "bg-amber-50 text-amber-600"
+              : returned
+              ? "bg-sky-50 text-sky-600"
+              : cancelled || delayed
+              ? "bg-rose-50 text-rose-600"
+              : completed
+              ? "bg-emerald-50 text-emerald-600"
+              : "bg-pink-50 text-[#b80049]";
 
             return (
               <li key={trip.id || index} className="relative">
                 <span aria-hidden="true" className="absolute bottom-[-13px] left-[19px] top-10 w-px bg-pink-100 last:hidden" />
                 <article className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] gap-3 rounded-2xl border border-pink-100/90 bg-white p-3.5 shadow-[0_4px_14px_rgba(81,16,48,0.04)] transition hover:border-pink-200 hover:shadow-[0_8px_20px_rgba(81,16,48,0.07)] sm:grid-cols-[44px_minmax(0,1fr)] sm:gap-4 sm:p-4">
-                  <div className={`grid h-10 w-10 place-items-center rounded-xl ${delayed ? "bg-rose-50 text-rose-600" : completed ? "bg-emerald-50 text-emerald-600" : "bg-pink-50 text-[#b80049]"}`}>
+                  <div className={`grid h-10 w-10 place-items-center rounded-xl ${iconSurfaceClass}`}>
                     <StatusIcon size={18} aria-hidden="true" />
                   </div>
 
@@ -228,17 +267,50 @@ export default function MissionLogs({ trips, routePlans = [] }: { trips: Dashboa
                       {(trip.proof_of_delivery?.receiver_name || trip.proofOfDelivery?.receiver_name) && <span>Received by {trip.proof_of_delivery?.receiver_name || trip.proofOfDelivery?.receiver_name}</span>}
                     </div>
 
+                    {(trip.outcome_summary || (trip.active_return_tasks && trip.active_return_tasks.length > 0)) && (
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                        {(trip.active_return_tasks?.length ?? 0) > 0 && (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
+                            {trip.active_return_tasks?.length} returning to origin
+                          </span>
+                        )}
+                        {(trip.outcome_summary?.returned_parcel_ids?.length ?? 0) > 0 && (
+                          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 font-semibold text-sky-700">
+                            {trip.outcome_summary?.returned_parcel_ids.length} returned
+                          </span>
+                        )}
+                        {(trip.outcome_summary?.missing_parcel_ids?.length ?? 0) > 0 && (
+                          <span className="rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 font-semibold text-rose-800">
+                            {trip.outcome_summary?.missing_parcel_ids.length} missing
+                          </span>
+                        )}
+                        {trip.outcome_summary?.cancellation_reason && (
+                          <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">
+                            Cancelled: {trip.outcome_summary.cancellation_reason}
+                          </span>
+                        )}
+                        {!trip.outcome_summary?.cancellation_reason && trip.outcome_summary?.delivery_issue_reason && (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
+                            Issue: {trip.outcome_summary.delivery_issue_reason}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {events.length > 0 && (
                       <div className="mt-2.5 border-t border-slate-100 pt-2.5">
                         <p className="mb-2 text-[9px] font-bold uppercase tracking-[.12em] text-slate-400">Latest updates</p>
                         <div className="space-y-2">
-                          {events.map((event, eventIndex) => (
-                            <div key={`${trip.id || index}-event-${eventIndex}`} className="grid grid-cols-[7px_minmax(0,1fr)_auto] items-start gap-2 text-[11px]">
-                              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#d10b5c]" />
-                              <div className="min-w-0"><p className="font-semibold text-slate-700">{event.status || "Trip update"}</p>{event.remarks && <p className="mt-0.5 break-words leading-4 text-slate-500">{event.remarks}</p>}</div>
-                              {event.created_at && <time className="text-[10px] text-slate-400">{formatDate(event.created_at, "short")}</time>}
-                            </div>
-                          ))}
+                          {events.map((event, eventIndex) => {
+                            const cleanRemarks = stripStopMeta(event.remarks);
+                            return (
+                              <div key={`${trip.id || index}-event-${eventIndex}`} className="grid grid-cols-[7px_minmax(0,1fr)_auto] items-start gap-2 text-[11px]">
+                                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#d10b5c]" />
+                                <div className="min-w-0"><p className="font-semibold text-slate-700">{event.status || "Trip update"}</p>{cleanRemarks && <p className="mt-0.5 break-words leading-4 text-slate-500">{cleanRemarks}</p>}</div>
+                                {event.created_at && <time className="text-[10px] text-slate-400">{formatDate(event.created_at, "short")}</time>}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     )}

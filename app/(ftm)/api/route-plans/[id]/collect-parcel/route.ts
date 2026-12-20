@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hasPermission } from "../../../../lib/permissions";
 import { authenticateFtmRequest } from "../../../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../../../lib/server/ftmSupabase";
+import { syncFreightStatusForParcels } from "../../../../lib/server/ftmFreightIntegration";
 import { FTM_PARCELS_SCHEMA_SETUP, isParcelPickupOnRoute, isParcelTableError } from "../../../../lib/server/ftmParcels";
 import {
   isParcelAlreadyCollected,
@@ -74,5 +75,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: `Unable to record parcel collection: ${updateError.message}` }, { status: 500 });
   }
   if (!updated) return NextResponse.json({ error: "This parcel was collected or reassigned by another user." }, { status: 409 });
-  return NextResponse.json({ parcel: updated, collected_at: collectedAt });
+  const freightSync = await syncFreightStatusForParcels(context.serviceClient, [parcelId], {
+    eventType: "picked_up",
+    routePlanId: String(route.id),
+    occurredAt: collectedAt,
+    remarks: "Parcel collected on route",
+  });
+  return NextResponse.json({ parcel: updated, collected_at: collectedAt, ...(freightSync.matched > 0 ? { freight_sync: freightSync } : {}) });
 }

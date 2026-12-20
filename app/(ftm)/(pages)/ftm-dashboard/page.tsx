@@ -15,7 +15,16 @@ import MissionLogs from "./components/MissionLogs";
 import ResourceData from "./components/ResourceData";
 import SensorHub from "./components/SensorHub";
 import MapSection from "./components/MapSection";
-import { isCompletedTripStatus, isOperationalTrip } from "../../lib/parcelTypes";
+import {
+  getTripDisplayStatus,
+  isTripActiveWorkflow,
+  isTripCancelledWorkflow,
+  isTripCompletedWorkflow,
+  isTripReturnedWorkflow,
+  isTripReturningWorkflow,
+  type TripOutcomeSummary,
+  type WorkflowReturnTask,
+} from "../../lib/tripWorkflow";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -41,6 +50,11 @@ export type DashboardVehicle = {
   vehicleType?: string | null;
   vehicle_type?: string | null;
   status?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
+  active_return_tasks?: WorkflowReturnTask[] | null;
+  outcome_summary?: TripOutcomeSummary | null;
   availability?: string | null;
   driver_id?: string | null;
   driver?: string | null;
@@ -60,6 +74,11 @@ export type DashboardTrip = {
   route_name?: string | null;
   routeName?: string | null;
   status?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
+  active_return_tasks?: WorkflowReturnTask[] | null;
+  outcome_summary?: TripOutcomeSummary | null;
   transport_purpose?: string | null;
   purpose?: string | null;
   bookings?: { transport_purpose?: string | null; purpose?: string | null; cargo_description?: string | null; parcel_ids?: unknown[] | null } | null;
@@ -92,6 +111,11 @@ export type DashboardTrip = {
     latitude?: number | null;
     longitude?: number | null;
     status?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
+  active_return_tasks?: WorkflowReturnTask[] | null;
+  outcome_summary?: TripOutcomeSummary | null;
   }> | null;
   routePlanStops?: Array<{
     id?: string | null;
@@ -102,6 +126,11 @@ export type DashboardTrip = {
     latitude?: number | null;
     longitude?: number | null;
     status?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
+  active_return_tasks?: WorkflowReturnTask[] | null;
+  outcome_summary?: TripOutcomeSummary | null;
   }> | null;
   loadKg?: number | null;
   updatedAt?: string | null;
@@ -215,6 +244,11 @@ type DashboardFuelLog = {
 export type DashboardBooking = {
   id?: string;
   status?: string | null;
+  display_status?: string | null;
+  is_active_trip?: boolean | null;
+  has_active_returns?: boolean | null;
+  active_return_tasks?: WorkflowReturnTask[] | null;
+  outcome_summary?: TripOutcomeSummary | null;
   created_at?: string | null;
   pickup_location?: string | null;
   dropoff_location?: string | null;
@@ -413,9 +447,15 @@ const calculateDriverPerformanceData = (trips: DashboardTrip[], drivers: Dashboa
     const key = driverId ? String(driverId) : displayName.toLowerCase();
     const entry = performance.get(key) || { driver: displayName, completed: 0, delayed: 0, active: 0 };
     const status = String(trip.status ?? "").toLowerCase();
-    if (isCompletedTripStatus(status)) entry.completed += 1;
-    else if (/delayed|late|exception|issue|critical|failed/.test(status)) entry.delayed += 1;
-    else if (isOperationalTrip({ status })) entry.active += 1;
+    if (isTripCompletedWorkflow(trip)) entry.completed += 1;
+    else if (
+      !isTripCancelledWorkflow(trip)
+      && !isTripReturnedWorkflow(trip)
+      && !isTripReturningWorkflow(trip)
+      && /delayed|late|exception|issue|critical|failed/.test(status)
+    ) {
+      entry.delayed += 1;
+    } else if (isTripActiveWorkflow(trip)) entry.active += 1;
     else return;
     performance.set(key, entry);
   });
@@ -633,7 +673,7 @@ export default function Home() {
   const uniqueTrips = Array.from(new Map(snapshot.trips
     .filter((trip) => trip.id)
     .map((trip) => [String(trip.id), trip])).values());
-  const activeTrips = uniqueTrips.filter((trip) => isOperationalTrip({ id: trip.id, status: trip.status }));
+  const activeTrips = uniqueTrips.filter((trip) => isTripActiveWorkflow(trip));
   const activeTripsCount = activeTrips.length;
   const fleetStatus = calculateFleetStatus(uniqueVehicles);
   const activeVehiclesCount = fleetStatus.parts.find((part) => part.label === "In use")?.count ?? 0;
@@ -642,7 +682,7 @@ export default function Home() {
   const totalBookingsCount = snapshot.bookings.length;
   const assignedDriverIds = new Set([
     ...uniqueVehicles.map((vehicle) => vehicle.driver_id).filter((id): id is string => Boolean(id)),
-    ...uniqueTrips.filter(isOperationalTrip).map((trip) => trip.driverId || trip.driver_id).filter((id): id is string => Boolean(id)),
+    ...uniqueTrips.filter((trip) => isTripActiveWorkflow(trip)).map((trip) => trip.driverId || trip.driver_id).filter((id): id is string => Boolean(id)),
   ].map(String));
   const driversAssignedCount = assignedDriverIds.size;
 
@@ -663,7 +703,7 @@ export default function Home() {
   const efficiencyFuelLiters = pairedFuelMeasurements.reduce((sum, measurement) => sum + (measurement.liters || 0), 0);
   const fleetEfficiency = efficiencyFuelLiters > 0 ? (efficiencyDistanceKm / efficiencyFuelLiters).toFixed(1) : "No data available";
   
-  const completedTripRows = uniqueTrips.filter((trip) => isCompletedTripStatus(trip.status));
+  const completedTripRows = uniqueTrips.filter((trip) => isTripCompletedWorkflow(trip));
   const completedTrips = completedTripRows.length;
   const validOnTimeOutcomes = completedTripRows.map(onTimeOutcome).filter((value): value is boolean => value !== null);
   const onTimeRate = validOnTimeOutcomes.length
@@ -721,11 +761,17 @@ export default function Home() {
   const availableVehiclesCount = fleetCount("Available");
   const vehiclesInUseCount = fleetCount("In use");
   const maintenanceVehiclesCount = fleetCount("Maintenance");
-  const delayedTripsCount = uniqueTrips.filter((trip) => /delay|late|exception|failed|issue/i.test(String(trip.status || ""))).length;
+  const delayedTripsCount = uniqueTrips.filter((trip) => (
+    !isTripCancelledWorkflow(trip)
+    && !isTripReturnedWorkflow(trip)
+    && !isTripReturningWorkflow(trip)
+    && !isTripCompletedWorkflow(trip)
+    && /delay|late|exception|failed|issue/i.test(getTripDisplayStatus(trip))
+  )).length;
   const dashboardKpis: Array<{ id: string; label: string; icon: string; value: string | number; note: string; href: string }> = [
     { id: "active-vehicles", label: "Active Vehicles", icon: "directions_car", value: metricValue(activeVehiclesCount), note: "In service", href: "/fvm/inventory" },
     { id: "in-transit", label: "Active Trips", icon: "alt_route", value: metricValue(activeTripsCount), note: "Currently in progress", href: "/vrds/missions" },
-    { id: "pending-bookings", label: "Pending Bookings", icon: "book_online", value: metricValue(pendingBookingsCount, "Bookings"), note: "Awaiting action", href: "/vrds/bookings" },
+    { id: "pending-bookings", label: "Pending Assignment", icon: "assignment", value: metricValue(pendingBookingsCount, "Dispatches"), note: "Awaiting driver & vehicle assignment", href: "/vrds/missions?tab=assignment" },
     { id: "on-time-rate", label: "On-Time Delivery Rate", icon: "trending_up", value: !snapshotLoaded ? "Loading" : onTimeRate == null ? "No data" : `${onTimeRate}%`, note: "Completed trips with recorded outcome", href: "/vrds/missions" },
     { id: "total-vehicles", label: "Total Vehicles", icon: "local_shipping", value: metricValue(totalVehiclesCount), note: "Registered fleet", href: "/fvm/inventory" },
     { id: "available-vehicles", label: "Available Vehicles", icon: "check_circle", value: metricValue(availableVehiclesCount), note: "Ready for dispatch", href: "/fvm/inventory" },
@@ -733,7 +779,7 @@ export default function Home() {
     { id: "vehicles-maintenance", label: "Vehicles Under Maintenance", icon: "build", value: metricValue(maintenanceVehiclesCount), note: "Service or repair status", href: "/fvm/maintenance" },
     { id: "completed-trips", label: "Completed Trips", icon: "task_alt", value: metricValue(completedTrips), note: "Completed or delivered", href: "/vrds/history" },
     { id: "delayed-trips", label: "Delayed Trips", icon: "schedule", value: metricValue(delayedTripsCount), note: "Marked delayed or exception", href: "/vrds/missions" },
-    { id: "total-bookings", label: "Total Bookings", icon: "receipt_long", value: metricValue(totalBookingsCount, "Bookings"), note: "All booking records", href: "/vrds/bookings" },
+    { id: "total-bookings", label: "Dispatch Records", icon: "receipt_long", value: metricValue(totalBookingsCount, "Dispatches"), note: "All planned dispatch records", href: "/vrds/missions?tab=assignment" },
     { id: "total-drivers", label: "Drivers Assigned", icon: "badge", value: metricValue(driversAssignedCount), note: "Distinct assigned drivers", href: "/driver/performance" },
     { id: "total-parcels", label: "Total Parcels", icon: "inventory_2", value: metricValue(totalParcelsCount, "Parcels"), note: "Parcel records", href: "/vrds/parcels" },
     { id: "fleet-utilization", label: "Fleet Utilization", icon: "donut_large", value: !snapshotLoaded ? "Loading" : !fleetStatus.classifiedTotal ? "No data" : `${fleetStatus.utilized}%`, note: "In-use share of vehicles with a known status", href: "/fvm/analytics" },
@@ -746,14 +792,14 @@ export default function Home() {
   ];
   const heroActions = [
     { label: "Plan Route", href: "/vrds/route-planning", icon: "route", primary: true },
-    { label: "Assign Booking", href: "/vrds/bookings", icon: "assignment", primary: false },
+    { label: "Assign Dispatch", href: "/vrds/missions?tab=assignment", icon: "assignment", primary: false },
     { label: "View Alerts", href: "/alerts", icon: "notifications", primary: false },
-  ].filter((action) => allowedNavPaths.includes(action.href));
+  ].filter((action) => allowedNavPaths.includes(action.href.split("?")[0]));
   return (
     <div className={`${dashboardMode === "focus" && dashboardView === "live-map" ? "h-dvh overflow-hidden" : "min-h-screen"} flex flex-col text-on-background font-sans w-full`}>
       <GlobalNavbar />
 
-      <main className={`ftm-dash-v1 w-full ${dashboardMode === "focus" && dashboardView === "live-map" ? "h-[calc(100dvh-120px)] min-h-0 p-2 md:h-[calc(100dvh-76px)] md:p-3" : "flex-1 space-y-5 px-4 pb-8 pt-1 sm:px-6 lg:px-8"}`}>
+      <main data-dashboard-view={dashboardView} data-dashboard-mode={dashboardMode} className={`ftm-dash-v1 w-full ${dashboardMode === "focus" && dashboardView === "live-map" ? "h-[calc(100dvh-120px)] min-h-0 p-2 md:h-[calc(100dvh-76px)] md:p-3" : "flex-1 space-y-5 px-4 pb-8 pt-1 sm:px-6 lg:px-8"}`}>
         {(dashboardMode === "scroll" || dashboardView === "overview") && (
           <div key="overview" className="dashboard-view-in space-y-3">
         {sourceErrors.length > 0 && <div role="status" className="ftm-data-warning"><span className="material-symbols-outlined" aria-hidden="true">warning</span><div className="min-w-0 flex-1"><p className="font-bold">Some dashboard data is unavailable</p><p className="mt-0.5 text-amber-800">{sourceErrors.join(" \u00B7 ")} {"\u00B7"} affected metrics may be incomplete.</p></div><button type="button" onClick={() => window.location.reload()} className="ftm-retry">Retry</button></div>}

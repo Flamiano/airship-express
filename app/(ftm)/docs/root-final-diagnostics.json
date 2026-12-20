@@ -1,0 +1,3698 @@
+[
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 25,
+    "code": 2344,
+    "message": "Type 'Route' does not satisfy the constraint 'LayoutRoutes'.\n  Type 'import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/.next/dev/types/routes\").LayoutRoutes' is not assignable to type 'import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/.next/types/routes\").LayoutRoutes'.\n    Type '\"/web/app/cost\"' is not assignable to type 'LayoutRoutes'."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 25,
+    "code": 2344,
+    "message": "Type 'Route' does not satisfy the constraint 'LayoutRoutes'.\n  Type 'import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/.next/dev/types/routes\").LayoutRoutes' is not assignable to type 'import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/.next/types/routes\").LayoutRoutes'.\n    Type '\"/web/app/cost\"' is not assignable to type 'LayoutRoutes'."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 440,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/account/profile/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 449,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/account/settings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 458,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/alerts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 467,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/auth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 476,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/bookings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 485,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/cost/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 494,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 503,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/driver/leaderboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 512,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/driver/overview/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 521,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/driver/performance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 530,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/driver/safety/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 539,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/ftmAuth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 548,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/consumption/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 557,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/destination-gallery/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 566,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/efficiency/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 575,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 584,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/parcel-history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 593,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/photo-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 602,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/proof-pickup/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 611,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/receipts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 620,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fuel/refueling-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 629,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fvm/analytics/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 638,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fvm/inventory/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 647,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fvm/maintenance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 656,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/fvm/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 665,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 674,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 683,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/passkey-enroll/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 692,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/unauthorized/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 701,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/users/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 710,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/bookings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 719,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 728,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 737,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/missions/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 746,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 755,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/parcels/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 764,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/pickup-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 773,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/vrds/route-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 782,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/account/profile/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 791,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/account/settings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 800,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/alerts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 809,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/auth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 818,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/bookings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 827,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/cost/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 836,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 845,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/driver/leaderboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 854,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/driver/overview/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 863,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/driver/performance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 872,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/driver/safety/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 881,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/ftmAuth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 890,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/consumption/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 899,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/destination-gallery/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 908,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/efficiency/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 917,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 926,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/parcel-history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 935,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/photo-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 944,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/proof-pickup/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 953,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/receipts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 962,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fuel/refueling-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 971,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fvm/analytics/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 980,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fvm/inventory/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 989,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fvm/maintenance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 998,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/fvm/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1007,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1016,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1025,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/passkey-enroll/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1034,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/unauthorized/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1043,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/users/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1052,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/bookings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1061,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1070,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1079,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/missions/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1088,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1097,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/parcels/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1106,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/pickup-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1115,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/vrds/route-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1124,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/account/profile/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1133,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/account/settings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1142,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/alerts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1151,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/auth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1160,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/bookings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1169,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/cost/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1178,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1187,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/driver/leaderboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1196,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/driver/overview/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1205,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/driver/performance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1214,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/driver/safety/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1223,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/ftmAuth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1232,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/consumption/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1241,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/destination-gallery/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1250,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/efficiency/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1259,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1268,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/parcel-history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1277,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/photo-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1286,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/proof-pickup/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1295,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/receipts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1304,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fuel/refueling-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1313,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fvm/analytics/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1322,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fvm/inventory/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1331,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fvm/maintenance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1340,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/fvm/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1349,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1358,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1367,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/passkey-enroll/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1376,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/unauthorized/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1385,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/users/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1394,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/bookings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1403,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1412,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1421,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/missions/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1430,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1439,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/parcels/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1448,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/pickup-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 1457,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/vrds/route-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2429,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/optimized_routes/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2438,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/optimized_routes/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2447,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/users/[id]/courier/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2456,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/users/[id]/lock/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2465,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/users/[id]/passkey/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2474,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/users/[id]/role/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2483,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/users/[id]/unlock/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2492,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/admin/users/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2501,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/alerts/[id]/status/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2510,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/alerts/history/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2519,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/alerts/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2528,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/analytics/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2537,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/driver/login/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2546,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/driver/profile/[driverId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2555,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/driver/register/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2564,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2573,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/login/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2582,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/logout/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2591,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/otp-policy/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2600,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/request-otp/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2609,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/auth/verify-otp/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2618,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/bookings/[id]/assignment/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2627,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/bookings/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2636,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/costs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2645,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/dashboard/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2654,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/drivers/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2663,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/drivers/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2672,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/events/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2681,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/expenses/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2690,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/fleet-ai/chat/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2699,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/fleet-ai/conversations/[conversationId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2708,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/fleet-ai/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2717,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/fuel-logs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2726,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/fuel/logs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2735,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/geocode-parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2744,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/geocode/reverse/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2753,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/geocode/search/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2762,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2771,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/hr/attendance/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2780,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/hr/employees/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2789,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/hr/freight-loads/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2798,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/hr/shifts/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2807,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/maintenance/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2816,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/optimize-route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2825,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/optimize/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2834,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/parcels/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2843,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/parcels/bulk-booking/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2852,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/parcels/pending-by-courier/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2861,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2870,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/parcels/statuses/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2879,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/audit-trail/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2888,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2897,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/replan/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2906,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/resources/available/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2915,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/route-plans/[id]/assign-driver/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2924,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/route-plans/[id]/assign-vehicle/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2933,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/route-plans/[id]/complete/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2942,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/route-plans/[id]/parcel-pickup/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2951,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/route-plans/[id]/remaining-parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2960,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/route-plans/[id]/start/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2969,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/pickup/route-plans/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2978,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/profile/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2987,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/route-plans/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 2996,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/route-plans/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3005,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3014,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/sketchfab-search/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3023,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/support/faqs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3032,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/support/report/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3041,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/system-backup/export/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3050,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/tracking/[tripId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3059,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/tracking/mobile-gps/[driverId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3068,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/tracking/mobile-gps/record/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3077,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/tracking/vehicle-gps/[vehicleId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3086,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/tracking/vehicle-gps/record/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3095,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/trips/[id]/accept/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3104,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/trips/[id]/assign/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3113,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/trips/[id]/complete/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3122,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/trips/[id]/pickup-confirmation/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3131,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/trips/[id]/start/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3140,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/trips/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3149,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/vehicle-analytics/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3158,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/vehicles/couriers/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3167,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/vehicles/documents/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3176,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/vehicles/documents/upload/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3185,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/vehicles/next-id/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3194,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/api/vehicles/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3203,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/events/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3212,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3221,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/optimized_routes/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3230,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/optimized_routes/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3239,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/users/[id]/courier/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3248,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/users/[id]/lock/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3257,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/users/[id]/passkey/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3266,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/users/[id]/passkey/verify/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3275,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/users/[id]/role/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3284,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/users/[id]/unlock/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3293,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/admin/users/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3302,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/alerts/[id]/status/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3311,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/alerts/history/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3320,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/alerts/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3329,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/analytics/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3338,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/driver/login/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3347,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/driver/profile/[driverId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3356,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/driver/register/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3365,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3374,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/login/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3383,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/logout/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3392,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/otp-policy/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3401,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/request-otp/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3410,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/auth/verify-otp/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3419,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/bookings/[id]/assignment/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3428,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/bookings/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3437,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/costs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3446,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/dashboard/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3455,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/drivers/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3464,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/drivers/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3473,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/events/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3482,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/expenses/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3491,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/fleet-ai/chat/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3500,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/fleet-ai/conversations/[conversationId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3509,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/fleet-ai/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3518,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/fuel-logs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3527,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/fuel/logs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3536,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/geocode-parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3545,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/geocode/reverse/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3554,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/geocode/search/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3563,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3572,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/hr/attendance/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3581,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/hr/employees/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3590,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/hr/freight-loads/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3599,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/hr/shifts/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3608,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/maintenance/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3617,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/optimize-route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3626,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/optimize/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3635,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/parcels/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3644,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/parcels/bulk-booking/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3653,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/parcels/pending-by-courier/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3662,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3671,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/parcels/statuses/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3680,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/audit-trail/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3689,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3698,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/replan/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3707,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/resources/available/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3716,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/route-plans/[id]/assign-driver/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3725,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/route-plans/[id]/assign-vehicle/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3734,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/route-plans/[id]/complete/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3743,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/route-plans/[id]/parcel-pickup/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3752,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/route-plans/[id]/remaining-parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3761,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/route-plans/[id]/start/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3770,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/pickup/route-plans/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3779,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/profile/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3788,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/route-plans/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3797,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/route-plans/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3806,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3815,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/sketchfab-search/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3824,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/support/faqs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3833,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/support/report/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3842,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/system-backup/export/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3851,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/tracking/[tripId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3860,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/tracking/mobile-gps/[driverId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3869,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/tracking/mobile-gps/record/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3878,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/tracking/vehicle-gps/[vehicleId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3887,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/tracking/vehicle-gps/record/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3896,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/trips/[id]/accept/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3905,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/trips/[id]/assign/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3914,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/trips/[id]/complete/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3923,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/trips/[id]/pickup-confirmation/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3932,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/trips/[id]/start/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3941,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/trips/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3950,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/vehicle-analytics/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3959,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/vehicles/couriers/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3968,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/vehicles/documents/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3977,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/vehicles/documents/upload/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3986,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/vehicles/next-id/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 3995,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/api/vehicles/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4004,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/events/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4013,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4022,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/api/geocode-parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4031,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/api/optimize-route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4040,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/api/route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4049,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/api/sketchfab-search/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4058,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/api/vehicle-analytics/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 4067,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/ftm-media/[...asset]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 5634,
+    "code": 2344,
+    "message": "Type 'typeof import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/shifts/[id]/route\")' does not satisfy the constraint 'RouteHandlerConfig<\"/workforce-management-dashboard/api/shifts/[id]\">'.\n  Types of property 'PATCH' are incompatible.\n    Type '(request: NextRequest, { params }: { params: { id: string; }; }) => Promise<NextResponse<{ error: string; }> | NextResponse<{ data: any; }>>' is not assignable to type '(request: NextRequest, context: { params: Promise<{ id: string; }>; }) => void | Response | Promise<void | Response>'.\n      Types of parameters '__1' and 'context' are incompatible.\n        Type '{ params: Promise<{ id: string; }>; }' is not assignable to type '{ params: { id: string; }; }'.\n          Types of property 'params' are incompatible.\n            Property 'id' is missing in type 'Promise<{ id: string; }>' but required in type '{ id: string; }'."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6447,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/cost/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6456,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/.next/types/app/dashboard/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6465,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/cost/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6474,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/cost/src/app/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6483,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/dashboard/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6492,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/app/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6501,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/cost/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/dev/types/validator.ts",
+    "line": 6510,
+    "code": 2307,
+    "message": "Cannot find module '../../../app/(ftm)/web/node_modules/.cache/ftm-next/types/app/dashboard/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 440,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/account/profile/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 449,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/account/settings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 458,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/alerts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 467,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/auth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 476,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/cost/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 485,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 494,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/driver/leaderboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 503,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/driver/overview/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 512,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/driver/performance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 521,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/driver/safety/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 530,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/ftmAuth/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 539,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/consumption/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 548,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/destination-gallery/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 557,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/efficiency/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 566,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 575,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/parcel-history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 584,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/photo-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 593,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/proof-pickup/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 602,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/receipts/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 611,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fuel/refueling-log/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 620,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fvm/analytics/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 629,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fvm/inventory/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 638,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fvm/maintenance/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 647,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/fvm/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 656,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 665,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 674,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/passkey-enroll/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 683,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/unauthorized/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 692,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/users/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 701,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/bookings/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 710,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/dashboard/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 719,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/history/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 728,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/missions/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 737,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 746,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/parcels/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 755,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/pickup-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 764,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/vrds/route-planning/page.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1736,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/optimized_routes/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1745,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/optimized_routes/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1754,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/users/[id]/courier/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1763,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/users/[id]/lock/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1772,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/users/[id]/passkey/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1781,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/users/[id]/passkey/verify/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1790,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/users/[id]/role/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1799,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/users/[id]/unlock/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1808,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/admin/users/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1817,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/alerts/[id]/status/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1826,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/alerts/history/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1835,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/alerts/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1844,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/analytics/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1853,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/driver/login/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1862,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/driver/profile/[driverId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1871,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/driver/register/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1880,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1889,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/login/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1898,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/logout/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1907,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/otp-policy/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1916,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/request-otp/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1925,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/auth/verify-otp/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1934,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/bookings/[id]/assignment/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1943,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/bookings/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1952,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/costs/[id]/audit/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1961,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/costs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1970,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/dashboard/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1979,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/drivers/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1988,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/drivers/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 1997,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/events/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2006,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/expenses/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2015,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/fleet-ai/chat/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2024,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/fleet-ai/conversations/[conversationId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2033,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/fleet-ai/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2042,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/fuel-logs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2051,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/fuel/logs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2060,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/geocode-parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2069,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/geocode/reverse/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2078,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/geocode/search/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2087,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2096,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/hr/attendance/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2105,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/hr/employees/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2114,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/hr/freight-loads/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2123,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/hr/shifts/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2132,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/inventory/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2141,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/maintenance/audit/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2150,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/maintenance/automation/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2159,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/maintenance/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2168,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/optimize-route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2177,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/optimize/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2186,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/parcels/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2195,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/parcels/bulk-booking/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2204,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/parcels/pending-by-courier/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2213,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2222,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/parcels/statuses/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2231,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/audit-trail/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2240,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2249,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/replan/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2258,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/resources/available/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2267,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/route-plans/[id]/assign-driver/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2276,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/route-plans/[id]/assign-vehicle/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2285,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/route-plans/[id]/complete/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2294,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/route-plans/[id]/parcel-pickup/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2303,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/route-plans/[id]/remaining-parcels/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2312,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/route-plans/[id]/start/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2321,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/pickup/route-plans/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2330,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/profile/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2339,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/route-locations/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2348,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/route-plans/[id]/collect-parcel/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2357,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/route-plans/[id]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2366,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/route-plans/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2375,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/route/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2384,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/sketchfab-search/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2393,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/support/faqs/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2402,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/support/report/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2411,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/system-backup/export/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2420,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/tracking/[tripId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2429,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/tracking/mobile-gps/[driverId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2438,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/tracking/mobile-gps/record/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2447,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/tracking/vehicle-gps/[vehicleId]/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2456,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/tracking/vehicle-gps/record/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2465,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/trips/[id]/accept/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2474,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/trips/[id]/assign/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2483,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/trips/[id]/complete/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2492,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/trips/[id]/pickup-confirmation/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2501,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/trips/[id]/start/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2510,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/trips/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2519,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/vehicle-analytics/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2528,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/vehicles/couriers/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2537,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/vehicles/documents/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2546,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/vehicles/documents/upload/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2555,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/vehicles/next-id/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2564,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/api/vehicles/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2573,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/events/assignments/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 2582,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/health/route.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 4149,
+    "code": 2344,
+    "message": "Type 'typeof import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/shifts/[id]/route\")' does not satisfy the constraint 'RouteHandlerConfig<\"/workforce-management-dashboard/api/shifts/[id]\">'.\n  Types of property 'PATCH' are incompatible.\n    Type '(request: NextRequest, { params }: { params: { id: string; }; }) => Promise<NextResponse<{ error: string; }> | NextResponse<{ data: any; }>>' is not assignable to type '(request: NextRequest, context: { params: Promise<{ id: string; }>; }) => void | Response | Promise<void | Response>'.\n      Types of parameters '__1' and 'context' are incompatible.\n        Type '{ params: Promise<{ id: string; }>; }' is not assignable to type '{ params: { id: string; }; }'.\n          Types of property 'params' are incompatible.\n            Property 'id' is missing in type 'Promise<{ id: string; }>' but required in type '{ id: string; }'."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 4962,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/dashboard/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": ".next/types/validator.ts",
+    "line": 4971,
+    "code": 2307,
+    "message": "Cannot find module '../../app/(ftm)/web/app/layout.js' or its corresponding type declarations."
+  },
+  {
+    "file": "app/(crbc)/components/customer/RequestShipmentForm.tsx",
+    "line": 378,
+    "code": 2339,
+    "message": "Property 'address' does not exist on type 'Customers'."
+  },
+  {
+    "file": "app/(crbc)/components/customer/RequestShipmentForm.tsx",
+    "line": 378,
+    "code": 2339,
+    "message": "Property 'address' does not exist on type 'Customers'."
+  },
+  {
+    "file": "app/(fms)/dashboard/financial-reports/page.tsx",
+    "line": 429,
+    "code": 2353,
+    "message": "Object literal may only specify known properties, and 'periodStart' does not exist in type 'Omit<LiveAnalytics, \"periodStart\" | \"periodEnd\" | \"analysis\" | \"journalEntries\" | \"postingCount\" | \"revenueEntries\" | \"expenseEntries\" | \"sourceCount\" | \"forecastMethod\">'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/cost/page.tsx",
+    "line": 591,
+    "code": 2345,
+    "message": "Argument of type 'string | undefined' is not assignable to parameter of type 'SetStateAction<string>'.\n  Type 'undefined' is not assignable to type 'SetStateAction<string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/leaderboard/page.tsx",
+    "line": 617,
+    "code": 2339,
+    "message": "Property 'driverId' does not exist on type 'BarRectangleItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/overview/page.tsx",
+    "line": 244,
+    "code": 2339,
+    "message": "Property 'payload' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/overview/page.tsx",
+    "line": 244,
+    "code": 2339,
+    "message": "Property 'label' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/performance/page.tsx",
+    "line": 318,
+    "code": 2339,
+    "message": "Property 'payload' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/performance/page.tsx",
+    "line": 318,
+    "code": 2339,
+    "message": "Property 'label' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/performance/page.tsx",
+    "line": 737,
+    "code": 2339,
+    "message": "Property 'status' does not exist on type 'BarRectangleItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/safety/page.tsx",
+    "line": 198,
+    "code": 2339,
+    "message": "Property 'payload' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/driver/safety/page.tsx",
+    "line": 198,
+    "code": 2339,
+    "message": "Property 'label' does not exist on type 'TooltipProps<number, string>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 368,
+    "code": 2339,
+    "message": "Property 'activePayload' does not exist on type 'MouseHandlerDataParam'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 374,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type 'ScatterPointItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 374,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type 'ScatterPointItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fuel/consumption/page.tsx",
+    "line": 402,
+    "code": 2322,
+    "message": "Type 'string | null' is not assignable to type 'string'.\n  Type 'null' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 567,
+    "code": 2322,
+    "message": "Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType> & ((value: ValueType, name: NameType, item: TooltipPayloadEntry, index: number, payload: TooltipPayload) => ReactNode | [...])'.\n  Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType>'.\n    Types of parameters 'value' and 'value' are incompatible.\n      Type 'ValueType | undefined' is not assignable to type 'number'.\n        Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 650,
+    "code": 2322,
+    "message": "Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType> & ((value: ValueType, name: NameType, item: TooltipPayloadEntry, index: number, payload: TooltipPayload) => ReactNode | [...])'.\n  Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType>'.\n    Types of parameters 'value' and 'value' are incompatible.\n      Type 'ValueType | undefined' is not assignable to type 'number'.\n        Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 674,
+    "code": 2322,
+    "message": "Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType> & ((value: ValueType, name: NameType, item: TooltipPayloadEntry, index: number, payload: TooltipPayload) => ReactNode | [...])'.\n  Type '(value: number) => string' is not assignable to type 'Formatter<ValueType, NameType>'.\n    Types of parameters 'value' and 'value' are incompatible.\n      Type 'ValueType | undefined' is not assignable to type 'number'.\n        Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/analytics/components/FvmAnalyticsDashboard.tsx",
+    "line": 675,
+    "code": 2339,
+    "message": "Property 'vehicle' does not exist on type 'BarRectangleItem'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/FvmWorkspace.tsx",
+    "line": 432,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'ReactNode'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/fvm/maintenance/components/MaintenanceRecordDetails.tsx",
+    "line": 121,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'ReactNode'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/users/page.tsx",
+    "line": 465,
+    "code": 18048,
+    "message": "'user.passkey_count' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/vrds/route-planning/RoutePlanningWorkspace.tsx",
+    "line": 299,
+    "code": 2345,
+    "message": "Argument of type '({ lng: any; lat: any; } | null)[]' is not assignable to parameter of type 'Record<string, any>[]'.\n  Type '{ lng: any; lat: any; } | null' is not assignable to type 'Record<string, any>'.\n    Type 'null' is not assignable to type 'Record<string, any>'."
+  },
+  {
+    "file": "app/(ftm)/(pages)/vrds/route-planning/RoutePlanningWorkspace.tsx",
+    "line": 976,
+    "code": 2345,
+    "message": "Argument of type '{ parcel: ParcelRecord; pickup: RoutePoint; delivery: RoutePoint; }' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 18,
+    "code": 2345,
+    "message": "Argument of type 'Promise<PostgrestSingleResponse<null>>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 31,
+    "code": 2345,
+    "message": "Argument of type 'PostgrestFilterBuilder<any, any, any, null, \"users\", unknown, \"PATCH\", false>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 34,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/[id]/assignment/route.ts",
+    "line": 34,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 57,
+    "code": 2769,
+    "message": "No overload matches this call.\n  Overload 1 of 4, '(iterable?: Iterable<readonly [unknown, unknown]> | null | undefined): Map<unknown, unknown>', gave the following error.\n    Argument of type 'any[][]' is not assignable to parameter of type 'Iterable<readonly [unknown, unknown]>'.\n      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.\n        Type 'IteratorResult<any[], undefined>' is not assignable to type 'IteratorResult<readonly [unknown, unknown], any>'.\n          Type 'IteratorYieldResult<any[]>' is not assignable to type 'IteratorResult<readonly [unknown, unknown], any>'.\n            Type 'IteratorYieldResult<any[]>' is not assignable to type 'IteratorYieldResult<readonly [unknown, unknown]>'.\n              Type 'any[]' is not assignable to type 'readonly [unknown, unknown]'.\n                Target requires 2 element(s) but source may have fewer.\n  Overload 2 of 4, '(entries?: readonly (readonly [unknown, unknown])[] | null | undefined): Map<unknown, unknown>', gave the following error.\n    Argument of type 'any[][]' is not assignable to parameter of type 'readonly (readonly [unknown, unknown])[]'.\n      Type 'any[]' is not assignable to type 'readonly [unknown, unknown]'.\n        Target requires 2 element(s) but source may have fewer."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 60,
+    "code": 2339,
+    "message": "Property 'vehicle_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 65,
+    "code": 2339,
+    "message": "Property 'driver_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 84,
+    "code": 2339,
+    "message": "Property 'vehicle_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 84,
+    "code": 2339,
+    "message": "Property 'vehicle_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 85,
+    "code": 2339,
+    "message": "Property 'driver_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/bookings/route.ts",
+    "line": 85,
+    "code": 2339,
+    "message": "Property 'driver_id' does not exist on type '{}'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 140,
+    "code": 2339,
+    "message": "Property 'message' does not exist on type 'string | { message: string; code?: string | undefined; }'.\n  Property 'message' does not exist on type 'string'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 170,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ parcel_ids: any[]; routePlan: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 260,
+    "code": 2345,
+    "message": "Argument of type 'string | PostgrestError' is not assignable to parameter of type '{ message: string; } | null'.\n  Type 'string' is not assignable to type '{ message: string; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 260,
+    "code": 2339,
+    "message": "Property 'message' does not exist on type 'string | PostgrestError'.\n  Property 'message' does not exist on type 'string'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 279,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 279,
+    "code": 2339,
+    "message": "Property 'status' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 283,
+    "code": 2339,
+    "message": "Property 'updated_at' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 283,
+    "code": 2339,
+    "message": "Property 'created_at' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 312,
+    "code": 2339,
+    "message": "Property 'booking_id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 312,
+    "code": 2339,
+    "message": "Property 'booking_id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 318,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 325,
+    "code": 2339,
+    "message": "Property 'distance_km' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 326,
+    "code": 2339,
+    "message": "Property 'duration_minutes' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 327,
+    "code": 2339,
+    "message": "Property 'from_location' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 328,
+    "code": 2339,
+    "message": "Property 'to_location' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 329,
+    "code": 2339,
+    "message": "Property 'from_latitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 330,
+    "code": 2339,
+    "message": "Property 'from_longitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 331,
+    "code": 2339,
+    "message": "Property 'to_latitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 332,
+    "code": 2339,
+    "message": "Property 'to_longitude' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 333,
+    "code": 2339,
+    "message": "Property 'load_kg' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 335,
+    "code": 2339,
+    "message": "Property 'status' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 336,
+    "code": 2339,
+    "message": "Property 'driver_name' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 341,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 342,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 343,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ vehicle_id: any; driver_id: any; route_plan_id: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/dashboard/route.ts",
+    "line": 347,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ parcel_ids: any[]; routePlan: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 85,
+    "code": 18047,
+    "message": "'liters' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 85,
+    "code": 18047,
+    "message": "'pricePerLiter' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 128,
+    "code": 18047,
+    "message": "'liters' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/fuel/logs/route.ts",
+    "line": 128,
+    "code": 18047,
+    "message": "'pricePerLiter' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 196,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 218,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 238,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 253,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 273,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 287,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 294,
+    "code": 18048,
+    "message": "'solved.routes' is possibly 'undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/optimize-route/route.ts",
+    "line": 360,
+    "code": 2322,
+    "message": "Type '{ orderedStopIds: string[]; stops: { id: string; name: string; lat: number | undefined; lng: number | undefined; }[]; distanceMi: number; durationMinutes: number; polyline: LatLng[]; }' is not assignable to type 'RouteCalculationSnapshot'.\n  Types of property 'stops' are incompatible.\n    Type '{ id: string; name: string; lat: number | undefined; lng: number | undefined; }[]' is not assignable to type '{ id: string; name: string; lat: number; lng: number; }[]'.\n      Type '{ id: string; name: string; lat: number | undefined; lng: number | undefined; }' is not assignable to type '{ id: string; name: string; lat: number; lng: number; }'.\n        Types of property 'lat' are incompatible.\n          Type 'number | undefined' is not assignable to type 'number'.\n            Type 'undefined' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(ftm)/api/route-plans/[id]/collect-parcel/route.ts",
+    "line": 45,
+    "code": 2551,
+    "message": "Property 'routeDetails' does not exist on type '{ id: any; status: any; route_details: any; route_geojson: any; pickup_location: any; pickup_latitude: any; pickup_longitude: any; delivery_destinations: any; }'. Did you mean 'route_details'?"
+  },
+  {
+    "file": "app/(ftm)/api/route-plans/[id]/collect-parcel/route.ts",
+    "line": 46,
+    "code": 2339,
+    "message": "Property 'parcel_ids' does not exist on type '{ id: any; status: any; route_details: any; route_geojson: any; pickup_location: any; pickup_latitude: any; pickup_longitude: any; delivery_destinations: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/route-plans/[id]/collect-parcel/route.ts",
+    "line": 46,
+    "code": 2339,
+    "message": "Property 'parcelIds' does not exist on type '{ id: any; status: any; route_details: any; route_geojson: any; pickup_location: any; pickup_latitude: any; pickup_longitude: any; delivery_destinations: any; }'."
+  },
+  {
+    "file": "app/(ftm)/api/trips/[id]/pickup-confirmation/route.ts",
+    "line": 50,
+    "code": 18047,
+    "message": "'syncError' is possibly 'null'."
+  },
+  {
+    "file": "app/(ftm)/api/trips/route.ts",
+    "line": 81,
+    "code": 2339,
+    "message": "Property 'trip_id' does not exist on type 'ParserError<\"Unexpected input: \" | \"Unexpected input: ,delivered_at\">'.\n  Property 'trip_id' does not exist on type '{ error: true; } & \"Unexpected input: \"'."
+  },
+  {
+    "file": "app/(ftm)/api/vehicles/route.ts",
+    "line": 93,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'string | null | undefined'."
+  },
+  {
+    "file": "app/(ftm)/api/vehicles/route.ts",
+    "line": 93,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'string | null | undefined'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmAlerts.ts",
+    "line": 130,
+    "code": 2345,
+    "message": "Argument of type '{ alert_type: string; category: string; severity: string; title: string; message: string; source_type: string; source_id: string; vehicle_id: any; action_required: boolean; action_url: string; metadata: { ...; }; } | null' is not assignable to parameter of type 'AlertRecord'.\n  Type 'null' is not assignable to type 'AlertRecord'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 120,
+    "code": 2345,
+    "message": "Argument of type 'Promise<PostgrestSingleResponse<null>>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 130,
+    "code": 2345,
+    "message": "Argument of type 'PostgrestFilterBuilder<any, any, any, null, \"users\", unknown, \"PATCH\", false>' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 132,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(ftm)/lib/server/ftmTrips.ts",
+    "line": 132,
+    "code": 2339,
+    "message": "Property 'error' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/ai/actions/verifyMeritPlan.tsx",
+    "line": 57,
+    "code": 2339,
+    "message": "Property 'textChat' does not exist on type 'typeof import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/ai/providers/index\")'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/compensation/reports/route.ts",
+    "line": 25,
+    "code": 2345,
+    "message": "Argument of type 'string | number' is not assignable to parameter of type 'string'.\n  Type 'number' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/compensation/reports/route.ts",
+    "line": 28,
+    "code": 2345,
+    "message": "Argument of type 'string | number' is not assignable to parameter of type 'string'.\n  Type 'number' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/compensation/reports/route.ts",
+    "line": 31,
+    "code": 2345,
+    "message": "Argument of type 'string | number' is not assignable to parameter of type 'string'.\n  Type 'number' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/compensation/reports/route.ts",
+    "line": 34,
+    "code": 2345,
+    "message": "Argument of type 'string | number' is not assignable to parameter of type 'string'.\n  Type 'number' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/compensation/reports/route.ts",
+    "line": 37,
+    "code": 2345,
+    "message": "Argument of type 'string | number' is not assignable to parameter of type 'string'.\n  Type 'number' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/compensation/reports/route.ts",
+    "line": 40,
+    "code": 2345,
+    "message": "Argument of type 'string | number' is not assignable to parameter of type 'string'.\n  Type 'number' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/payroll/runs/[id]/process/route.ts",
+    "line": 210,
+    "code": 2339,
+    "message": "Property 'first_name' does not exist on type '{ id: any; first_name: any; last_name: any; employee_id_number: any; status: any; job_position_id: any; }[]'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/payroll/runs/[id]/process/route.ts",
+    "line": 210,
+    "code": 2339,
+    "message": "Property 'last_name' does not exist on type '{ id: any; first_name: any; last_name: any; employee_id_number: any; status: any; job_position_id: any; }[]'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/api/payroll/runs/[id]/process/route.ts",
+    "line": 211,
+    "code": 2339,
+    "message": "Property 'employee_id_number' does not exist on type '{ id: any; first_name: any; last_name: any; employee_id_number: any; status: any; job_position_id: any; }[]'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/components/ui/Search.tsx",
+    "line": 23,
+    "code": 2554,
+    "message": "Expected 1 arguments, but got 0."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/lib/otp.ts",
+    "line": 179,
+    "code": 2339,
+    "message": "Property 'sendLockAlertEmail' does not exist on type 'typeof import(\"C:/Users/Adrian D. Aseo/Desktop/airship-express/app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/lib/mailer\")'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/lib/payslip/renderPayslip.ts",
+    "line": 504,
+    "code": 2339,
+    "message": "Property 'defaultViewport' does not exist on type 'typeof Chromium'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/bank/BankDashboard.tsx",
+    "line": 1361,
+    "code": 2322,
+    "message": "Type '{ items: { label: string; value: string; }[]; value: BankCategoryFilter; onChange: (val: any) => void; placeholder: string; searchable: boolean; }' is not assignable to type 'IntrinsicAttributes & DropdownProps'.\n  Property 'searchable' does not exist on type 'IntrinsicAttributes & DropdownProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/bank/BankDashboard.tsx",
+    "line": 1682,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/benefits/PagIbigTierManager.tsx",
+    "line": 327,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; totalItems: number; itemsPerPage: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/benefits/PhilHealthRateManager.tsx",
+    "line": 320,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; totalItems: number; itemsPerPage: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/benefits/SSSBracketManager.tsx",
+    "line": 328,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; totalItems: number; itemsPerPage: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/claims/ClaimsManager.tsx",
+    "line": 664,
+    "code": 2345,
+    "message": "Argument of type '(prev: { employee_id: string; claim_type_id: string; amount: string; description: string; receipt_url: string; }) => { receipt_url: string | null; employee_id: string; claim_type_id: string; amount: string; description: string; }' is not assignable to parameter of type 'SetStateAction<{ employee_id: string; claim_type_id: string; amount: string; description: string; receipt_url: string; }>'.\n  Type '(prev: { employee_id: string; claim_type_id: string; amount: string; description: string; receipt_url: string; }) => { receipt_url: string | null; employee_id: string; claim_type_id: string; amount: string; description: string; }' is not assignable to type '(prevState: { employee_id: string; claim_type_id: string; amount: string; description: string; receipt_url: string; }) => { employee_id: string; claim_type_id: string; amount: string; description: string; receipt_url: string; }'.\n    Call signature return types '{ receipt_url: string | null; employee_id: string; claim_type_id: string; amount: string; description: string; }' and '{ employee_id: string; claim_type_id: string; amount: string; description: string; receipt_url: string; }' are incompatible.\n      The types of 'receipt_url' are incompatible between these types.\n        Type 'string | null' is not assignable to type 'string'.\n          Type 'null' is not assignable to type 'string'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/claims/ClaimsManager.tsx",
+    "line": 1162,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/claims/ReimbursementManager.tsx",
+    "line": 342,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/claims/ReimbursementManager.tsx",
+    "line": 357,
+    "code": 2322,
+    "message": "Type '\"emerald\"' is not assignable to type 'Accent | undefined'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/BudgetPlanningManager.tsx",
+    "line": 786,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/PerformanceReviewManager/MeritTab.tsx",
+    "line": 120,
+    "code": 2339,
+    "message": "Property 'cycle_year' does not exist on type 'LatestPerformanceRating'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/PerformanceReviewManager/MeritTab.tsx",
+    "line": 120,
+    "code": 2339,
+    "message": "Property 'cycle_year' does not exist on type 'LatestPerformanceRating'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/PerformanceReviewManager/MeritTab.tsx",
+    "line": 148,
+    "code": 2339,
+    "message": "Property 'cycle_year' does not exist on type 'LatestPerformanceRating'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/PerformanceReviewManager/MeritTab.tsx",
+    "line": 148,
+    "code": 2339,
+    "message": "Property 'cycle_year' does not exist on type 'LatestPerformanceRating'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/PerformanceReviewManager/MeritTab.tsx",
+    "line": 651,
+    "code": 2339,
+    "message": "Property 'cycle_year' does not exist on type 'LatestPerformanceRating'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/PerformanceReviewManager/MeritTab.tsx",
+    "line": 651,
+    "code": 2339,
+    "message": "Property 'cycle_year' does not exist on type 'LatestPerformanceRating'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/PerformanceReviewManager/MeritTab.tsx",
+    "line": 848,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/SalaryStructureManager.tsx",
+    "line": 833,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/SalaryStructureManager.tsx",
+    "line": 917,
+    "code": 2345,
+    "message": "Argument of type 'number | null' is not assignable to parameter of type 'number'.\n  Type 'null' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/compensation/SalaryStructureManager.tsx",
+    "line": 1040,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/dashboard/AiryBriefingCard.tsx",
+    "line": 384,
+    "code": 2339,
+    "message": "Property 'approval_status' does not exist on type 'HR4PayrollRunWithTotals'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/dashboard/AiryBriefingCard.tsx",
+    "line": 387,
+    "code": 2339,
+    "message": "Property 'approval_status' does not exist on type 'HR4PayrollRunWithTotals'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/dashboard/AiryBriefingCard.tsx",
+    "line": 390,
+    "code": 2339,
+    "message": "Property 'approval_status' does not exist on type 'HR4PayrollRunWithTotals'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager.tsx",
+    "line": 210,
+    "code": 2322,
+    "message": "Type 'string' is not assignable to type 'number'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager.tsx",
+    "line": 423,
+    "code": 2322,
+    "message": "Type '\"destructive\"' is not assignable to type '\"outline\" | \"success\" | \"primary\" | \"secondary\" | \"danger\" | \"warning\" | \"ghost\" | undefined'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/ByEmployee.tsx",
+    "line": 788,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/ByJobPosition.tsx",
+    "line": 482,
+    "code": 2322,
+    "message": "Type '{ currentPage: number; totalPages: number; onPageChange: Dispatch<SetStateAction<number>>; itemsPerPage: number; totalItems: number; }' is not assignable to type 'IntrinsicAttributes & PaginationProps'.\n  Property 'itemsPerPage' does not exist on type 'IntrinsicAttributes & PaginationProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/components/IncentivesModal.tsx",
+    "line": 140,
+    "code": 2322,
+    "message": "Type '{ children: Element; isOpen: boolean; onClose: () => void; title: string; className: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & ModalProps'.\n  Property 'variant' does not exist on type 'IntrinsicAttributes & ModalProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/shared.tsx",
+    "line": 60,
+    "code": 2345,
+    "message": "Argument of type 'string' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/shared.tsx",
+    "line": 61,
+    "code": 2345,
+    "message": "Argument of type 'string' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/shared.tsx",
+    "line": 63,
+    "code": 2345,
+    "message": "Argument of type 'string' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/shared.tsx",
+    "line": 143,
+    "code": 2322,
+    "message": "Type '{ children: Element; isOpen: boolean; onClose: () => void; title: string; className: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & ModalProps'.\n  Property 'variant' does not exist on type 'IntrinsicAttributes & ModalProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/JobPositionSettingsManager/shared.tsx",
+    "line": 223,
+    "code": 2322,
+    "message": "Type '{ children: Element; isOpen: boolean; onClose: () => void; title: string; className: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & ModalProps'.\n  Property 'variant' does not exist on type 'IntrinsicAttributes & ModalProps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/payroll/PayslipManager.tsx",
+    "line": 315,
+    "code": 2322,
+    "message": "Type '\"outline\"' is not assignable to type '\"success\" | \"secondary\" | \"danger\" | \"warning\" | \"default\" | \"info\" | undefined'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/settings/panels/SecurityPanel.tsx",
+    "line": 538,
+    "code": 2339,
+    "message": "Property 'metadata' does not exist on type 'ActiveSession'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/payroll-benefits-dashboard/modules/settings/SettingsDashboard.tsx",
+    "line": 116,
+    "code": 2769,
+    "message": "No overload matches this call.\n  Overload 1 of 2, '(props: { className?: string | undefined; size?: number | undefined; title?: string | undefined; }, context?: any): string | number | bigint | boolean | ReactElement<unknown, string | JSXElementConstructor<any>> | ... 4 more ... | undefined', gave the following error.\n    Type '{ className: string; strokeWidth: number; }' is not assignable to type 'IntrinsicAttributes & { className?: string | undefined; size?: number | undefined; title?: string | undefined; }'.\n      Property 'strokeWidth' does not exist on type 'IntrinsicAttributes & { className?: string | undefined; size?: number | undefined; title?: string | undefined; }'.\n  Overload 2 of 2, '(props: { className?: string | undefined; size?: number | undefined; title?: string | undefined; }): string | number | bigint | boolean | ReactElement<unknown, string | JSXElementConstructor<any>> | ... 4 more ... | undefined', gave the following error.\n    Type '{ className: string; strokeWidth: number; }' is not assignable to type 'IntrinsicAttributes & { className?: string | undefined; size?: number | undefined; title?: string | undefined; }'.\n      Property 'strokeWidth' does not exist on type 'IntrinsicAttributes & { className?: string | undefined; size?: number | undefined; title?: string | undefined; }'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/(pages)/leave/page.tsx",
+    "line": 138,
+    "code": 2322,
+    "message": "Type '{ children: string; colSpan: number; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; className?: string | undefined; }'.\n  Property 'colSpan' does not exist on type 'IntrinsicAttributes & { children: ReactNode; className?: string | undefined; }'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/(pages)/leave/page.tsx",
+    "line": 141,
+    "code": 2322,
+    "message": "Type '{ children: string; colSpan: number; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; className?: string | undefined; }'.\n  Property 'colSpan' does not exist on type 'IntrinsicAttributes & { children: ReactNode; className?: string | undefined; }'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/ai/forecast/route.ts",
+    "line": 6,
+    "code": 2305,
+    "message": "Module '\"../../../types/workforce\"' has no exported member 'SkillingProgress'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/attendance/manual/route.ts",
+    "line": 57,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ userId: string; role: UserRole; profile: Employee; }'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/attendance/manual/route.ts",
+    "line": 93,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type '{ userId: string; role: UserRole; profile: Employee; }'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/attendance/manual/route.ts",
+    "line": 107,
+    "code": 2339,
+    "message": "Property 'errors' does not exist on type 'ZodError<unknown>'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/leave/balances/route.ts",
+    "line": 19,
+    "code": 2339,
+    "message": "Property 'title' does not exist on type '{ title: any; }[]'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/shifts/[id]/route.ts",
+    "line": 48,
+    "code": 2304,
+    "message": "Cannot find name 'is_recurring'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/shifts/[id]/route.ts",
+    "line": 48,
+    "code": 2304,
+    "message": "Cannot find name 'is_recurring'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/shifts/[id]/route.ts",
+    "line": 49,
+    "code": 2304,
+    "message": "Cannot find name 'recurring_days'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/api/shifts/[id]/route.ts",
+    "line": 49,
+    "code": 2304,
+    "message": "Cannot find name 'recurring_days'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/components/analytics/Card1HiringNeedsChart.tsx",
+    "line": 15,
+    "code": 2305,
+    "message": "Module '\"../../lib/analytics\"' has no exported member 'topSkillGaps'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/components/analytics/Card1HiringNeedsChart.tsx",
+    "line": 16,
+    "code": 2305,
+    "message": "Module '\"../../types/workforce\"' has no exported member 'SkillingProgress'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/components/analytics/Card3SkillingProgress.tsx",
+    "line": 6,
+    "code": 2305,
+    "message": "Module '\"../../types/workforce\"' has no exported member 'SkillingProgress'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/components/layout/AiConversationSplit.tsx",
+    "line": 213,
+    "code": 2345,
+    "message": "Argument of type 'any' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/components/ui/UniversalCalendar.tsx",
+    "line": 132,
+    "code": 2345,
+    "message": "Argument of type 'Element' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/components/ui/UniversalCalendar.tsx",
+    "line": 169,
+    "code": 2345,
+    "message": "Argument of type 'Element' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/lib/apiFetch.ts",
+    "line": 25,
+    "code": 2339,
+    "message": "Property 'rfid_uid' does not exist on type 'Employee'."
+  },
+  {
+    "file": "app/(hr-dashboard)/(dashboard)/workforce-management-dashboard/lib/gemini.ts",
+    "line": 1,
+    "code": 2305,
+    "message": "Module '\"../types/workforce\"' has no exported member 'SkillingProgress'."
+  },
+  {
+    "file": "app/(spnc)/spnc/app/api/shipments/[id]/route.ts",
+    "line": 23,
+    "code": 2552,
+    "message": "Cannot find name 'req'. Did you mean '_req'?"
+  },
+  {
+    "file": "app/(spnc)/spnc/app/api/shipments/[id]/route.ts",
+    "line": 24,
+    "code": 2552,
+    "message": "Cannot find name 'req'. Did you mean '_req'?"
+  },
+  {
+    "file": "app/(supplyChain)/(pages)/inventory/components/tabs/ParcelsTab.tsx",
+    "line": 190,
+    "code": 2322,
+    "message": "Type 'Date' is not assignable to type 'null'."
+  },
+  {
+    "file": "app/(supplyChain)/(pages)/inventory/components/tabs/ParcelsTab.tsx",
+    "line": 195,
+    "code": 2322,
+    "message": "Type 'Date' is not assignable to type 'null'."
+  },
+  {
+    "file": "app/(supplyChain)/(pages)/inventory/components/tabs/ParcelsTab.tsx",
+    "line": 197,
+    "code": 2322,
+    "message": "Type 'string | null' is not assignable to type 'null'.\n  Type 'string' is not assignable to type 'null'."
+  },
+  {
+    "file": "app/(supplyChain)/(pages)/inventory/components/tabs/ParcelsTab.tsx",
+    "line": 197,
+    "code": 2339,
+    "message": "Property 'toISOString' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/(pages)/inventory/components/tabs/ParcelsTab.tsx",
+    "line": 198,
+    "code": 2322,
+    "message": "Type 'string | null' is not assignable to type 'null'.\n  Type 'string' is not assignable to type 'null'."
+  },
+  {
+    "file": "app/(supplyChain)/(pages)/inventory/components/tabs/ParcelsTab.tsx",
+    "line": 198,
+    "code": 2339,
+    "message": "Property 'toISOString' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/(pages)/warehousing/actions/incoming/addManual.ts",
+    "line": 298,
+    "code": 2322,
+    "message": "Type 'unknown' is not assignable to type 'null'."
+  },
+  {
+    "file": "app/(supplyChain)/ai/actions/get_low_stock.ts",
+    "line": 96,
+    "code": 2339,
+    "message": "Property 'id' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/ai/actions/get_low_stock.ts",
+    "line": 97,
+    "code": 2339,
+    "message": "Property 'name' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/ai/actions/get_low_stock.ts",
+    "line": 98,
+    "code": 2339,
+    "message": "Property 'email' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/ai/actions/get_low_stock.ts",
+    "line": 99,
+    "code": 2339,
+    "message": "Property 'contact_person' does not exist on type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/ai/api/create-pos-from-requests/route.ts",
+    "line": 145,
+    "code": 2345,
+    "message": "Argument of type 'any' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/ai/api/create-pos-from-requests/route.ts",
+    "line": 181,
+    "code": 2345,
+    "message": "Argument of type '{ po_number: string; recipient: any; status: string; messageId: string | undefined; }' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/ai/api/create-pos-from-requests/route.ts",
+    "line": 184,
+    "code": 2345,
+    "message": "Argument of type '{ po_number: string; recipient: any; status: string; error: any; }' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/(supplyChain)/components/ui/resizable-navbar.tsx",
+    "line": 293,
+    "code": 2344,
+    "message": "Type 'string' does not satisfy the constraint 'ComponentType<{ className?: string | undefined; size?: number | undefined; title?: string | undefined; }>'."
+  },
+  {
+    "file": "app/pages/landingpage/Services.tsx",
+    "line": 39,
+    "code": 2345,
+    "message": "Argument of type 'number' is not assignable to parameter of type 'never'."
+  },
+  {
+    "file": "app/pages/landingpage/Services.tsx",
+    "line": 93,
+    "code": 2741,
+    "message": "Property 'compact' is missing in type '{ s: { code: string; icon: ForwardRefExoticComponent<Omit<LucideProps, \"ref\"> & RefAttributes<SVGSVGElement>>; title: string; desc: string; }; index: number; reduceMotion: boolean | null; }' but required in type '{ s: any; index: any; reduceMotion: any; compact: any; }'."
+  }
+]
