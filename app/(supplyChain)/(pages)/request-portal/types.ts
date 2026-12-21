@@ -30,6 +30,18 @@ export interface InventoryItem {
     description?: string;
 }
 
+export interface FtmBranchOption {
+    id: string;
+    branch_code: string;
+    branch_name: string;
+    branch_address: string;
+    city_municipality?: string;
+    barangay?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    status?: string;
+}
+
 export interface RequestCartItem {
     key: string;
     inventory_item_id?: string;

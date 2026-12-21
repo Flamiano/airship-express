@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, memo, useCallback, useMemo } from 'react';
+import { useState, useEffect, memo, useCallback, useMemo, useRef } from 'react';
 import { InventoryRequest, InventoryItem } from '../../types';
 import { sanitizeSearch } from '../../../../components/global/sanitize';
 import { Pagination } from '../../../../components/global/pagination';
@@ -110,6 +110,11 @@ export const RequestsTab = memo(function RequestsTab({
     const [selectedSupplierForMessage, setSelectedSupplierForMessage] = useState<any | null>(null);
     const [awardedBids, setAwardedBids] = useState<Set<string>>(new Set());
     const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
+    const onRefreshRef = useRef(onRefresh);
+
+    useEffect(() => {
+        onRefreshRef.current = onRefresh;
+    }, [onRefresh]);
 
     // Clear optimistic states when server requests prop updates
     useEffect(() => {
@@ -228,6 +233,15 @@ export const RequestsTab = memo(function RequestsTab({
     useEffect(() => {
         fetchAwardedBids();
 
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+        const scheduleBidsRefresh = () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                fetchAwardedBids();
+                onRefreshRef.current();
+            }, 400);
+        };
+
         const channel = supabase
             .channel(`requests_tab_realtime_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`)
             .on(
@@ -237,10 +251,7 @@ export const RequestsTab = memo(function RequestsTab({
                     schema: "public",
                     table: "supplier_quotations",
                 },
-                () => {
-                    fetchAwardedBids();
-                    onRefresh();
-                }
+                scheduleBidsRefresh
             )
             .on(
                 "postgres_changes",
@@ -249,39 +260,15 @@ export const RequestsTab = memo(function RequestsTab({
                     schema: "public",
                     table: "purchase_orders",
                 },
-                () => {
-                    fetchAwardedBids();
-                    onRefresh();
-                }
-            )
-            .on(
-                "postgres_changes",
-                {
-                    event: "*",
-                    schema: "public",
-                    table: "purchase_requests",
-                },
-                () => {
-                    onRefresh();
-                }
-            )
-            .on(
-                "postgres_changes",
-                {
-                    event: "*",
-                    schema: "public",
-                    table: "inventory_requests",
-                },
-                () => {
-                    onRefresh();
-                }
+                scheduleBidsRefresh
             )
             .subscribe();
 
         return () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
             supabase.removeChannel(channel);
         };
-    }, [fetchAwardedBids, onRefresh]);
+    }, [fetchAwardedBids]);
 
     // Sort requests by Priority (Critical -> Urgent -> Normal) and Created At (newest first)
     const sortedRequests = useMemo(() => {

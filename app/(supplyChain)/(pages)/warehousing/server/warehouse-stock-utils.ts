@@ -77,6 +77,48 @@ export function getRequestFleetStage(req: any): FleetDeliveryStage | null {
 }
 
 /**
+ * Returns true when an item was only received from a supplier PO into warehouse
+ * inventory (Stock In) and has NOT yet been released/stocked out to the department.
+ */
+export function isUnissuedPoReceipt(item: any): boolean {
+    if (!item) return false;
+    const hasPoReceipt = Boolean(item.delivered_po_number || item.po_received === true);
+    if (!hasPoReceipt) return false;
+    const issuedQty = Number(item.issued_quantity) || 0;
+    return (
+        item.is_released !== true &&
+        item.is_issued !== true &&
+        !item.released_at &&
+        issuedQty <= 0
+    );
+}
+
+/**
+ * Returns true when an item has been fully released/delivered to the requesting
+ * department (distinct from a supplier PO delivery arriving at the warehouse).
+ */
+export function isItemReleasedToDepartment(item: any): boolean {
+    if (!item || isItemInFleetDelivery(item) || isUnissuedPoReceipt(item)) {
+        return false;
+    }
+    const reqQty = Number(item?.quantity || item?.quantity_requested || 0);
+    const issuedQty = Number(item?.issued_quantity) || 0;
+    const inTransitQty = isItemInFleetTransit(item)
+        ? Number(item?.fleet_dispatched_qty) || 0
+        : 0;
+    const deliveredQty = Math.max(0, issuedQty - inTransitQty);
+    const st = String(item?.status || '').trim().toLowerCase();
+
+    return (
+        item?.is_released === true ||
+        item?.is_issued === true ||
+        st === 'released' ||
+        st === 'delivered' ||
+        (deliveredQty >= reqQty && reqQty > 0)
+    );
+}
+
+/**
  * Computes the strict DB-valid `purchase_requests.status` from per-item states.
  * Only returns: 'Pending' | 'Approved' | 'Partially Released' | 'Rejected' | 'Completed'.
  */
@@ -104,10 +146,11 @@ export function computePurchaseRequestStatus(
             const st = String(it?.status || '').trim().toLowerCase();
             const reqQty = Number(it?.quantity || it?.quantity_requested || 0);
             const issuedQty = Number(it?.issued_quantity) || 0;
-            const deficitQty =
-                it?.deficit_quantity !== undefined
-                    ? Number(it.deficit_quantity)
-                    : Math.max(0, reqQty - issuedQty);
+            const deficitQty = isUnissuedPoReceipt(it)
+                ? Math.max(0, reqQty - issuedQty)
+                : it?.deficit_quantity !== undefined
+                ? Number(it.deficit_quantity)
+                : Math.max(0, reqQty - issuedQty);
 
             const inFleet = isItemInFleetDelivery(it);
             const inTransitQty = isItemInFleetTransit(it)
@@ -118,11 +161,7 @@ export function computePurchaseRequestStatus(
             const itemCompleted =
                 !inFleet &&
                 deficitQty === 0 &&
-                (it?.is_released === true ||
-                    it?.is_issued === true ||
-                    st === 'released' ||
-                    st === 'delivered' ||
-                    (deliveredQty >= reqQty && reqQty > 0));
+                isItemReleasedToDepartment(it);
 
             if (!itemCompleted) {
                 allCompleted = false;
@@ -131,17 +170,16 @@ export function computePurchaseRequestStatus(
             if (
                 deliveredQty > 0 ||
                 (!inFleet &&
-                    (it?.is_released === true ||
-                        it?.is_issued === true ||
-                        st === 'released' ||
-                        st === 'partially released' ||
-                        st === 'delivered'))
+                    (isItemReleasedToDepartment(it) ||
+                        st === 'partially released'))
             ) {
                 anyDelivered = true;
             }
 
             if (
                 inFleet ||
+                isUnissuedPoReceipt(it) ||
+                it?.po_received === true ||
                 it?.is_approved === true ||
                 it?.is_approve === true ||
                 st === 'approved' ||
@@ -162,7 +200,7 @@ export function computePurchaseRequestStatus(
     if (fb === 'partially released') return 'Partially Released';
     if (fb === 'rejected') return 'Rejected';
     if (fb === 'completed') return 'Completed';
-    if (fb === 'delivery requested' || fb === 'on the way' || fb === 'picked up') {
+    if (fb === 'delivery requested' || fb === 'on the way' || fb === 'picked up' || fb === 'delivered') {
         return 'Approved';
     }
     return 'Pending';
@@ -227,7 +265,9 @@ export function getItemAvailableStock(item: any, inventoryItems: any[]): {
     const inStock = Number(matched?.current_stock) || 0;
     const reqQty = Number(item.quantity || item.quantity_requested) || 1;
     const prevIssued = Number(item.issued_quantity) || 0;
-    const remainingDeficit = item.deficit_quantity !== undefined
+    const remainingDeficit = isUnissuedPoReceipt(item)
+        ? Math.max(0, reqQty - prevIssued)
+        : item.deficit_quantity !== undefined
         ? Number(item.deficit_quantity)
         : Math.max(0, reqQty - prevIssued);
 
@@ -236,12 +276,7 @@ export function getItemAvailableStock(item: any, inventoryItems: any[]): {
         return { matchedItem: matched, inStock, availableToIssue: 0, remainingDeficit };
     }
 
-    const isItemCompleted =
-        !isFleetActive &&
-        (item.is_released === true ||
-            item.is_issued === true ||
-            item.status === "Delivered" ||
-            item.status === "Released");
+    const isItemCompleted = isItemReleasedToDepartment(item);
 
     // If item is already 100% issued/released with no remaining deficit
     if (isItemCompleted && remainingDeficit === 0) {

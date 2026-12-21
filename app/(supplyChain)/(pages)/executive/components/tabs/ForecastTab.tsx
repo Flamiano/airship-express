@@ -14,6 +14,7 @@ import {
 interface ForecastTabProps {
     data: ExecutiveDataPayload;
     onOpenModal: (reportType: string, extraData?: any) => void;
+    realtimeVersion?: number;
 }
 
 const CHART_COLORS = {
@@ -26,34 +27,44 @@ const CHART_COLORS = {
     cyan: '#06B6D4',
 };
 
-export default function ForecastTab({ data, onOpenModal }: ForecastTabProps) {
+export default function ForecastTab({ data, onOpenModal, realtimeVersion }: ForecastTabProps) {
     const forecastCanvasRef = useRef<HTMLCanvasElement>(null);
     const forecastInstance = useRef<Chart | null>(null);
     const [forecastApiData, setForecastApiData] = useState<any>(null);
     const [loadingForecast, setLoadingForecast] = useState<boolean>(true);
+    const hasLoadedForecastRef = useRef<boolean>(false);
 
     // Fetch Rust/WASM forecast prediction from server API route
     useEffect(() => {
         let isMounted = true;
+        const controller = new AbortController();
         async function loadWasmForecast() {
             try {
-                setLoadingForecast(true);
-                const res = await fetch('/forecast/api');
+                if (!hasLoadedForecastRef.current) {
+                    setLoadingForecast(true);
+                }
+                const res = await fetch('/forecast/api', { signal: controller.signal });
                 if (res.ok) {
                     const json = await res.json();
                     if (isMounted && json.success) {
                         setForecastApiData(json);
+                        hasLoadedForecastRef.current = true;
                     }
                 }
-            } catch (err) {
-                console.error("Failed to load forecast data:", err);
+            } catch (err: unknown) {
+                if ((err as { name?: string })?.name !== 'AbortError') {
+                    console.error("Failed to load forecast data:", err);
+                }
             } finally {
                 if (isMounted) setLoadingForecast(false);
             }
         }
         loadWasmForecast();
-        return () => { isMounted = false; };
-    }, []);
+        return () => {
+            isMounted = false;
+            controller.abort();
+        };
+    }, [realtimeVersion]);
 
     const renderForecastChart = useCallback(() => {
         const isDark = document.documentElement.classList.contains('dark');

@@ -41,6 +41,8 @@ import {
     getItemFleetStage,
     getRequestFleetStage,
     isItemInFleetDelivery,
+    isItemReleasedToDepartment,
+    isUnissuedPoReceipt,
 } from '../../../warehousing/server/warehouse-stock-utils';
 
 const isCategoryMatch = (catA?: string, catB?: string) => {
@@ -108,9 +110,11 @@ export function PurchaseRequestFormModal({
 
     const effectiveStatus = (localStatus || request?.status || '').toLowerCase();
     const fleetStage = getRequestFleetStage(request ? { ...request, items } : null);
-    const hasReleasedItems = Array.isArray(items) && items.length > 0 && items.some((it: any) => !isItemInFleetDelivery(it) && (it.is_released === true || it.is_issued === true || it.status === 'Released' || it.status === 'Delivered'));
+    const hasUnissuedPoItems = Array.isArray(items) && items.some((it: any) => isUnissuedPoReceipt(it));
+    const hasReleasedItems = Array.isArray(items) && items.length > 0 && items.some((it: any) => isItemReleasedToDepartment(it));
     const isReleased =
         !(fleetStage !== null && !hasReleasedItems) &&
+        !(hasUnissuedPoItems && !hasReleasedItems) &&
         (effectiveStatus === 'delivered' ||
             effectiveStatus === 'completed' ||
             effectiveStatus === 'fulfilled' ||
@@ -733,10 +737,21 @@ export function PurchaseRequestFormModal({
                                                     const itemRemarks = item.specs || item.specifications || item.remarks || '';
                                                     const isItemRejected = String(item.status || '').trim().toLowerCase() === 'rejected' || item.is_rejected === true;
                                                     const itemFleetStage = getItemFleetStage(item);
-                                                    const itemStatus = isItemRejected ? 'Rejected' : (item.status || (item.is_approved === true || item.is_approve === true ? 'Approved' : 'Pending'));
-                                                    const isItemReleased = !isItemRejected && itemFleetStage === null && (item.is_released === true || item.is_issued === true || item.status === 'Released' || item.status === 'Delivered');
+                                                    const unissuedPo = isUnissuedPoReceipt(item);
+                                                    const itemStatus = isItemRejected
+                                                        ? 'Rejected'
+                                                        : unissuedPo
+                                                        ? 'Approved'
+                                                        : item.status || (item.is_approved === true || item.is_approve === true ? 'Approved' : 'Pending');
+                                                    const isItemReleased = !isItemRejected && isItemReleasedToDepartment(item);
                                                     const itemIssuedQty = item.issued_quantity !== undefined ? Number(item.issued_quantity) : isItemReleased ? Number(item.approved_quantity ?? itemQty) : 0;
-                                                    const itemDeficitQty = item.deficit_quantity !== undefined ? Number(item.deficit_quantity) : isItemReleased ? Math.max(0, itemQty - itemIssuedQty) : 0;
+                                                    const itemDeficitQty = unissuedPo
+                                                        ? Math.max(0, itemQty - itemIssuedQty)
+                                                        : item.deficit_quantity !== undefined
+                                                        ? Number(item.deficit_quantity)
+                                                        : isItemReleased
+                                                        ? Math.max(0, itemQty - itemIssuedQty)
+                                                        : 0;
 
                                                     return (
                                                         <tr key={idx} className="hover:bg-white/40 dark:hover:bg-slate-800/30 transition-colors">

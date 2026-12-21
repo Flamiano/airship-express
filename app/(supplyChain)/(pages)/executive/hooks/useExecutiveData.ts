@@ -221,8 +221,12 @@ export function useExecutiveData() {
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isLoadedFromCache, setIsLoadedFromCache] = useState(false);
     const [isRealtimeActive, setIsRealtimeActive] = useState(false);
+    const [realtimeVersion, setRealtimeVersion] = useState(0);
     const [activeDateRange, setActiveDateRange] = useState<DateRange | null>(null);
     const isMounted = useRef(true);
+    const isLoadedFromCacheRef = useRef(false);
+    const isFetchingRef = useRef(false);
+    const pendingSilentRefreshRef = useRef(false);
     // keep the latest applied range accessible inside the fetchData callback
     const activeDateRangeRef = useRef<DateRange | null>(null);
 
@@ -245,6 +249,7 @@ export function useExecutiveData() {
                 const parsed = JSON.parse(cachedStr);
                 if (parsed && parsed.timestamp && (Date.now() - parsed.timestamp < CACHE_TTL_MS)) {
                     setData(parsed.payload);
+                    isLoadedFromCacheRef.current = true;
                     setIsLoadedFromCache(true);
                     setLoading(false);
                 }
@@ -279,11 +284,18 @@ export function useExecutiveData() {
             return { from, to };
         })();
 
+        if (isSilent && isFetchingRef.current) {
+            pendingSilentRefreshRef.current = true;
+            return;
+        }
+
         if (isManual) {
             setIsRefreshing(true);
-        } else if (!isSilent && !isLoadedFromCache) {
+        } else if (!isSilent && !isLoadedFromCacheRef.current) {
             setLoading(true);
         }
+
+        isFetchingRef.current = true;
 
         try {
             const [
@@ -1045,7 +1057,11 @@ export function useExecutiveData() {
             };
 
             setData(payload);
+            isLoadedFromCacheRef.current = false;
             setIsLoadedFromCache(false);
+            if (isSilent) {
+                setRealtimeVersion((v) => v + 1);
+            }
 
             try {
                 if (!range?.from) {
@@ -1067,12 +1083,17 @@ export function useExecutiveData() {
                 toast.error("Failed to refresh database metrics");
             }
         } finally {
+            isFetchingRef.current = false;
             if (isMounted.current) {
                 setLoading(false);
                 setIsRefreshing(false);
+                if (pendingSilentRefreshRef.current) {
+                    pendingSilentRefreshRef.current = false;
+                    void fetchData({ isSilent: true });
+                }
             }
         }
-    }, [isLoadedFromCache]);
+    }, []);
 
     // Initial fetch on mount
     useEffect(() => {
@@ -1087,7 +1108,7 @@ export function useExecutiveData() {
     useEffect(() => {
         let debounceTimer: NodeJS.Timeout | null = null;
 
-        const handleTableChange = (payload: any) => {
+        const handleTableChange = () => {
             if (!isMounted.current) return;
             if (debounceTimer) clearTimeout(debounceTimer);
             // Coalesce rapid batch changes (e.g. bulk stock movements, defect logging, status changes)
@@ -1109,9 +1130,14 @@ export function useExecutiveData() {
             .on('postgres_changes', { event: '*', schema: 'public', table: 'supplier_quotations' }, handleTableChange)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'supplier_documents' }, handleTableChange)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_movements' }, handleTableChange)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_requests' }, handleTableChange)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_order_items' }, handleTableChange)
             .subscribe((status) => {
-                if (status === 'SUBSCRIBED' && isMounted.current) {
+                if (!isMounted.current) return;
+                if (status === 'SUBSCRIBED') {
                     setIsRealtimeActive(true);
+                } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                    setIsRealtimeActive(false);
                 }
             });
 
@@ -1141,6 +1167,7 @@ export function useExecutiveData() {
         isRefreshing,
         isLoadedFromCache,
         isRealtimeActive,
+        realtimeVersion,
         activeDateRange,
         refresh: () => fetchData(true),
         applyDateFilter,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import ExecutiveChartModal from "../../../components/modals/ExecutiveChartModal";
@@ -9,7 +9,7 @@ import OperationsTab from "./tabs/OperationsTab";
 import KpisTab from "./tabs/KpisTab";
 import ReportsTab from "./tabs/ReportsTab";
 import { ExecutiveDataPayload } from "../hooks/useExecutiveData";
-import { buildExecutiveModalConfig, ModalConfig } from "../lib/executiveModalConfig";
+import { buildExecutiveModalConfig } from "../lib/executiveModalConfig";
 import { ChartsSkeleton } from "../../../components/ui/SkeletonLoader";
 import { NEU_WELL } from "../lib/executiveNeuStyles";
 
@@ -44,13 +44,19 @@ interface ExecutiveChartsProps {
     data: ExecutiveDataPayload;
     activeDateRange?: { from: string; to: string } | null;
     isParentLoading?: boolean;
+    realtimeVersion?: number;
 }
 
-export default function ExecutiveCharts({ data, activeDateRange, isParentLoading }: ExecutiveChartsProps) {
+export default function ExecutiveCharts({ data, activeDateRange, isParentLoading, realtimeVersion }: ExecutiveChartsProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
     const [activeTab, setActiveTab] = useState<TabType>('overview');
-    const [activeChartModal, setActiveChartModal] = useState<ModalConfig | null>(null);
+    const [activeModalRequest, setActiveModalRequest] = useState<{ reportType: string; extraData?: unknown } | null>(null);
+
+    const activeChartModal = useMemo(
+        () => (activeModalRequest ? buildExecutiveModalConfig(activeModalRequest.reportType, data, activeModalRequest.extraData) : null),
+        [activeModalRequest, data]
+    );
 
     // Sync tab with URL param
     useEffect(() => {
@@ -79,7 +85,7 @@ export default function ExecutiveCharts({ data, activeDateRange, isParentLoading
     const openReportModal = useCallback((reportType: string, extraData?: any) => {
         const config = buildExecutiveModalConfig(reportType, data, extraData);
         if (config) {
-            setActiveChartModal(config);
+            setActiveModalRequest({ reportType, extraData });
         }
     }, [data]);
 
@@ -135,7 +141,7 @@ export default function ExecutiveCharts({ data, activeDateRange, isParentLoading
             )}
 
             {activeTab === 'forecast' && (
-                <ForecastTab data={data} onOpenModal={openReportModal} />
+                <ForecastTab data={data} onOpenModal={openReportModal} realtimeVersion={realtimeVersion} />
             )}
 
             {activeTab === 'reports' && (
@@ -151,7 +157,7 @@ export default function ExecutiveCharts({ data, activeDateRange, isParentLoading
             {activeChartModal && (
                 <ExecutiveChartModal
                     isOpen={!!activeChartModal}
-                    onClose={() => setActiveChartModal(null)}
+                    onClose={() => setActiveModalRequest(null)}
                     {...activeChartModal}
                 />
             )}

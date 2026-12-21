@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     Calendar,
     Lock,
@@ -23,6 +23,7 @@ import { ExecutiveDataPayload } from '../../hooks/useExecutiveData';
 import { ExecutiveVerificationModal } from '../modals/ExecutiveVerificationModal';
 import { ReportDetailView } from '../reports/ReportDetailView';
 import { user } from '../../../../lib/services/Class/user';
+import { supabase } from '../../../../lib/services/client/supabase';
 import {
     NEU_SURFACE,
     NEU_SUBCARD,
@@ -32,6 +33,17 @@ import {
     NEU_BTN_PRIMARY,
     NEU_ICON_WELL,
 } from '../../lib/executiveNeuStyles';
+
+const REPORT_CATEGORY_TABLES: Record<string, string[]> = {
+    inventory: ['inventory_items'],
+    'stock-movements': ['stock_movements'],
+    'defectives-replacements': ['warehouse_damage_incidents', 'supplier_return_requests'],
+    procurement: ['purchase_requests'],
+    suppliers: ['suppliers', 'purchase_orders', 'warehouse_damage_incidents'],
+    'purchase-orders': ['purchase_orders'],
+    'po-financial': ['purchase_orders'],
+    'confidential-sc': ['stock_movements', 'supplier_return_requests', 'user_activity'],
+};
 
 const DEFAULT_REPORT_CATEGORIES = [
     {
@@ -329,6 +341,8 @@ export default function ReportsTab({ data, activeDateRange, isParentLoading }: R
     const [activeCategory, setActiveCategory] = useState<string | null>(null);
     const [detailReportData, setDetailReportData] = useState<any>(null);
     const [isDetailLoading, setIsDetailLoading] = useState<boolean>(false);
+    const [realtimeReportCategory, setRealtimeReportCategory] = useState<string | null>(null);
+    const detailReqIdRef = useRef<number>(0);
 
     // Helper: get current user session token
     const getSessionToken = () => {
@@ -420,17 +434,23 @@ export default function ReportsTab({ data, activeDateRange, isParentLoading }: R
 
     // 2. Fetch Detailed Report Data (Triggered only after verification)
     const fetchDetailReport = useCallback(
-        async (catId: string, customToken?: string) => {
+        async (catId: string, customToken?: string, options?: { silent?: boolean }) => {
             const tokenToUse = customToken || verificationToken;
             if (!tokenToUse) {
                 // Must verify password first
                 return;
             }
 
-            // Open modal immediately in skeleton loading state
-            setActiveCategory(catId);
-            setDetailReportData(null);
-            setIsDetailLoading(true);
+            const isSilent = Boolean(options?.silent);
+            const reqId = ++detailReqIdRef.current;
+
+            if (!isSilent) {
+                // Open modal immediately in skeleton loading state
+                setActiveCategory(catId);
+                setDetailReportData(null);
+                setIsDetailLoading(true);
+            }
+
             try {
                 const sessionToken = getSessionToken();
                 const qs = getPeriodQueryParams(true);
@@ -445,6 +465,8 @@ export default function ReportsTab({ data, activeDateRange, isParentLoading }: R
                 );
 
                 const json = await res.json();
+                if (reqId !== detailReqIdRef.current) return;
+
                 if (!res.ok || !json.success) {
                     if (json.needsVerification || res.status === 403) {
                         // Verification expired or missing -> trigger modal
@@ -455,6 +477,10 @@ export default function ReportsTab({ data, activeDateRange, isParentLoading }: R
                         setDetailReportData(null);
                         return;
                     }
+                    if (isSilent) {
+                        console.warn('Silent report refresh failed:', json.error);
+                        return;
+                    }
                     setActiveCategory(null);
                     setDetailReportData(null);
                     alert(json.error || 'Failed to fetch confidential report data.');
@@ -463,11 +489,18 @@ export default function ReportsTab({ data, activeDateRange, isParentLoading }: R
 
                 setDetailReportData(json.report);
             } catch (err) {
+                if (reqId !== detailReqIdRef.current) return;
+                if (isSilent) {
+                    console.warn('Network error during silent report refresh:', err);
+                    return;
+                }
                 setActiveCategory(null);
                 setDetailReportData(null);
                 alert('Network error retrieving detailed report.');
             } finally {
-                setIsDetailLoading(false);
+                if (!isSilent && reqId === detailReqIdRef.current) {
+                    setIsDetailLoading(false);
+                }
             }
         },
         [getPeriodQueryParams, verificationToken, overviewData]
@@ -479,6 +512,56 @@ export default function ReportsTab({ data, activeDateRange, isParentLoading }: R
             fetchDetailReport(activeCategory);
         }
     }, [filterMode, focusedMonthKey, selectedYear, selectedMonth, startYear, startMonth, endYear, endMonth]);
+
+    // Realtime subscription for whichever confidential report modal is currently open
+    useEffect(() => {
+        if (!activeCategory || !verificationToken) {
+            return;
+        }
+
+        const tables = REPORT_CATEGORY_TABLES[activeCategory] || [];
+        if (tables.length === 0) {
+            return;
+        }
+
+        let isEffectActive = true;
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const handleTableChange = () => {
+            if (!isEffectActive) return;
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                if (isEffectActive) {
+                    fetchDetailReport(activeCategory, verificationToken, { silent: true });
+                }
+            }, 600);
+        };
+
+        let channel = supabase.channel(`executive_report_${activeCategory}_${Date.now()}`);
+        for (const table of tables) {
+            channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, handleTableChange);
+        }
+
+        channel.subscribe((status) => {
+            if (!isEffectActive) return;
+            if (status === 'SUBSCRIBED') {
+                setRealtimeReportCategory(activeCategory);
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                setRealtimeReportCategory(null);
+            }
+        });
+
+        return () => {
+            isEffectActive = false;
+            if (debounceTimer) clearTimeout(debounceTimer);
+            setRealtimeReportCategory(null);
+            supabase.removeChannel(channel);
+        };
+    }, [activeCategory, verificationToken, fetchDetailReport]);
+
+    const isReportRealtimeActive = Boolean(
+        activeCategory && verificationToken && realtimeReportCategory === activeCategory
+    );
 
     // 3. Handle Click on Report Card or "Open Report" button:
     // ALWAYS prompts for Executive password verification before releasing report data
@@ -1034,6 +1117,7 @@ export default function ReportsTab({ data, activeDateRange, isParentLoading }: R
                     onBack={handleBackToOverview}
                     onRefresh={() => fetchDetailReport(activeCategory)}
                     isLoading={isDetailLoading}
+                    isRealtimeActive={isReportRealtimeActive}
                 />
             )}
         </div>

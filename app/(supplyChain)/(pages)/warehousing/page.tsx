@@ -28,7 +28,8 @@ import { fetchInventoryRequests } from "../inventory/server/query";
 import {
     checkRequestHasAvailableStock,
     getRequestFleetStage,
-    isItemInFleetDelivery,
+    isItemReleasedToDepartment,
+    isUnissuedPoReceipt,
 } from "./server/warehouse-stock-utils";
 
 function WarehousingContent() {
@@ -146,9 +147,10 @@ function WarehousingContent() {
                     const st = String(req.status || "").trim().toLowerCase();
                     const isFleetActive = getRequestFleetStage(req) !== null;
                     const rawItems = Array.isArray(req.items) ? req.items : (typeof req.items === "string" ? JSON.parse(req.items || "[]") : []);
-                    const hasReleasedItems = rawItems.some((it: any) => !isItemInFleetDelivery(it) && (it.is_released || it.is_issued || it.status === "Released" || it.status === "Delivered"));
-                    const hasApprovedItems = rawItems.some((it: any) => it.is_approved || it.is_approve || it.status === "Approved" || Number(it.approved_quantity) > 0 || Number(it.available_quantity) > 0);
-                    const isCompleted = !isFleetActive && (st === "completed" || st === "delivered" || st === "received" || Boolean(req.completed_at) || hasReleasedItems);
+                    const hasUnissuedPo = rawItems.some((it: any) => isUnissuedPoReceipt(it));
+                    const hasReleasedItems = rawItems.some((it: any) => isItemReleasedToDepartment(it));
+                    const hasApprovedItems = rawItems.some((it: any) => it.is_approved || it.is_approve || isUnissuedPoReceipt(it) || it.po_received === true || it.status === "Approved" || Number(it.approved_quantity) > 0 || Number(it.available_quantity) > 0);
+                    const isCompleted = !isFleetActive && !hasUnissuedPo && (st === "completed" || st === "delivered" || st === "received" || Boolean(req.completed_at) || hasReleasedItems);
                     const isApproved = (st === "approved" || st.includes("approved") || st === "partially approved" || st === "partially released" || hasApprovedItems) && st !== "rejected";
 
                     const hasAvailableStock = checkRequestHasAvailableStock(req, liveInv);

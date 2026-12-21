@@ -152,6 +152,14 @@ export default function InventoryClient() {
     const [movementsStats, setMovementsStats] = useState<StockMovementStats | null>(null);
     const [loadingMovements, setLoadingMovements] = useState<boolean>(false);
 
+    const suppliersLoadedRef = useRef(false);
+    const suppliersRef = useRef<any[]>([]);
+    const inventoryItemsCountRef = useRef(0);
+    const fetchRequestsDataRef = useRef<(showLoading?: boolean, forceRefresh?: boolean) => Promise<void>>(async () => {});
+    const fetchInventoryDataRef = useRef<(showLoading?: boolean, forceRefresh?: boolean) => Promise<void>>(async () => {});
+    const fetchStatsDataRef = useRef<(forceRefresh?: boolean) => Promise<void>>(async () => {});
+    const fetchMovementsDataRef = useRef<(showLoading?: boolean, forceRefresh?: boolean) => Promise<void>>(async () => {});
+
     // Sync movements page if page is specified in URL query
     useEffect(() => {
         const currentUrlTab = searchParams.get('tab');
@@ -178,9 +186,11 @@ export default function InventoryClient() {
             rt: requestsTypeFilter,
         });
 
+        let hasCachedData = false;
         if (!forceRefresh) {
             const cached = inventoryCache.get<any>(cacheKey);
             if (cached.data) {
+                hasCachedData = true;
                 setRequests(cached.data.requests || []);
                 setTotalRequests(cached.data.totalItems || 0);
                 setRequestsTotalPages(cached.data.totalPages || 1);
@@ -190,7 +200,7 @@ export default function InventoryClient() {
             }
         }
 
-        if (showLoading) setLoadingRequests(true);
+        if (showLoading && !hasCachedData) setLoadingRequests(true);
         try {
             const res = await fetchInventoryRequests({
                 page: requestsPage,
@@ -209,7 +219,7 @@ export default function InventoryClient() {
                 console.error('fetchInventoryRequests error:', res.error);
             }
             // Ensure lightweight inventory items are available for requisition modals
-            if (inventoryItems.length === 0) {
+            if (inventoryItemsCountRef.current === 0) {
                 fetchInventoryItems({ page: 1, limit: 100 }).then(r => {
                     if (r.success && r.data?.items) setInventoryItems(r.data.items);
                 }).catch(() => {});
@@ -219,7 +229,7 @@ export default function InventoryClient() {
         } finally {
             if (showLoading) setLoadingRequests(false);
         }
-    }, [requestsPage, debouncedRequestsSearch, requestsStatusFilter, requestsTypeFilter, inventoryItems.length]);
+    }, [requestsPage, debouncedRequestsSearch, requestsStatusFilter, requestsTypeFilter]);
 
     const fetchMovementsData = useCallback(async (showLoading = true, forceRefresh = false) => {
         const cacheKey = JSON.stringify({
@@ -230,9 +240,11 @@ export default function InventoryClient() {
             mud: movementsUserDeptFilter,
         });
 
+        let hasCachedData = false;
         if (!forceRefresh) {
             const cached = inventoryCache.get<any>(cacheKey);
             if (cached.data) {
+                hasCachedData = true;
                 setMovements(cached.data.movements || []);
                 setTotalMovements(cached.data.totalCount || 0);
                 setMovementsTotalPages(cached.data.totalPages || 1);
@@ -243,7 +255,7 @@ export default function InventoryClient() {
             }
         }
 
-        if (showLoading) setLoadingMovements(true);
+        if (showLoading && !hasCachedData) setLoadingMovements(true);
         try {
             const res = await fetchStockMovements({
                 page: movementsPage,
@@ -277,7 +289,8 @@ export default function InventoryClient() {
             const cached = inventoryCache.get<any>(cacheKey);
             if (cached.data) {
                 setInventoryStats(cached.data.stats || null);
-                if (cached.data.suppliers && suppliers.length === 0) {
+                if (Array.isArray(cached.data.suppliers) && cached.data.suppliers.length > 0 && !suppliersLoadedRef.current) {
+                    suppliersLoadedRef.current = true;
                     setSuppliers(cached.data.suppliers);
                 }
                 setLoadingStats(false);
@@ -285,26 +298,30 @@ export default function InventoryClient() {
             }
         }
         try {
+            const shouldFetchSuppliers = !suppliersLoadedRef.current;
             const [statsRes, suppliersRes] = await Promise.all([
                 fetchDashboardStats(),
-                suppliers.length === 0 ? fetchSuppliers() : Promise.resolve(null),
+                shouldFetchSuppliers ? fetchSuppliers() : Promise.resolve(null),
             ]);
             if (statsRes.success && statsRes.data) {
                 setInventoryStats(statsRes.data);
             }
-            if (suppliersRes?.success && suppliersRes.data) {
-                setSuppliers(suppliersRes.data);
+            if (suppliersRes?.success && Array.isArray(suppliersRes.data)) {
+                suppliersLoadedRef.current = true;
+                if (suppliersRes.data.length > 0 || suppliersRef.current.length > 0) {
+                    setSuppliers(suppliersRes.data);
+                }
             }
             inventoryCache.set(cacheKey, {
                 stats: statsRes.data,
-                suppliers: suppliersRes?.data || suppliers,
+                suppliers: suppliersRes?.data || suppliersRef.current,
             });
         } catch (error) {
             console.error('Error fetching inventory stats:', error);
         } finally {
             setLoadingStats(false);
         }
-    }, [currentUserId, suppliers]);
+    }, [currentUserId]);
 
     const fetchInventoryData = useCallback(async (showLoading = true, forceRefresh = false) => {
         const cacheKey = JSON.stringify({
@@ -313,9 +330,11 @@ export default function InventoryClient() {
             ic: categoryFilter,
             ist: statusFilter,
         });
+        let hasCachedData = false;
         if (!forceRefresh) {
             const cached = inventoryCache.get<any>(cacheKey);
             if (cached.data) {
+                hasCachedData = true;
                 setInventoryItems(cached.data.items || []);
                 setTotalInventoryItems(cached.data.totalItems || 0);
                 setInventoryTotalPages(cached.data.totalPages || 1);
@@ -323,8 +342,9 @@ export default function InventoryClient() {
                 if (!cached.isStale) return; // instant 0ms hit
             }
         }
-        if (showLoading) setLoadingInventory(true);
+        if (showLoading && !hasCachedData) setLoadingInventory(true);
         try {
+            const shouldFetchSuppliers = !suppliersLoadedRef.current;
             const [invRes, supRes] = await Promise.all([
                 fetchInventoryItems({
                     page: inventoryPage,
@@ -333,7 +353,7 @@ export default function InventoryClient() {
                     category: categoryFilter,
                     status: statusFilter,
                 }),
-                suppliers.length === 0 ? fetchSuppliers() : Promise.resolve(null),
+                shouldFetchSuppliers ? fetchSuppliers() : Promise.resolve(null),
             ]);
             if (invRes.success && invRes.data) {
                 setInventoryItems(invRes.data.items || []);
@@ -343,8 +363,11 @@ export default function InventoryClient() {
             } else {
                 toast.error(invRes.error || 'Failed to load inventory items');
             }
-            if (supRes?.success && supRes.data) {
-                setSuppliers(supRes.data);
+            if (supRes?.success && Array.isArray(supRes.data)) {
+                suppliersLoadedRef.current = true;
+                if (supRes.data.length > 0 || suppliersRef.current.length > 0) {
+                    setSuppliers(supRes.data);
+                }
             }
         } catch (error) {
             console.error('Error fetching inventory items:', error);
@@ -352,7 +375,17 @@ export default function InventoryClient() {
         } finally {
             if (showLoading) setLoadingInventory(false);
         }
-    }, [inventoryPage, itemsPerPage, debouncedSearchTerm, categoryFilter, statusFilter, suppliers.length]);
+    }, [inventoryPage, itemsPerPage, debouncedSearchTerm, categoryFilter, statusFilter]);
+
+    // Sync refs for realtime subscriptions and async helpers without re-subscribing
+    useEffect(() => {
+        suppliersRef.current = suppliers;
+        inventoryItemsCountRef.current = inventoryItems.length;
+        fetchRequestsDataRef.current = fetchRequestsData;
+        fetchInventoryDataRef.current = fetchInventoryData;
+        fetchStatsDataRef.current = fetchStatsData;
+        fetchMovementsDataRef.current = fetchMovementsData;
+    }, [suppliers, inventoryItems.length, fetchRequestsData, fetchInventoryData, fetchStatsData, fetchMovementsData]);
 
     // Active tab data loading effects
     useEffect(() => {
@@ -397,6 +430,37 @@ export default function InventoryClient() {
     // Comprehensive Realtime Supabase Subscription:
     // Listens for live changes on purchase_requests, inventory_requests, purchase_orders, supplier_quotations, inventory_items, and inventory
     useEffect(() => {
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+        const pending = {
+            requests: false,
+            inventory: false,
+            stats: false,
+            movements: false,
+        };
+
+        const scheduleFlush = () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                inventoryCache.invalidateAll();
+                if (pending.requests) {
+                    pending.requests = false;
+                    void fetchRequestsDataRef.current(false, true);
+                }
+                if (pending.inventory) {
+                    pending.inventory = false;
+                    void fetchInventoryDataRef.current(false, true);
+                }
+                if (pending.stats) {
+                    pending.stats = false;
+                    void fetchStatsDataRef.current(true);
+                }
+                if (pending.movements) {
+                    pending.movements = false;
+                    void fetchMovementsDataRef.current(false, true);
+                }
+            }, 350);
+        };
+
         const channelName = `inventory_realtime_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         const channel = supabase
             .channel(channelName)
@@ -405,75 +469,75 @@ export default function InventoryClient() {
                 schema: 'public',
                 table: 'purchase_requests',
             }, (payload) => {
-                inventoryCache.invalidateAll();
                 if (payload.eventType === 'INSERT') {
                     const newReq = payload.new as any;
                     const name = newReq?.item_name || (Array.isArray(newReq?.items) && newReq.items[0]?.name) || 'Department Items';
                     const dept = newReq?.department ? ` from ${newReq.department}` : '';
                     toast.info(`New requisition request${dept}: ${name}`, { duration: 4000 });
                 }
-                fetchRequestsData(false, true);
-                fetchStatsData(true);
+                pending.requests = true;
+                pending.stats = true;
+                scheduleFlush();
             })
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
                 table: 'inventory_requests',
             }, (payload) => {
-                inventoryCache.invalidateAll();
                 if (payload.eventType === 'INSERT') {
                     const newReq = payload.new as any;
                     if (newReq?.item_name) {
                         toast.info(`New inventory request: ${newReq.item_name} (${newReq.quantity_requested || 1} qty)`, { duration: 3500 });
                     }
                 }
-                fetchRequestsData(false, true);
-                fetchStatsData(true);
+                pending.requests = true;
+                pending.stats = true;
+                scheduleFlush();
             })
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
                 table: 'purchase_orders',
             }, () => {
-                inventoryCache.invalidateAll();
-                fetchRequestsData(false, true);
-                fetchStatsData(true);
+                pending.requests = true;
+                pending.stats = true;
+                scheduleFlush();
             })
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
                 table: 'supplier_quotations',
             }, () => {
-                inventoryCache.invalidateAll();
-                fetchRequestsData(false, true);
+                pending.requests = true;
+                scheduleFlush();
             })
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
                 table: 'inventory_items',
             }, () => {
-                inventoryCache.invalidateAll();
-                fetchInventoryData(false, true);
-                fetchStatsData(true);
-                // Also refresh requests so stock feasibility updates live
-                fetchRequestsData(false, true);
+                pending.inventory = true;
+                pending.stats = true;
+                pending.requests = true;
+                scheduleFlush();
             })
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
                 table: 'inventory',
             }, () => {
-                inventoryCache.invalidateAll();
-                fetchInventoryData(false, true);
-                fetchStatsData(true);
-                fetchRequestsData(false, true);
+                pending.inventory = true;
+                pending.stats = true;
+                pending.requests = true;
+                scheduleFlush();
             })
             .subscribe();
 
         return () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
             supabase.removeChannel(channel);
         };
-    }, [fetchRequestsData, fetchInventoryData, fetchStatsData]);
+    }, []);
 
     // Instant 0ms tab switching without triggering Next.js router full page re-evaluations
     const handleTabChange = useCallback((tab: string) => {
@@ -494,6 +558,14 @@ export default function InventoryClient() {
             // ignore
         }
     }, [fetchRequestsData, fetchMovementsData, fetchStatsData, fetchInventoryData]);
+
+    const handleRequestsRefresh = useCallback(() => {
+        inventoryCache.invalidateAll();
+        void fetchRequestsDataRef.current(false, true);
+        void fetchInventoryDataRef.current(false, true);
+        void fetchStatsDataRef.current(true);
+        void fetchMovementsDataRef.current(false, true);
+    }, []);
 
     const handleInventoryPageChange = useCallback((page: number) => {
         if (page >= 1 && page <= inventoryTotalPages && page !== inventoryPage) {
@@ -1070,13 +1142,7 @@ export default function InventoryClient() {
                             onOpenPOModal={(item, selectedSupplier) => {
                                 openScopedPOModal(item, selectedSupplier);
                             }}
-                            onRefresh={() => {
-                                inventoryCache.invalidateAll();
-                                fetchRequestsData(false, true);
-                                fetchInventoryData(false, true);
-                                fetchStatsData(true);
-                                fetchMovementsData(false, true);
-                            }}
+                            onRefresh={handleRequestsRefresh}
                         />
                     )}
                 </div>

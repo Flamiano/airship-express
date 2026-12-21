@@ -41,6 +41,8 @@ import {
     getRequestApprovalInfo,
     getRequestFleetStage,
     isItemInFleetDelivery,
+    isItemReleasedToDepartment,
+    isUnissuedPoReceipt,
 } from "../../server/warehouse-stock-utils";
 import {
     NEU_TABLE_SHELL,
@@ -202,17 +204,16 @@ export function IssueRequestsTab({
             const hasRemainingDeficit = activeItems.some((it: any) => {
                 const reqQ = Number(it.quantity || it.quantity_requested || 0);
                 const isQ = Number(it.issued_quantity) || 0;
-                const defQ = it.deficit_quantity !== undefined ? Number(it.deficit_quantity) : Math.max(0, reqQ - isQ);
+                const defQ = isUnissuedPoReceipt(it)
+                    ? Math.max(0, reqQ - isQ)
+                    : it.deficit_quantity !== undefined
+                    ? Number(it.deficit_quantity)
+                    : Math.max(0, reqQ - isQ);
                 return defQ > 0;
             });
             if (hasRemainingDeficit) return false;
 
-            const allItemsFullyIssued = activeItems.every((it: any) => {
-                if (isItemInFleetDelivery(it)) return false;
-                const reqQ = Number(it.quantity || it.quantity_requested || 0);
-                const isQ = Number(it.issued_quantity) || 0;
-                return (isQ >= reqQ && reqQ > 0) || String(it.status || "").toLowerCase() === "released" || it.status === "Delivered" || it.is_released === true || it.is_issued === true;
-            });
+            const allItemsFullyIssued = activeItems.every((it: any) => isItemReleasedToDepartment(it));
             return allItemsFullyIssued;
         }
 
@@ -404,7 +405,7 @@ export function IssueRequestsTab({
                     return;
                 }
                 const stockInfo = getItemAvailableStock(item, inventoryItems);
-                const isApproved = item.is_approved === true || item.is_approve === true || String(item.status || "").toLowerCase() === "approved" || Number(item.available_quantity) > 0 || Number(item.approved_quantity) > 0 || (String(req.status || "").toLowerCase().includes("approved") && item.status !== "Rejected" && item.status !== "Pending");
+                const isApproved = item.is_approved === true || item.is_approve === true || isUnissuedPoReceipt(item) || item.po_received === true || String(item.status || "").toLowerCase() === "approved" || Number(item.available_quantity) > 0 || Number(item.approved_quantity) > 0 || (String(req.status || "").toLowerCase().includes("approved") && item.status !== "Rejected" && item.status !== "Pending");
                 
                 const availQty = stockInfo.availableToIssue;
 
@@ -692,6 +693,8 @@ export function IssueRequestsTab({
                                         return (
                                             item.is_approved === true ||
                                             item.is_approve === true ||
+                                            isUnissuedPoReceipt(item) ||
+                                            item.po_received === true ||
                                             isItemInFleetDelivery(item) ||
                                             item.status === "Approved" ||
                                             String(item.status || "").toLowerCase() === "approved" ||
@@ -732,7 +735,7 @@ export function IssueRequestsTab({
                                         const availQty = stockInfo.availableToIssue;
                                         totalAvailQty += availQty;
 
-                                        if (!isItemInFleetDelivery(item) && (item.is_released || item.status === "Released" || item.status === "Delivered" || (itemIssued >= reqQty && reqQty > 0))) {
+                                        if (isItemReleasedToDepartment(item)) {
                                             releasedItemsCount++;
                                         }
 
@@ -942,14 +945,14 @@ export function IssueRequestsTab({
                                                                 const enrichedReq = isCompleted
                                                                     ? {
                                                                         ...req,
-                                                                        status: "Delivered",
+                                                                        status: "Completed",
                                                                         is_released: true,
                                                                         is_issued: true,
                                                                         items: itemsList.map((it: any) => ({
                                                                             ...it,
                                                                             is_released: true,
                                                                             is_issued: true,
-                                                                            status: "Delivered",
+                                                                            status: "Released",
                                                                         })),
                                                                     }
                                                                     : req;

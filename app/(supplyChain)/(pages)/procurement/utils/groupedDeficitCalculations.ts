@@ -509,10 +509,11 @@ export function calculateGroupedStockShortages({
             const requestedQty = Number(it.quantity || it.quantity_requested || 1);
             const issuedQty = Number(it.issued_quantity || 0);
 
-            // Exclude fulfilled / delivered items
+            // Exclude fulfilled / delivered / PO-received items awaiting warehouse issuance
             const isFulfilled =
                 itemSt === "delivered" ||
                 itemSt === "released" ||
+                it.po_received === true ||
                 it.is_delivered === true ||
                 it.is_released === true ||
                 it.is_issued === true ||

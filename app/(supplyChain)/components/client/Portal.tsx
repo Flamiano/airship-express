@@ -29,6 +29,7 @@ export function lockBodyScroll() {
         document.body.style.overflow = "hidden";
         document.documentElement.style.overflow = "hidden";
         document.body.style.overscrollBehavior = "contain";
+        (window as unknown as { __lenis?: { stop?: () => void } }).__lenis?.stop?.();
     }
 
     activeModalsCount++;
@@ -49,6 +50,7 @@ export function unlockBodyScroll() {
         originalBodyPaddingRight = null;
         originalHtmlOverflow = null;
         originalBodyOverscroll = null;
+        (window as unknown as { __lenis?: { start?: () => void } }).__lenis?.start?.();
     }
 }
 

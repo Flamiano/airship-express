@@ -4,6 +4,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { logStockMovement } from '../../../inventory/server/stock-movements';
+import {
+    computePurchaseRequestStatus,
+    isItemInFleetDelivery,
+    isItemReleasedToDepartment,
+} from '../../../warehousing/server/warehouse-stock-utils';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_URL || '';
 const serviceRoleKey = process.env.NEXT_PUBLIC_SUPPLYCHAIN_SUPABASE_SERVICE_ROLE_KEY || 
@@ -109,6 +114,7 @@ export interface ProcessDeliveredOptions {
     notes?: string;
     condition?: string;
     customQuantities?: Record<string, number>;
+    customMinimumStocks?: Record<string, number>;
 }
 
 export async function processDeliveredPurchaseOrdersAction(
@@ -233,6 +239,21 @@ export async function processDeliveredPurchaseOrdersAction(
                         itemQty = Number(options.customQuantities[item.name]);
                     }
                 }
+
+                let customMinStock: number | undefined;
+                if (options?.customMinimumStocks) {
+                    const rawMin =
+                        options.customMinimumStocks[key] !== undefined
+                            ? options.customMinimumStocks[key]
+                            : options.customMinimumStocks[itemName] !== undefined
+                            ? options.customMinimumStocks[itemName]
+                            : item.name && options.customMinimumStocks[item.name] !== undefined
+                            ? options.customMinimumStocks[item.name]
+                            : undefined;
+                    if (rawMin !== undefined && Number.isFinite(Number(rawMin))) {
+                        customMinStock = Math.max(0, Math.floor(Number(rawMin)));
+                    }
+                }
                 itemIdx++;
 
                 if (itemQty <= 0) {
@@ -271,14 +292,27 @@ export async function processDeliveredPurchaseOrdersAction(
                     // --- CASE 1: MATCHING SUPPLIER ALREADY EXISTS -> UPDATE QUANTITY ---
                     const previousStock = Number(matchingItem.current_stock ?? 0);
                     const newStock = previousStock + itemQty;
-                    const minStock = Number(matchingItem.minimum_stock ?? 10);
-                    const newStatus = newStock <= 0 ? 'out-of-stock' : newStock < minStock ? 'low-stock' : 'available';
+                    const minStock =
+                        customMinStock !== undefined
+                            ? customMinStock
+                            : Math.max(0, Number(matchingItem.minimum_stock ?? 0));
+                    const newStatus =
+                        newStock <= 0
+                            ? 'out-of-stock'
+                            : minStock > 0 && newStock <= minStock
+                            ? 'low-stock'
+                            : 'available';
 
                     const updatePayload: Record<string, any> = {
                         current_stock: newStock,
                         status: newStatus,
                         updated_at: new Date().toISOString(),
                     };
+
+                    if (customMinStock !== undefined) {
+                        updatePayload.minimum_stock = minStock;
+                        matchingItem.minimum_stock = minStock;
+                    }
 
                     // Only assign a valid storage location
                     if (targetStorageLocation) {
@@ -354,8 +388,13 @@ export async function processDeliveredPurchaseOrdersAction(
                 } else {
                     // --- CASE 2: DIFFERENT SUPPLIER OR BRAND NEW ITEM -> CREATE NEW INVENTORY ITEM ---
                     const newCode = generateUniqueItemCode(itemName, itemSupplier, existingCodes);
-                    const minStock = 10;
-                    const newStatus = itemQty <= 0 ? 'out-of-stock' : itemQty < minStock ? 'low-stock' : 'available';
+                    const minStock = customMinStock !== undefined ? customMinStock : 0;
+                    const newStatus =
+                        itemQty <= 0
+                            ? 'out-of-stock'
+                            : minStock > 0 && itemQty <= minStock
+                            ? 'low-stock'
+                            : 'available';
 
                     const insertPayload = {
                         item_code: newCode,
@@ -449,7 +488,8 @@ export async function processDeliveredPurchaseOrdersAction(
                 .eq('id', order.id);
 
             // 4. Update the associated Purchase Request per-item
-            // Mark matching items as Delivered while preserving remaining undelivered items
+            // Receiving a PO stocks items INTO warehouse inventory — keep them Approved / Ready to Issue
+            // until the warehouse explicitly performs Stock Out to the requesting department.
             try {
                 let targetReqId = order.request_id;
                 let targetReqNumber: string | null = null;
@@ -475,33 +515,81 @@ export async function processDeliveredPurchaseOrdersAction(
                             deliveredItemsInThisPO.map((it: any) => normalize(it.name || it.item_name))
                         );
 
+                        const receivedInvByName = new Map<string, any>();
+                        for (const processed of poResult.items) {
+                            const normName = normalize(processed.itemName);
+                            const matched = allInventory.find(
+                                (inv: any) => String(inv.id) === String(processed.itemId)
+                            );
+                            if (matched) {
+                                receivedInvByName.set(normName, matched);
+                            }
+                        }
+
+                        const poReceivedAt = new Date().toISOString();
+
                         for (const pr of prRows) {
                             const rawItems = Array.isArray(pr.items) ? pr.items : (typeof pr.items === 'string' ? JSON.parse(pr.items || '[]') : []);
-                            
-                            let hasUndeliveredApprovedItems = false;
+
                             const updatedPrItems = rawItems.map((prItem: any) => {
                                 const prItemName = normalize(prItem.name || prItem.item_name);
-                                const isItemApproved = prItem.is_approved === true || prItem.is_approve === true || prItem.status === 'Approved' || (pr.status === 'Approved' && prItem.status !== 'Rejected');
-                                
-                                if (deliveredItemNamesSet.has(prItemName)) {
-                                    return {
-                                        ...prItem,
-                                        status: 'Delivered',
-                                        is_delivered: true,
-                                        quantity_remaining: 0,
-                                        deficit_quantity: 0,
-                                        delivered_at: new Date().toISOString(),
-                                        delivered_po_number: order.po_number,
-                                    };
-                                } else {
-                                    if (isItemApproved && prItem.status !== 'Delivered' && !prItem.is_delivered) {
-                                        hasUndeliveredApprovedItems = true;
-                                    }
+
+                                if (!deliveredItemNamesSet.has(prItemName)) {
                                     return prItem;
                                 }
+
+                                if (isItemReleasedToDepartment(prItem) || isItemInFleetDelivery(prItem)) {
+                                    return {
+                                        ...prItem,
+                                        po_received: true,
+                                        po_received_at: poReceivedAt,
+                                        delivered_po_number: order.po_number,
+                                    };
+                                }
+
+                                const matchedInv =
+                                    receivedInvByName.get(prItemName) ||
+                                    allInventory.find(
+                                        (inv: any) =>
+                                            normalize(inv.item_name) === prItemName &&
+                                            (isSameSupplier(inv.supplier, poSupplier) || !inv.supplier)
+                                    ) ||
+                                    allInventory.find((inv: any) => normalize(inv.item_name) === prItemName);
+
+                                const reqQty = Number(prItem.quantity || prItem.quantity_requested || 1);
+                                const alreadyIssued = Number(prItem.issued_quantity) || 0;
+                                const remainingToIssue = Math.max(0, reqQty - alreadyIssued);
+                                const stockOnHand = Number(matchedInv?.current_stock ?? prItem.stock_on_hand ?? 0);
+                                const availableQty = Math.min(stockOnHand, remainingToIssue);
+
+                                return {
+                                    ...prItem,
+                                    status: alreadyIssued > 0 && remainingToIssue > 0 ? 'Partially Released' : 'Approved',
+                                    is_approved: true,
+                                    is_approve: true,
+                                    is_new_item: false,
+                                    is_released: prItem.is_released === true,
+                                    is_issued: prItem.is_issued === true,
+                                    is_delivered: false,
+                                    po_received: true,
+                                    po_received_at: poReceivedAt,
+                                    delivered_po_number: order.po_number,
+                                    catalog_item_id: matchedInv?.id ?? prItem.catalog_item_id,
+                                    catalog_item_code: matchedInv?.item_code ?? prItem.catalog_item_code,
+                                    storage_location: matchedInv?.storage_location ?? prItem.storage_location,
+                                    stock_on_hand: stockOnHand,
+                                    approved_quantity: Math.max(Number(prItem.approved_quantity) || 0, availableQty),
+                                    available_quantity: availableQty,
+                                    remaining_quantity: remainingToIssue,
+                                    quantity_remaining: remainingToIssue,
+                                    deficit_quantity: remainingToIssue,
+                                };
                             });
 
-                            const newReqStatus = hasUndeliveredApprovedItems ? 'Approved' : 'Delivered';
+                            const newReqStatus = computePurchaseRequestStatus(
+                                updatedPrItems,
+                                pr.status === 'Delivered' ? 'Approved' : pr.status
+                            );
                             await dbClient
                                 .from('purchase_requests')
                                 .update({

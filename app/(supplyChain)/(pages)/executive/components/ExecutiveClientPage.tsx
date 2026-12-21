@@ -19,7 +19,7 @@ import {
 } from '../lib/executiveNeuStyles';
 
 export default function ExecutiveClientPage() {
-    const { data, loading, isRefreshing, isLoadedFromCache, isRealtimeActive, refresh, applyDateFilter, resetDateFilter, activeDateRange } = useExecutiveData();
+    const { data, loading, isRefreshing, isLoadedFromCache, isRealtimeActive, realtimeVersion, refresh, applyDateFilter, resetDateFilter, activeDateRange } = useExecutiveData();
     const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
     const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
     const [dateFrom, setDateFrom] = useState('');
@@ -439,6 +439,7 @@ export default function ExecutiveClientPage() {
                             data={data}
                             activeDateRange={activeDateRange}
                             isParentLoading={loading || isRefreshing}
+                            realtimeVersion={realtimeVersion}
                         />
                     )
                 )}

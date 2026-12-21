@@ -26,6 +26,7 @@ import {
     NEU_BTN,
     RequesterProfile,
     InventoryItem,
+    FtmBranchOption,
     RequestCartItem,
     getAvailability,
     getRequestStatusBucket,
@@ -90,6 +91,9 @@ function RequestPortalContent() {
     const [purpose, setPurpose] = useState('');
     const [branch, setBranch] = useState('');
     const [deliveryLocation, setDeliveryLocation] = useState('');
+    const [branches, setBranches] = useState<FtmBranchOption[]>([]);
+    const [isBranchesLoading, setIsBranchesLoading] = useState(false);
+    const [branchesError, setBranchesError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const todayStr = new Date().toISOString().split('T')[0];
@@ -131,11 +135,37 @@ function RequestPortalContent() {
                 toast.error(msg || 'Could not load inventory catalog.');
             }
         } finally {
-            if (!silent && reqId === latestFetchIdRef.current) {
+            if (reqId === latestFetchIdRef.current) {
                 setIsDataLoading(false);
             }
         }
     }, []);
+
+    const loadBranches = useCallback(async (token: string) => {
+        setIsBranchesLoading(true);
+        setBranchesError(null);
+        try {
+            const res = await fetch('/api/request-portal/branches', {
+                headers: { Authorization: `Bearer ${token}` },
+                cache: 'no-store',
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Failed to load branches.');
+            setBranches(Array.isArray(data.branches) ? data.branches : []);
+        } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'Unable to load branches.';
+            setBranchesError(msg);
+        } finally {
+            setIsBranchesLoading(false);
+        }
+    }, []);
+
+    const handleRetryBranches = useCallback(() => {
+        const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+        if (token) {
+            loadBranches(token);
+        }
+    }, [loadBranches]);
 
     const scheduleSilentRefresh = useCallback(() => {
         if (realtimeTimerRef.current) {
@@ -150,7 +180,7 @@ function RequestPortalContent() {
     }, [loadPortalData]);
 
     const handleTabChange = useCallback(
-        (tab: 'browse' | 'requests') => {
+        (tab: 'browse' | 'requests', options?: { skipRefresh?: boolean }) => {
             setActiveTab(tab);
             try {
                 const params = new URLSearchParams(searchParams?.toString() || '');
@@ -159,9 +189,11 @@ function RequestPortalContent() {
             } catch {
                 // ignore
             }
-            const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
-            if (token) {
-                loadPortalData(token, { silent: true });
+            if (!options?.skipRefresh) {
+                const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+                if (token) {
+                    loadPortalData(token, { silent: true });
+                }
             }
         },
         [pathname, searchParams, loadPortalData]
@@ -187,12 +219,13 @@ function RequestPortalContent() {
                 setUser(data.user);
                 setIsAuthLoading(false);
                 loadPortalData(token);
+                loadBranches(token);
             })
             .catch(() => {
                 localStorage.removeItem(TOKEN_KEY);
                 router.replace('/request-login');
             });
-    }, [router, loadPortalData]);
+    }, [router, loadPortalData, loadBranches]);
 
     // Realtime updates for catalog items, categories, and department purchase requests
     useEffect(() => {
@@ -395,7 +428,7 @@ function RequestPortalContent() {
                 return;
             }
             if (!branch.trim()) {
-                toast.warning('Please enter the branch.');
+                toast.warning('Please select a branch.');
                 return;
             }
             if (!deliveryLocation.trim()) {
@@ -464,8 +497,12 @@ function RequestPortalContent() {
                 setPurpose('');
                 setBranch('');
                 setDeliveryLocation('');
-                await loadPortalData(token);
-                handleTabChange('requests');
+                if (realtimeTimerRef.current) {
+                    clearTimeout(realtimeTimerRef.current);
+                    realtimeTimerRef.current = null;
+                }
+                await loadPortalData(token, { silent: true });
+                handleTabChange('requests', { skipRefresh: true });
             } catch (err: any) {
                 toast.error(err?.message || 'Submission failed.', { id: toastId });
             } finally {
@@ -774,6 +811,10 @@ function RequestPortalContent() {
                             onBranchChange={setBranch}
                             deliveryLocation={deliveryLocation}
                             onDeliveryLocationChange={setDeliveryLocation}
+                            branches={branches}
+                            isBranchesLoading={isBranchesLoading}
+                            branchesError={branchesError}
+                            onRetryBranches={handleRetryBranches}
                             todayStr={todayStr}
                             isSubmitting={isSubmitting}
                             onSubmit={handleSubmitRequest}

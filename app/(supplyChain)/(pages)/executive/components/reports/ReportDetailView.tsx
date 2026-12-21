@@ -49,6 +49,7 @@ interface ReportDetailViewProps {
     onBack: () => void;
     onRefresh: () => void;
     isLoading: boolean;
+    isRealtimeActive?: boolean;
 }
 
 export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
@@ -58,6 +59,7 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
     onBack,
     onRefresh,
     isLoading,
+    isRealtimeActive = false,
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
@@ -90,13 +92,13 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
 
     const category = metadata.category || '';
 
-    // Reset sub-filters & page when a new report payload arrives
+    // Reset sub-filters & page only when switching report category or period
     useEffect(() => {
         setSelectedMonthKey('ALL');
         setStatusFilter('ALL');
         setSearchTerm('');
         setCurrentPage(1);
-    }, [reportData]);
+    }, [category, periodLabel]);
 
     // Derive unique status options for quick filtering
     const availableStatuses = useMemo(() => {
@@ -192,10 +194,12 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
 
     // Pagination
     const totalPages = Math.ceil(filteredRecords.length / rowsPerPage) || 1;
+    const safeCurrentPage = Math.min(currentPage, totalPages);
+
     const paginatedRecords = useMemo(() => {
-        const start = (currentPage - 1) * rowsPerPage;
+        const start = (safeCurrentPage - 1) * rowsPerPage;
         return filteredRecords.slice(start, start + rowsPerPage);
-    }, [filteredRecords, currentPage, rowsPerPage]);
+    }, [filteredRecords, safeCurrentPage, rowsPerPage]);
 
     // Handle column sorting toggle
     const handleSort = (field: string) => {
@@ -843,8 +847,17 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                             </div>
                         </div>
 
-                        {/* Top Action Buttons (Refresh, Print, Export Dropdown, Close) */}
+                        {/* Top Action Buttons (Live pill, Refresh, Print, Export Dropdown, Close) */}
                         <div className="flex items-center gap-2">
+                            {isRealtimeActive && (
+                                <span
+                                    className={`${NEU_WELL} inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold text-emerald-600 dark:text-emerald-400`}
+                                    title="Realtime report sync active"
+                                >
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                    <span className="hidden sm:inline">Live</span>
+                                </span>
+                            )}
                             <button
                                 type="button"
                                 onClick={onRefresh}
@@ -1310,13 +1323,13 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                             {totalPages > 1 && (
                                 <div className="px-4 sm:px-5 py-3.5 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                                     <div className={`${NEU_WELL} px-3 py-1 rounded-xl font-mono font-bold text-[11px] text-slate-700 dark:text-slate-200`}>
-                                        Page {currentPage} of {totalPages}
+                                        Page {safeCurrentPage} of {totalPages}
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <button
                                             type="button"
-                                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                            disabled={currentPage === 1}
+                                            onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
+                                            disabled={safeCurrentPage === 1}
                                             className={`${NEU_BTN} w-8 h-8`}
                                             aria-label="Previous page"
                                         >
@@ -1324,8 +1337,8 @@ export const ReportDetailView: React.FC<ReportDetailViewProps> = ({
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                            disabled={currentPage === totalPages}
+                                            onClick={() => setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))}
+                                            disabled={safeCurrentPage === totalPages}
                                             className={`${NEU_BTN} w-8 h-8`}
                                             aria-label="Next page"
                                         >

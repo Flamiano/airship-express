@@ -92,6 +92,7 @@ export function ReceiveSuppliesTab({
         receivedBy: "",
         notes: "",
         itemsReceived: {} as Record<string, number>, // itemId -> qty
+        itemsMinStock: {} as Record<string, number>, // itemId -> minimum_stock threshold
     });
 
     // Direct Stock In modal (ad-hoc receiving)
@@ -99,6 +100,7 @@ export function ReceiveSuppliesTab({
     const [directStockForm, setDirectStockForm] = useState({
         itemId: "",
         quantity: 1,
+        minimumStock: 0,
         supplierName: "",
         storageLocation: "",
         reason: "",
@@ -299,11 +301,28 @@ export function ReceiveSuppliesTab({
     const handleOpenReceiveModal = (po: any) => {
         setSelectedPO(po);
         const initialItemsMap: Record<string, number> = {};
+        const initialMinStockMap: Record<string, number> = {};
+        const poSup = String(po.supplier_name || "").toLowerCase().trim();
         if (Array.isArray(po.items)) {
             po.items.forEach((item: any, idx: number) => {
                 const key = item.id || `item-${idx}`;
                 const qty = Number(item.quantity || item.quantity_ordered) || 1;
                 initialItemsMap[key] = qty;
+
+                const rawName = String(item.item_name || item.name || "").toLowerCase().trim();
+                const matchedInv =
+                    inventoryItems.find(
+                        (inv) =>
+                            inv.item_name &&
+                            String(inv.item_name).toLowerCase().trim() === rawName &&
+                            inv.supplier &&
+                            poSup &&
+                            String(inv.supplier).toLowerCase().trim() === poSup
+                    ) ||
+                    inventoryItems.find(
+                        (inv) => inv.item_name && String(inv.item_name).toLowerCase().trim() === rawName
+                    );
+                initialMinStockMap[key] = matchedInv ? Math.max(0, Number(matchedInv.minimum_stock) || 0) : 0;
             });
         }
         const defaultZone = storageZones.length > 0 ? storageZones[0].zone_code : "";
@@ -315,6 +334,7 @@ export function ReceiveSuppliesTab({
             receivedBy: "",
             notes: "",
             itemsReceived: initialItemsMap,
+            itemsMinStock: initialMinStockMap,
         });
         setIsReceiveModalOpen(true);
     };
@@ -345,6 +365,7 @@ export function ReceiveSuppliesTab({
                     notes: receiptForm.notes || undefined,
                     condition: receiptForm.condition || undefined,
                     customQuantities: receiptForm.itemsReceived,
+                    customMinimumStocks: receiptForm.itemsMinStock,
                 }
             );
 
@@ -385,13 +406,14 @@ export function ReceiveSuppliesTab({
             const qty = Number(directStockForm.quantity);
             const previousStock = Number(matchedInv.current_stock) || 0;
             const newStock = previousStock + qty;
-            const minStock = Math.max(0, Number(matchedInv.minimum_stock) || 0);
+            const minStock = Math.max(0, Math.floor(Number(directStockForm.minimumStock) || 0));
             const newStatus = newStock <= 0 ? "out-of-stock" : (minStock > 0 && newStock <= minStock) ? "low-stock" : "available";
 
             const { error: invErr } = await supabase
                 .from("inventory_items")
                 .update({
                     current_stock: newStock,
+                    minimum_stock: minStock,
                     status: newStatus,
                     storage_location: directStockForm.storageLocation || matchedInv.storage_location,
                     supplier: directStockForm.supplierName || matchedInv.supplier,
@@ -1011,48 +1033,117 @@ export function ReceiveSuppliesTab({
                                     </div>
                                 </div>
 
-                                {/* Line items quantity confirmation */}
+                                {/* Line items quantity & minimum stock confirmation */}
                                 <div>
-                                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
-                                        Verify Received Quantities:
-                                    </label>
-                                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                                    <div className="flex items-center justify-between flex-wrap gap-1 mb-1.5">
+                                        <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                                            Verify Received Quantities &amp; Minimum Stock Thresholds:
+                                        </label>
+                                        <span className="text-[10px] text-slate-400">
+                                            0 = Out of Stock · &le; Min Stock = Low Stock (0 disables alert)
+                                        </span>
+                                    </div>
+                                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                                         {Array.isArray(selectedPO.items) && selectedPO.items.map((item: any, idx: number) => {
                                             const key = item.id || `item-${idx}`;
                                             const curVal = receiptForm.itemsReceived[key] ?? Number(item.quantity || item.quantity_ordered || 1);
+                                            const curMin = receiptForm.itemsMinStock[key] ?? 0;
+                                            const rawName = String(item.item_name || item.name || "").toLowerCase().trim();
+                                            const poSup = String(selectedPO.supplier_name || "").toLowerCase().trim();
+                                            const existingInv =
+                                                inventoryItems.find(
+                                                    (inv) =>
+                                                        inv.item_name &&
+                                                        String(inv.item_name).toLowerCase().trim() === rawName &&
+                                                        inv.supplier &&
+                                                        poSup &&
+                                                        String(inv.supplier).toLowerCase().trim() === poSup
+                                                ) ||
+                                                inventoryItems.find(
+                                                    (inv) => inv.item_name && String(inv.item_name).toLowerCase().trim() === rawName
+                                                );
+                                            const projectedStock = (Number(existingInv?.current_stock) || 0) + Math.max(0, Number(curVal) || 0);
+                                            const previewStatus =
+                                                projectedStock <= 0
+                                                    ? "out-of-stock"
+                                                    : curMin > 0 && projectedStock <= curMin
+                                                    ? "low-stock"
+                                                    : "available";
 
                                             return (
                                                 <div
                                                     key={key}
-                                                    className="p-3 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3),inset_-1px_-1px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5)] flex items-center justify-between gap-3"
+                                                    className="p-3 rounded-2xl bg-[#ebf0f7] dark:bg-[#14151c] border border-slate-200/60 dark:border-slate-800 shadow-[inset_1px_1px_3px_rgba(166,175,195,0.3),inset_-1px_-1px_3px_rgba(255,255,255,0.8)] dark:shadow-[inset_1px_1px_3px_rgba(0,0,0,0.5)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                                                 >
-                                                    <div>
-                                                        <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                                                            {item.item_name || item.name}
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                                                                {item.item_name || item.name}
+                                                            </span>
+                                                            <span
+                                                                className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase ${
+                                                                    previewStatus === "out-of-stock"
+                                                                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                                                                        : previewStatus === "low-stock"
+                                                                        ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                                                                        : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                                                }`}
+                                                            >
+                                                                {previewStatus === "out-of-stock"
+                                                                    ? "Out of Stock"
+                                                                    : previewStatus === "low-stock"
+                                                                    ? "Low Stock"
+                                                                    : "Available"}
+                                                            </span>
                                                         </div>
                                                         <div className="text-[10px] text-slate-400">
-                                                            Ordered: {item.quantity || item.quantity_ordered} {item.unit || "units"}
+                                                            Ordered: {item.quantity || item.quantity_ordered} {item.unit || "units"} · Projected stock: {projectedStock}
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-[11px] text-slate-500 font-bold">Qty Received:</span>
-                                                        <input
-                                                            type="number"
-                                                            min={1}
-                                                            value={curVal}
-                                                            onChange={(e) => {
-                                                                const val = parseInt(e.target.value, 10) || 0;
-                                                                setReceiptForm({
-                                                                    ...receiptForm,
-                                                                    itemsReceived: {
-                                                                        ...receiptForm.itemsReceived,
-                                                                        [key]: val,
-                                                                    },
-                                                                });
-                                                            }}
-                                                            className="w-20 px-2 py-1 text-xs text-right font-black rounded-lg bg-white dark:bg-[#1a1c29] border border-slate-300 dark:border-slate-700 text-pink-600 dark:text-pink-400 focus:outline-none focus:border-pink-500"
-                                                        />
+                                                    <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-[10px] text-slate-500 font-bold">Qty Received:</span>
+                                                            <input
+                                                                type="number"
+                                                                min={1}
+                                                                value={curVal}
+                                                                onChange={(e) => {
+                                                                    const val = parseInt(e.target.value, 10) || 0;
+                                                                    setReceiptForm({
+                                                                        ...receiptForm,
+                                                                        itemsReceived: {
+                                                                            ...receiptForm.itemsReceived,
+                                                                            [key]: val,
+                                                                        },
+                                                                    });
+                                                                }}
+                                                                className="w-16 px-2 py-1 text-xs text-right font-black rounded-lg bg-white dark:bg-[#1a1c29] border border-slate-300 dark:border-slate-700 text-pink-600 dark:text-pink-400 focus:outline-none focus:border-pink-500"
+                                                            />
+                                                        </div>
+
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-[10px] text-slate-500 font-bold" title="Low stock threshold (0 disables low-stock alert)">
+                                                                Min Stock:
+                                                            </span>
+                                                            <input
+                                                                type="number"
+                                                                min={0}
+                                                                value={curMin}
+                                                                onChange={(e) => {
+                                                                    const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                                                    setReceiptForm({
+                                                                        ...receiptForm,
+                                                                        itemsMinStock: {
+                                                                            ...receiptForm.itemsMinStock,
+                                                                            [key]: val,
+                                                                        },
+                                                                    });
+                                                                }}
+                                                                title="Stock <= Min triggers Low Stock; 0 = Out of Stock"
+                                                                className="w-16 px-2 py-1 text-xs text-right font-black rounded-lg bg-white dark:bg-[#1a1c29] border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-pink-500"
+                                                            />
+                                                        </div>
                                                     </div>
                                                 </div>
                                             );
@@ -1137,7 +1228,16 @@ export function ReceiveSuppliesTab({
                                     <select
                                         required
                                         value={directStockForm.itemId}
-                                        onChange={(e) => setDirectStockForm({ ...directStockForm, itemId: e.target.value })}
+                                        onChange={(e) => {
+                                            const selectedId = e.target.value;
+                                            const matched = inventoryItems.find((inv) => String(inv.id) === String(selectedId));
+                                            setDirectStockForm({
+                                                ...directStockForm,
+                                                itemId: selectedId,
+                                                minimumStock: matched ? Math.max(0, Number(matched.minimum_stock) || 0) : 0,
+                                                storageLocation: directStockForm.storageLocation || matched?.storage_location || "",
+                                            });
+                                        }}
                                         className="w-full px-3.5 py-2 text-xs rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5),inset_-1px_-1px_3px_rgba(255,255,255,0.04)] border border-slate-200/60 dark:border-slate-800 text-slate-800 dark:text-white focus:outline-none focus:border-pink-500"
                                     >
                                         <option value="">-- Choose Item from Inventory --</option>
@@ -1149,7 +1249,7 @@ export function ReceiveSuppliesTab({
                                     </select>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                                     <div>
                                         <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                                             Quantity to Add
@@ -1162,6 +1262,23 @@ export function ReceiveSuppliesTab({
                                             onChange={(e) => setDirectStockForm({ ...directStockForm, quantity: parseInt(e.target.value, 10) || 1 })}
                                             className="w-full px-3.5 py-2 text-xs rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5),inset_-1px_-1px_3px_rgba(255,255,255,0.04)] border border-slate-200/60 dark:border-slate-800 text-slate-800 dark:text-white focus:outline-none focus:border-pink-500 font-bold"
                                         />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                            Minimum Stock (Alert)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={directStockForm.minimumStock}
+                                            onChange={(e) => setDirectStockForm({ ...directStockForm, minimumStock: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                                            title="Stock <= Min triggers Low Stock; 0 = Out of Stock"
+                                            className="w-full px-3.5 py-2 text-xs rounded-xl bg-[#ebf0f7] dark:bg-[#14151c] shadow-[inset_2px_2px_4px_rgba(166,175,195,0.35),inset_-2px_-2px_4px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.5),inset_-1px_-1px_3px_rgba(255,255,255,0.04)] border border-slate-200/60 dark:border-slate-800 text-slate-800 dark:text-white focus:outline-none focus:border-pink-500 font-bold"
+                                        />
+                                        <span className="text-[10px] text-slate-400 mt-0.5 block">
+                                            &le; Min = Low Stock (0 disables)
+                                        </span>
                                     </div>
 
                                     <div>
