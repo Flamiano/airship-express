@@ -107,7 +107,7 @@ export async function verifyFleetApiAuth(req: NextRequest): Promise<{
             ? authHeader.slice(7).trim()
             : '';
     const candidateKey = headerApiKey || bearerKey;
-    const expectedKey = process.env.SUPPLYCHAIN_FLEET_API_KEY?.trim();
+    const expectedKey = process.env.SC_FLEET_API_KEY?.trim();
 
     if (expectedKey && candidateKey && constantTimeCompare(candidateKey, expectedKey)) {
         return {
