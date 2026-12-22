@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import airshipLogo from "../../../public/airship-logo.png";
 
 function EyeIcon({ size = 20, strokeWidth = 2 }: { size?: number; strokeWidth?: number }) {
   return (
@@ -268,7 +267,7 @@ export default function AuthPage() {
             transition={{ duration: 0.5, ease: "easeOut" }}
           >
             <Image
-              src={airshipLogo}
+              src="/airship-logo.png"
               unoptimized
               alt="Airship Express"
               width={168}
@@ -314,7 +313,7 @@ export default function AuthPage() {
           >
             <div className="mb-6 sm:mb-10 lg:hidden">
               <Image
-                src={airshipLogo}
+              src="/airship-logo.png"
                 unoptimized
                 alt="Airship Express"
                 width={144}
