@@ -40,6 +40,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local FTM runtime state and Supabase CA certificates
+app/(ftm)/.runtime/
+app/(ftm)/supabase/certs/
+
 # typescript incremental build cache
 *.tsbuildinfo
 tsconfig.tsbuildinfo
