@@ -3318,6 +3318,9 @@ export async function createDepartmentPortalDeliveryRequest(
         .remove(storedAttachments.map((a) => a.storage_path));
     }
     const isDuplicate = /duplicate|unique|23505/i.test(insertError?.message || "");
+    if (/DELIVERY_SLOT_UNAVAILABLE/i.test(insertError?.message || "")) {
+      throw makeError("That delivery time was just booked or is no longer available. Choose an available schedule.", 409, { schedule_unavailable: true });
+    }
     if (isDuplicate) {
       const { data: winner } = await serviceClient.from("bookings").select("id").eq("idempotency_key", idempotencyKey).maybeSingle();
       if (winner) {

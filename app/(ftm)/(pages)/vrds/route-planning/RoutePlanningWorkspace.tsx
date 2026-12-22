@@ -2211,6 +2211,8 @@ export default function RoutePlanningWorkspace() {
       const matchedParcels = allParcels.filter((p) => requestedParcelIds.includes(String(p.id)));
       const vehicleTypeParam = params.get("vehicleType");
       if (matchedParcels.length > 0) {
+        // URL parameters initialize the interactive client workspace after its data loads.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         applySelectedParcelsToForm(matchedParcels);
         if (vehicleTypeParam && vehicleTypeParam.trim()) {
           setForm((prev) => ({ ...prev, vehicleType: vehicleTypeParam.trim() }));

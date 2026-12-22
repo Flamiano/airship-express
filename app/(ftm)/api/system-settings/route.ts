@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { parseSecurityPolicy } from "../../lib/securityPolicy";
+import { deliverySlotLabels, normalizeDeliverySchedule } from "../../lib/deliverySchedule";
 
 export const dynamic = "force-dynamic";
 
@@ -68,9 +69,9 @@ export async function PATCH(request: Request) {
   try { body = await request.json(); } catch {
     return NextResponse.json({ error: "A valid JSON request body is required." }, { status: 400 });
   }
-  if (body.category !== "general" && body.category !== "organization" && body.category !== "security") return NextResponse.json({ error: "Unsupported settings category." }, { status: 400 });
+  if (body.category !== "general" && body.category !== "organization" && body.category !== "security" && body.category !== "transportation") return NextResponse.json({ error: "Unsupported settings category." }, { status: 400 });
   const category = body.category;
-  let config: Record<string, string> | null;
+  let config: Record<string, unknown> | null;
   if (category === "security") {
     const input = body.config;
     if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid security policy." }, { status: 400 });
@@ -79,6 +80,24 @@ export async function PATCH(request: Request) {
     const { data: existing, error } = await auth.context.serviceClient.from("ftm_system_settings").select("config").eq("category", "security").maybeSingle();
     if (error) return NextResponse.json({ error: "Unable to load the saved security policy." }, { status: 503 });
     config = { ...existing?.config, ...Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, String(value)])) };
+  } else if (category === "transportation") {
+    const input = body.config;
+    if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid delivery schedule." }, { status: 400 });
+    const raw = input as Record<string, unknown>;
+    const validDates = (dates: unknown) => Array.isArray(dates) && dates.every((date) => /^\d{4}-\d{2}-\d{2}$/.test(String(date)));
+    const validHolidays = Array.isArray(raw.holidays) && raw.holidays.every((item) => item && typeof item === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String((item as Record<string, unknown>).date || "")) && String((item as Record<string, unknown>).label || "").trim().length <= 80);
+    if (!Array.isArray(raw.operatingDays) || raw.operatingDays.length === 0 || raw.operatingDays.some((day) => !Number.isInteger(day) || Number(day) < 0 || Number(day) > 6)
+      || !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(raw.startTime)) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(raw.endTime))
+      || ![30, 60, 90, 120, 180, 240].includes(Number(raw.slotDurationMinutes)) || !Number.isInteger(raw.capacityPerSlot) || Number(raw.capacityPerSlot) < 1 || Number(raw.capacityPerSlot) > 100
+      || !validDates(raw.blockedDates) || !validHolidays || !Array.isArray(raw.blockedSlots) || raw.blockedSlots.some((slot) => typeof slot !== "string")) return NextResponse.json({ error: "Check operating days, hours, capacity, holidays, and blocked dates." }, { status: 400 });
+    const [startHour, startMinute] = String(raw.startTime).split(":").map(Number);
+    const [endHour, endMinute] = String(raw.endTime).split(":").map(Number);
+    if (startHour * 60 + startMinute >= endHour * 60 + endMinute) return NextResponse.json({ error: "Closing time must be later than opening time." }, { status: 400 });
+    const normalized = normalizeDeliverySchedule(raw);
+    const generatedSlots = deliverySlotLabels({ ...normalized, blockedSlots: [] });
+    if (generatedSlots.length === 0) return NextResponse.json({ error: "Operating hours must fit at least one complete delivery slot." }, { status: 400 });
+    if (normalized.blockedSlots.some((slot) => !generatedSlots.includes(slot))) return NextResponse.json({ error: "Unavailable time slots must fall within the configured operating hours." }, { status: 400 });
+    config = normalized as unknown as Record<string, unknown>;
   } else {
     config = validateConfig(body.config, category === "general" ? GENERAL_FIELDS : ORGANIZATION_FIELDS);
   }

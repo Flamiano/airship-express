@@ -7,17 +7,23 @@ import styles from "../portal.module.css";
 import { SupplyRequestSelector, type SupplyRequestSelection } from "./SupplyRequestSelector";
 import { BranchLocationSelector } from "../../../../components/shared/BranchLocationSelector";
 import type { BranchRecord } from "../../../../lib/branchLocations";
+import { DEFAULT_DELIVERY_SCHEDULE, type DeliveryScheduleConfig } from "../../../../lib/deliverySchedule";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  CalendarClock,
   CheckCircle2,
+  ChevronRight,
   CircleAlert,
   Loader2,
   MapPin,
+  Pencil,
   Package,
   Paperclip,
-  RefreshCw,
   Plus,
   Send,
+  Save,
   Trash2,
   Truck,
   X,
@@ -26,7 +32,6 @@ import {
   ATTACHMENT_CATEGORY_LABELS,
   DELIVERY_REQUEST_TYPE_LABELS,
   HANDLING_REQUIREMENT_OPTIONS,
-  PREFERRED_DELIVERY_TIME_OPTIONS,
   TRANSPORT_PRIORITY_OPTIONS,
   VEHICLE_TYPE_PREFERENCES,
   type ApprovedSupplyChainRequest,
@@ -138,6 +143,16 @@ const UNIT_OPTIONS = ["pcs", "boxes", "packs", "pallets", "sets", "rolls", "kg",
 const fieldClass =
   "h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#b80049] focus:ring-2 focus:ring-rose-100";
 
+type ScheduleSnapshot = { config: DeliveryScheduleConfig; slots: string[]; counts: Record<string, Record<string, number>> };
+
+function localDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function addMonths(year: number, month: number, amount: number) {
+  return new Date(year, month + amount, 1);
+}
+
 function makeBlankItem(): DraftItem {
   return {
     key: crypto.randomUUID(),
@@ -206,10 +221,90 @@ export function DeliveryRequestForm({
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState(defaultDeliveryDate);
   const [requestPriority, setRequestPriority] = useState<TransportRequestPriority>("Normal");
   const [preferredDeliveryTime, setPreferredDeliveryTime] = useState("");
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const [year, month] = todayStr.split("-").map(Number);
+    return new Date(year, month - 1, 1);
+  });
+  const [schedule, setSchedule] = useState<ScheduleSnapshot>({ config: DEFAULT_DELIVERY_SCHEDULE, slots: [], counts: {} });
+  const [scheduleLoading, setScheduleLoading] = useState(true);
+  const [scheduleError, setScheduleError] = useState("");
+  const [scheduleConflict, setScheduleConflict] = useState("");
+  const [formStep, setFormStep] = useState(0);
+  const formSteps = ["Request details", "Pickup & delivery", "Cargo & review"];
   const [purposePreset, setPurposePreset] = useState("Department Supply Delivery");
   const [customPurpose, setCustomPurpose] = useState("");
   const [externalReference, setExternalReference] = useState("");
   const [receivingDepartment, setReceivingDepartment] = useState("");
+
+  const refreshSchedule = useCallback(async (month = calendarMonth) => {
+    const monthStart = localDateKey(new Date(month.getFullYear(), month.getMonth(), 1));
+    const monthEnd = localDateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
+    try {
+      const response = await fetch(`/api/delivery-portal/schedule?start=${monthStart}&end=${monthEnd}`, { cache: "no-store" });
+      const body = await response.json().catch(() => ({})) as Partial<ScheduleSnapshot> & { error?: string };
+      if (!response.ok) throw new Error(body.error || "Unable to check delivery schedule.");
+      setSchedule({ config: { ...DEFAULT_DELIVERY_SCHEDULE, ...body.config }, slots: body.slots || [], counts: body.counts || {} });
+      setScheduleError("");
+      setScheduleLoading(false);
+      return { config: body.config || DEFAULT_DELIVERY_SCHEDULE, slots: body.slots || [], counts: body.counts || {} } as ScheduleSnapshot;
+    } catch (error) {
+      setScheduleError(error instanceof Error ? error.message : "Unable to check delivery schedule.");
+      setScheduleLoading(false);
+      return null;
+    }
+  }, [calendarMonth]);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => void refreshSchedule(), 0);
+    const timer = window.setInterval(() => void refreshSchedule(), 15_000);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
+  }, [refreshSchedule]);
+
+  const dayStatus = (date: string): "available" | "partial" | "full" | "blocked" => {
+    const [year, month, day] = date.split("-").map(Number);
+    const dayOfWeek = new Date(year, month - 1, day).getDay();
+    const blocked = date < todayStr || !schedule.config.operatingDays.includes(dayOfWeek)
+      || schedule.config.blockedDates.includes(date) || schedule.config.holidays.some((holiday) => holiday.date === date)
+      || schedule.slots.length === 0;
+    if (blocked) return "blocked";
+    const counts = schedule.counts[date] || {};
+    const booked = schedule.slots.reduce((total, slot) => total + (counts[slot] || 0), 0);
+    const availableSlots = schedule.slots.filter((slot) => (counts[slot] || 0) < schedule.config.capacityPerSlot).length;
+    if (availableSlots === 0) return "full";
+    return booked > 0 ? "partial" : "available";
+  };
+
+  const findNextAvailable = (fromDate = todayStr, snapshot = schedule) => {
+    for (let offset = 0; offset <= 90; offset += 1) {
+      const date = new Date(`${fromDate}T12:00:00`);
+      date.setDate(date.getDate() + offset);
+      const dateKey = localDateKey(date);
+      const [year, month, day] = dateKey.split("-").map(Number);
+      const weekday = new Date(year, month - 1, day).getDay();
+      if (dateKey < todayStr || !snapshot.config.operatingDays.includes(weekday) || snapshot.config.blockedDates.includes(dateKey) || snapshot.config.holidays.some((holiday) => holiday.date === dateKey)) continue;
+      const slot = snapshot.slots.find((item) => (snapshot.counts[dateKey]?.[item] || 0) < snapshot.config.capacityPerSlot);
+      if (slot) return { date: dateKey, slot };
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    if (scheduleLoading || !schedule.slots.length) return;
+    const selectedCount = schedule.counts[requestedDeliveryDate]?.[preferredDeliveryTime] || 0;
+    if (dayStatus(requestedDeliveryDate) !== "blocked" && dayStatus(requestedDeliveryDate) !== "full"
+      && preferredDeliveryTime && selectedCount < schedule.config.capacityPerSlot) return;
+    const next = findNextAvailable(requestedDeliveryDate);
+    if (!next) return;
+    if (requestedDeliveryDate !== next.date || preferredDeliveryTime !== next.slot) {
+      // This synchronizes selected fields with live schedule data from the server.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRequestedDeliveryDate(next.date);
+      setPreferredDeliveryTime(next.slot);
+      const [nextYear, nextMonth] = next.date.split("-").map(Number);
+      setCalendarMonth(new Date(nextYear, nextMonth - 1, 1));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schedule, scheduleLoading]);
 
   // Pickup
   const [directoryBranches, setDirectoryBranches] = useState<BranchRecord[]>([]);
@@ -244,6 +339,9 @@ export function DeliveryRequestForm({
 
   // Destinations (1 primary + optional multi-drop stops)
   const [destinations, setDestinations] = useState<DraftDestination[]>([makeBlankDestination()]);
+  const [expandedDestinationKey, setExpandedDestinationKey] = useState<string | null>(null);
+  const [stopEditSnapshot, setStopEditSnapshot] = useState<DraftDestination | null>(null);
+  const [newDestinationKey, setNewDestinationKey] = useState<string | null>(null);
 
   // Items
   const [items, setItems] = useState<DraftItem[]>([]);
@@ -453,6 +551,40 @@ export function DeliveryRequestForm({
     );
   };
 
+  const openDestinationEditor = (destination: DraftDestination, isNew = false) => {
+    setExpandedDestinationKey(destination.key);
+    setStopEditSnapshot({ ...destination });
+    setNewDestinationKey(isNew ? destination.key : null);
+  };
+
+  const addDestination = () => {
+    const destination = makeBlankDestination();
+    setDestinations((previous) => [...previous, destination]);
+    openDestinationEditor(destination, true);
+  };
+
+  const closeDestinationEditor = (save: boolean, destinationKey: string) => {
+    if (!save && newDestinationKey === destinationKey) {
+      setDestinations((previous) => previous.filter((destination) => destination.key !== destinationKey));
+    } else if (!save && stopEditSnapshot?.key === destinationKey) {
+      setDestinations((previous) => previous.map((destination) => destination.key === destinationKey ? stopEditSnapshot : destination));
+    }
+    setExpandedDestinationKey(null);
+    setStopEditSnapshot(null);
+    setNewDestinationKey(null);
+  };
+
+  const moveDestination = (destinationKey: string, direction: -1 | 1) => {
+    setDestinations((previous) => {
+      const index = previous.findIndex((destination) => destination.key === destinationKey);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= previous.length) return previous;
+      const next = [...previous];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
   const toggleItemHandling = (itemKey: string, tag: string) => {
     setItems((prev) =>
       prev.map((it) => {
@@ -484,6 +616,12 @@ export function DeliveryRequestForm({
   const buildValidatedPayload = () => {
     setErrorMsg(null);
     setLinkedConflict(null);
+
+    if (scheduleLoading || !preferredDeliveryTime || dayStatus(requestedDeliveryDate) === "blocked" || dayStatus(requestedDeliveryDate) === "full"
+      || (schedule.counts[requestedDeliveryDate]?.[preferredDeliveryTime] || 0) >= schedule.config.capacityPerSlot) {
+      setErrorMsg("Choose an available delivery date and time from the schedule calendar.");
+      return null;
+    }
 
     if (matchedExternal && !items.some((it) => Boolean(it.sc_request_id))) {
       setLinkedConflict(matchedExternal);
@@ -666,10 +804,32 @@ export function DeliveryRequestForm({
         request?: IncomingTransportRequest;
         error?: string;
         already_linked_supply_chain?: boolean;
+        schedule_unavailable?: boolean;
       };
 
       if (!response.ok || !json.request) {
         if (json.request) setLinkedConflict(json.request);
+        if (response.status === 409 && json.schedule_unavailable) {
+          const start = todayStr;
+          const future = new Date(`${todayStr}T12:00:00`);
+          future.setDate(future.getDate() + 90);
+          const end = localDateKey(future);
+          const refreshedResponse = await fetch(`/api/delivery-portal/schedule?start=${start}&end=${end}`, { cache: "no-store" }).catch(() => null);
+          const refreshed = refreshedResponse?.ok ? await refreshedResponse.json().catch(() => null) as ScheduleSnapshot | null : null;
+          if (refreshed?.config && refreshed.slots) {
+            const next = findNextAvailable(requestedDeliveryDate, refreshed);
+            setSchedule({ config: { ...DEFAULT_DELIVERY_SCHEDULE, ...refreshed.config }, slots: refreshed.slots, counts: refreshed.counts || {} });
+            if (next) {
+              setRequestedDeliveryDate(next.date);
+              setPreferredDeliveryTime(next.slot);
+              const [nextYear, nextMonth] = next.date.split("-").map(Number);
+              setCalendarMonth(new Date(nextYear, nextMonth - 1, 1));
+              setScheduleConflict(`That slot became unavailable. The next available schedule is ${next.date} at ${next.slot.replace("-", " – ")}.`);
+            } else {
+              setScheduleConflict("That slot became unavailable. No schedule is currently available in the next 90 days.");
+            }
+          }
+        }
         setErrorMsg(json.error || `Request submission failed (HTTP ${response.status}).`);
         setShowConfirmModal(false);
         return;
@@ -685,6 +845,48 @@ export function DeliveryRequestForm({
       setSubmitting(false);
     }
   };
+
+  const schedulePicker = (
+    <section className={styles.schedulePicker} aria-label="Delivery schedule picker">
+      <div className={styles.scheduleHeader}>
+        <div><h3>Delivery schedule</h3><p>Select an open date and time.</p></div>
+        <div className={styles.scheduleMonthControls}>
+          <button type="button" aria-label="Previous month" onClick={() => setCalendarMonth((value) => addMonths(value.getFullYear(), value.getMonth(), -1))}>‹</button>
+          <strong>{calendarMonth.toLocaleDateString("en-PH", { month: "short", year: "numeric" })}</strong>
+          <button type="button" aria-label="Next month" onClick={() => setCalendarMonth((value) => addMonths(value.getFullYear(), value.getMonth(), 1))}>›</button>
+        </div>
+      </div>
+      {scheduleError && <p role="alert" className={styles.scheduleError}>{scheduleError}</p>}
+      {scheduleConflict && <p role="status" className={styles.scheduleConflict}>{scheduleConflict}</p>}
+      <div className={styles.scheduleLegend} aria-label="Schedule availability legend">
+        <span><i className="available" />Available</span><span><i className="partial" />Partial</span><span><i className="full" />Full</span><span><i className="blocked" />Blocked</span>
+      </div>
+      <div className={styles.calendarGrid} role="grid" aria-label="Delivery dates">
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <span key={day} className={styles.calendarWeekday}>{day}</span>)}
+        {Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay() }, (_, index) => <span key={`empty-${index}`} aria-hidden="true" />)}
+        {Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate() }, (_, index) => {
+          const date = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), index + 1);
+          const dateKey = localDateKey(date);
+          const status = scheduleLoading ? "blocked" : dayStatus(dateKey);
+          const disabled = status === "blocked" || status === "full";
+          return <button key={dateKey} type="button" disabled={disabled} aria-pressed={requestedDeliveryDate === dateKey} aria-label={`${date.toLocaleDateString("en-PH", { month: "long", day: "numeric", year: "numeric" })}: ${status}`} onClick={() => { setRequestedDeliveryDate(dateKey); setScheduleConflict(""); const nextSlot = schedule.slots.find((slot) => (schedule.counts[dateKey]?.[slot] || 0) < schedule.config.capacityPerSlot); setPreferredDeliveryTime(nextSlot || ""); }} className={`${styles.calendarDate} ${styles[`calendarDate${status[0].toUpperCase()}${status.slice(1)}`]} ${requestedDeliveryDate === dateKey ? styles.calendarDateSelected : ""}`}>
+            {index + 1}<small>{status === "partial" ? "Partial" : status === "full" ? "Full" : status === "blocked" ? "Closed" : "Open"}</small>
+          </button>;
+        })}
+      </div>
+      <div className={styles.scheduleSlots}>
+        <span className={styles.scheduleSlotLabel}>{requestedDeliveryDate || "Selected date"} time slots</span>
+        {scheduleLoading ? <span className={styles.scheduleHint}>Checking live availability…</span> : schedule.slots.map((slot) => {
+          const used = schedule.counts[requestedDeliveryDate]?.[slot] || 0;
+          const remaining = Math.max(0, schedule.config.capacityPerSlot - used);
+          return <button key={slot} type="button" disabled={remaining === 0 || dayStatus(requestedDeliveryDate) === "blocked"} aria-pressed={preferredDeliveryTime === slot} onClick={() => { setPreferredDeliveryTime(slot); setScheduleConflict(""); }} className={`${styles.scheduleSlot} ${preferredDeliveryTime === slot ? styles.scheduleSlotSelected : ""} ${remaining === 0 ? styles.scheduleSlotFull : ""}`}>
+            <strong>{slot.replace("-", " – ")}</strong><small>{remaining ? `${remaining} left` : "Fully booked"}</small>
+          </button>;
+        })}
+      </div>
+      <p className={styles.selectedSchedule}><CalendarClock size={13} /> {requestedDeliveryDate} {preferredDeliveryTime ? `· ${preferredDeliveryTime.replace("-", " – ")}` : "· Choose a time"}</p>
+    </section>
+  );
 
   return (
     <form onSubmit={handleSubmit} className={styles.formShell} noValidate>
@@ -710,6 +912,11 @@ export function DeliveryRequestForm({
         </div>
       )}
 
+      <nav className={styles.formStepper} aria-label="Request form steps">
+        {formSteps.map((label, index) => <button type="button" key={label} aria-current={formStep === index ? "step" : undefined} onClick={() => setFormStep(index)} className={formStep === index ? styles.formStepActive : ""}><span>{index + 1}</span>{label}</button>)}
+      </nav>
+
+      {formStep === 0 && <>
       {/* 1. Request Type */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -791,36 +998,6 @@ export function DeliveryRequestForm({
               required
               className={fieldClass}
             />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-700" htmlFor="portal-field-4">
-              Requested Delivery Date *
-            </label>
-            <input id="portal-field-4"
-              type="date"
-              value={requestedDeliveryDate}
-              onChange={(e) => setRequestedDeliveryDate(e.target.value)}
-              required
-              className={fieldClass}
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-700" htmlFor="portal-field-5">
-              Preferred Time Window
-            </label>
-            <select id="portal-field-5"
-              value={preferredDeliveryTime}
-              onChange={(e) => setPreferredDeliveryTime(e.target.value)}
-              className={fieldClass}
-            >
-              {PREFERRED_DELIVERY_TIME_OPTIONS.map((opt) => (
-                <option key={opt || "any"} value={opt}>
-                  {opt || "Anytime within operating hours"}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div>
@@ -911,8 +1088,10 @@ export function DeliveryRequestForm({
         </div>
       </section>
 
-      {/* 3. Pickup & Delivery Destinations */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      </>}
+      {formStep === 1 && <>
+      {/* Pickup and delivery stay together; only the Step 4 stop panel scrolls. */}
+      <div className={`${styles.pickupStopsGrid} grid gap-5 lg:grid-cols-2`}>
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
@@ -1029,7 +1208,7 @@ export function DeliveryRequestForm({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className={`${styles.destinationStep} rounded-2xl border border-slate-200 bg-white p-5 shadow-sm`}>
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#b80049]">
@@ -1039,7 +1218,7 @@ export function DeliveryRequestForm({
             </div>
             <button
               type="button"
-              onClick={() => setDestinations((prev) => [...prev, makeBlankDestination()])}
+              onClick={addDestination}
               className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-semibold text-[#b80049] hover:bg-rose-100"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -1049,25 +1228,22 @@ export function DeliveryRequestForm({
 
           <div className="space-y-4">
             {destinations.map((dest, idx) => (
-              <div
-                key={dest.key}
-                className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                    Destination #{idx + 1} {idx === 0 ? "(Primary)" : ""}
-                  </span>
-                  {destinations.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setDestinations((prev) => prev.filter((d) => d.key !== dest.key))}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      Remove
-                    </button>
-                  )}
+              <div key={dest.key} className={styles.stopCard}>
+                <div className={styles.stopSummary}>
+                  <div className={styles.stopSummaryText}>
+                    <strong>Stop {idx + 1}{idx === 0 ? " · Primary" : ""}</strong>
+                    <span>{dest.name.trim() || "Add a branch or delivery location"}</span>
+                    {dest.address && <small>{dest.address}</small>}
+                  </div>
+                  <div className={styles.stopActions}>
+                    <button type="button" title="Move stop up" aria-label={`Move stop ${idx + 1} up`} disabled={idx === 0} onClick={() => moveDestination(dest.key, -1)}><ArrowUp size={13} /></button>
+                    <button type="button" title="Move stop down" aria-label={`Move stop ${idx + 1} down`} disabled={idx === destinations.length - 1} onClick={() => moveDestination(dest.key, 1)}><ArrowDown size={13} /></button>
+                    <button type="button" title="Edit stop" aria-label={`Edit stop ${idx + 1}`} onClick={() => openDestinationEditor(dest)}><Pencil size={13} /></button>
+                    {destinations.length > 1 && <button type="button" title="Remove stop" aria-label={`Remove stop ${idx + 1}`} onClick={() => { setDestinations((prev) => prev.filter((item) => item.key !== dest.key)); if (expandedDestinationKey === dest.key) closeDestinationEditor(false, dest.key); }}><Trash2 size={13} /></button>}
+                  </div>
                 </div>
+
+                {expandedDestinationKey === dest.key && <div className={styles.stopEditor}>
 
                 <BranchLocationSelector
                   branchLabel="Destination Branch"
@@ -1176,12 +1352,19 @@ export function DeliveryRequestForm({
                   aria-label="Drop-off instructions (receiving desk, floor, call on arrival...)" placeholder="Drop-off instructions (receiving desk, floor, call on arrival...)"
                   className={fieldClass}
                 />
+                <div className={styles.stopEditorActions}>
+                  <button type="button" onClick={() => closeDestinationEditor(false, dest.key)} className={styles.stopCancel}>Cancel</button>
+                  <button type="button" onClick={() => closeDestinationEditor(true, dest.key)} className={styles.stopSave}><Save size={13} /> Save Stop</button>
+                </div>
+                </div>}
               </div>
             ))}
           </div>
         </section>
       </div>
 
+      </>}
+      {formStep === 2 && <>
       {/* 5. Cargo / Item Details */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -1623,60 +1806,24 @@ export function DeliveryRequestForm({
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-        <p className="text-xs text-slate-600">
-          FTM reviews this supply request and decides its priority, schedule, vehicle, driver, and route.
-        </p>
+      </>}
+      <div className={styles.formStepActions}>
+        <button type="button" disabled={submitting} onClick={onCancel} className={styles.stepCancel}>Cancel</button>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={onCancel}
-            className="inline-flex h-10 items-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#b80049] px-5 text-xs font-semibold text-white shadow-sm hover:bg-[#9b003c] disabled:opacity-60"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Submitting to FTM…
-              </>
-            ) : (
-              <>
-                <Send className="h-4 w-4" />
-                Submit Delivery Request
-              </>
-            )}
-          </button>
+          {formStep > 0 && <button type="button" disabled={submitting} onClick={() => setFormStep((step) => Math.max(0, step - 1))} className={styles.stepBack}>Back</button>}
+          {formStep < formSteps.length - 1 ? <button type="button" onClick={() => setFormStep((step) => Math.min(formSteps.length - 1, step + 1))} className={styles.stepNext}>Continue <ChevronRight size={14} /></button> : <button type="submit" disabled={submitting} className={styles.stepNext}>{submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send size={14} />}{submitting ? "Submitting…" : "Review & Submit Request"}</button>}
         </div>
       </div>
       </div>
       <aside className={styles.formSummary} aria-label="Delivery request summary">
-        <p className={styles.eyebrow}>Your delivery</p>
-        <h2>Request summary</h2>
-        <div className={styles.summaryRow}><span>Submitted by</span><strong>{user.department_name}</strong></div>
-        <div className={styles.summaryRow}><span>Origin dept(s)</span><strong>{selectedOriginDepartments.join(", ") || user.department_name}</strong></div>
-        {selectedScRequestNumbers.length > 0 && (
-          <div className={styles.summaryRow}><span>Supply Request(s)</span><strong>{selectedScRequestNumbers.join(", ")}</strong></div>
-        )}
-        <div className={styles.summaryRow}><span>Request type</span><strong>{DELIVERY_REQUEST_TYPE_LABELS[requestType]}</strong></div>
-        <div className={styles.summaryRow}><span>Priority</span><strong>{requestPriority}</strong></div>
-        <div className={styles.summaryRow}><span>Cargo</span><strong>{items.length} line(s) &middot; {totalUnits} units</strong></div>
-        <div className={styles.summaryRow}><span>Destinations</span><strong>{destinations.length} stop(s)</strong></div>
-        <div className={styles.summaryRow}><span>Total weight</span><strong>{totalWeightKg.toFixed(1)} kg</strong></div>
-        <div className={styles.summaryRow}><span>Target date</span><strong>{requestedDeliveryDate}</strong></div>
-        <ol className={styles.steps}>
-          <li><span>1</span><div><strong>Send your request</strong>Add pickup, delivery, and cargo details.</div></li>
-          <li><span>2</span><div><strong>FTM reviews and schedules</strong>The fleet team confirms the vehicle and driver.</div></li>
-          <li><span>3</span><div><strong>Follow your delivery</strong>See progress in My Dept Requests.</div></li>
-        </ol>
-        <button type="submit" disabled={submitting} className={styles.primary}>{submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{submitting ? "Submitting to FTM..." : "Submit Delivery Request"}</button>
-        <p className={styles.summaryNote}>Your request will be sent to FTM for review. You can track updates from this portal.</p>
+        {schedulePicker}
+        <div className={styles.summaryCompact}>
+          <div><span>Department</span><strong>{user.department_name}</strong></div>
+          <div><span>Request type</span><strong>{DELIVERY_REQUEST_TYPE_LABELS[requestType]}</strong></div>
+          <div><span>Cargo / stops</span><strong>{items.length} lines · {destinations.length} stops</strong></div>
+          <div><span>Schedule</span><strong>{requestedDeliveryDate} {preferredDeliveryTime}</strong></div>
+        </div>
+        <p className={styles.summaryNote}>After submission, FTM will review the request and confirm dispatch details. Track updates in My Dept Requests.</p>
       </aside>
 
       {/* Pre-Submission Confirmation Summary Modal */}

@@ -82,6 +82,8 @@ export default function FtmDepartmentRequestPortalPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | IncomingTransportStatus | "scheduled_group" | "active_group" | "closed_negative">("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState<"all" | DeliveryRequestType>("all");
+  const [historyPage, setHistoryPage] = useState(1);
+  const HISTORY_PAGE_SIZE = 8;
   const [selected, setSelected] = useState<IncomingTransportRequest | null>(null);
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [curPw, setCurPw] = useState("");
@@ -201,6 +203,8 @@ export default function FtmDepartmentRequestPortalPage() {
       return true;
     });
   }, [requests, search, statusFilter, priorityFilter, typeFilter]);
+  const historyPageCount = Math.max(1, Math.ceil(filteredRequests.length / HISTORY_PAGE_SIZE));
+  const visibleRequests = filteredRequests.slice((historyPage - 1) * HISTORY_PAGE_SIZE, historyPage * HISTORY_PAGE_SIZE);
 
   const portalTabs = <>
     <button type="button" aria-pressed={tab === "new_request"} onClick={() => { setTab("new_request"); setMobileMenuOpen(false); }} className={`${styles.tab} ${tab === "new_request" ? styles.activeTab : ""}`}>
@@ -268,7 +272,7 @@ export default function FtmDepartmentRequestPortalPage() {
         </div>}
       </header>
 
-      <main className={styles.main}>
+      <main className={`${styles.main} ${tab === "dashboard" ? styles.dashboardMain : ""}`}>
         {error && (
           <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
             <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#b80049]" />
@@ -313,7 +317,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 icon={<ClipboardList className="h-4 w-4" />}
                 tone="slate"
                 active={statusFilter === "all"}
-                onClick={() => setStatusFilter("all")}
+                onClick={() => { setStatusFilter("all"); setHistoryPage(1); }}
               />
               <SummaryCard
                 label="Pending Review"
@@ -321,7 +325,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 icon={<Clock className="h-4 w-4" />}
                 tone="amber"
                 active={statusFilter === "pending_review"}
-                onClick={() => setStatusFilter("pending_review")}
+                onClick={() => { setStatusFilter("pending_review"); setHistoryPage(1); }}
               />
               <SummaryCard
                 label="Approved"
@@ -329,7 +333,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 icon={<CheckCircle2 className="h-4 w-4" />}
                 tone="sky"
                 active={statusFilter === "approved"}
-                onClick={() => setStatusFilter("approved")}
+                onClick={() => { setStatusFilter("approved"); setHistoryPage(1); }}
               />
               <SummaryCard
                 label="Scheduled"
@@ -337,7 +341,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 icon={<CalendarClock className="h-4 w-4" />}
                 tone="indigo"
                 active={statusFilter === "scheduled_group"}
-                onClick={() => setStatusFilter("scheduled_group")}
+                onClick={() => { setStatusFilter("scheduled_group"); setHistoryPage(1); }}
               />
               <SummaryCard
                 label="Active Deliveries"
@@ -345,7 +349,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 icon={<Truck className="h-4 w-4" />}
                 tone="pink"
                 active={statusFilter === "active_group"}
-                onClick={() => setStatusFilter("active_group")}
+                onClick={() => { setStatusFilter("active_group"); setHistoryPage(1); }}
               />
               <SummaryCard
                 label="Completed"
@@ -353,7 +357,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 icon={<Check className="h-4 w-4" />}
                 tone="emerald"
                 active={statusFilter === "completed"}
-                onClick={() => setStatusFilter("completed")}
+                onClick={() => { setStatusFilter("completed"); setHistoryPage(1); }}
               />
               <SummaryCard
                 label="Rejected / Cancelled"
@@ -361,7 +365,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 icon={<XCircle className="h-4 w-4" />}
                 tone="rose"
                 active={statusFilter === "closed_negative"}
-                onClick={() => setStatusFilter("closed_negative")}
+                onClick={() => { setStatusFilter("closed_negative"); setHistoryPage(1); }}
               />
             </section>
 
@@ -376,7 +380,7 @@ export default function FtmDepartmentRequestPortalPage() {
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => { setSearch(e.target.value); setHistoryPage(1); }}
                     placeholder="Search reference #, destination, recipient, item..."
                     className="h-9 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-800 outline-none focus:border-[#b80049]"
                   />
@@ -385,7 +389,7 @@ export default function FtmDepartmentRequestPortalPage() {
                 <div className="flex flex-wrap gap-2">
                   <select
                     value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
+                    onChange={(e) => { setTypeFilter(e.target.value as typeof typeFilter); setHistoryPage(1); }}
                     className="h-9 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700"
                   >
                     <option value="all">All Request Types</option>
@@ -398,7 +402,7 @@ export default function FtmDepartmentRequestPortalPage() {
 
                   <select
                     value={priorityFilter}
-                    onChange={(e) => setPriorityFilter(e.target.value)}
+                    onChange={(e) => { setPriorityFilter(e.target.value); setHistoryPage(1); }}
                     className="h-9 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700"
                   >
                     <option value="all">All Priorities</option>
@@ -431,14 +435,14 @@ export default function FtmDepartmentRequestPortalPage() {
                 </div>
               ) : (
                 <>
-                <div className="divide-y divide-slate-100 md:hidden">
-                  {filteredRequests.map((req) => <button key={req.id} type="button" onClick={() => setSelected(req)} className="block w-full space-y-3 p-4 text-left hover:bg-rose-50/30">
+                <div className={`${styles.historyMobile} divide-y divide-slate-100 md:hidden`}>
+                  {visibleRequests.map((req) => <button key={req.id} type="button" onClick={() => setSelected(req)} className="block w-full space-y-3 p-3 text-left hover:bg-rose-50/30">
                     <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs font-bold text-[#b80049]">{req.request_reference}</span><span className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${transportStatusBadgeClass(req.status)}`}>{transportStatusLabel(req.status)}</span></div>
                     <p className="text-sm font-semibold text-slate-900">{req.pickup_location_name} &rarr; {req.destination_branch}</p>
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{req.request_priority} priority &middot; {req.requested_delivery_date}</span><span className="font-semibold text-[#b80049]">Track request &rarr;</span></div>
                   </button>)}
                 </div>
-                <div className="hidden overflow-x-auto md:block">
+                <div className={`${styles.historyTable} hidden overflow-x-auto md:block`}>
                   <table className="w-full min-w-[980px] border-collapse text-left text-xs">
                     <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       <tr>
@@ -453,7 +457,7 @@ export default function FtmDepartmentRequestPortalPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredRequests.map((req) => (
+                      {visibleRequests.map((req) => (
                         <tr
                           key={req.id}
                           onClick={() => setSelected(req)}
@@ -547,6 +551,10 @@ export default function FtmDepartmentRequestPortalPage() {
                     </tbody>
                   </table>
                 </div>
+                <footer className={styles.pagination}>
+                  <span>Showing {filteredRequests.length ? (historyPage - 1) * HISTORY_PAGE_SIZE + 1 : 0}–{Math.min(historyPage * HISTORY_PAGE_SIZE, filteredRequests.length)} of {filteredRequests.length}</span>
+                  <div><button type="button" disabled={historyPage <= 1} onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}>Previous</button><strong>{historyPage} / {historyPageCount}</strong><button type="button" disabled={historyPage >= historyPageCount} onClick={() => setHistoryPage((page) => Math.min(historyPageCount, page + 1))}>Next</button></div>
+                </footer>
                 </>
               )}
             </section>
