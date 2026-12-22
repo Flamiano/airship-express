@@ -8,6 +8,7 @@ import {
   authenticateDepartmentPortalRequest,
   resolveDepartmentPortalUser,
 } from "../../../lib/server/ftmDepartmentPortalAuth";
+import { writeDepartmentAccountAudit } from "../../../lib/server/ftmDepartmentAccounts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,10 +36,11 @@ function setPortalCookies(
 }
 
 export async function GET(request: Request) {
-  const auth = await authenticateDepartmentPortalRequest(request);
+  const auth = await authenticateDepartmentPortalRequest(request, { allowPasswordChangeRequired: true });
   if (!("context" in auth)) return auth.response;
   return NextResponse.json({
     authenticated: true,
+    must_change_password: Boolean(auth.context.user.must_change_password),
     user: auth.context.user,
   });
 }
@@ -115,10 +117,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: resolved.error }, { status: resolved.status });
     }
 
+    const mustChangePassword = Boolean(resolved.user.must_change_password);
+    await writeDepartmentAccountAudit(serviceClient, {
+      action: "department_portal_login",
+      actorId: resolved.user.id,
+      targetUserId: resolved.user.id,
+      email: resolved.user.email,
+      departmentId: resolved.user.department_id,
+      departmentName: resolved.user.department_name,
+      details: { must_change_password: mustChangePassword },
+    });
+
     const response = NextResponse.json({
       authenticated: true,
+      must_change_password: mustChangePassword,
       user: resolved.user,
-      message: `Signed in to ${resolved.user.department_name} Delivery Portal.`,
+      message: mustChangePassword
+        ? "Sign-in verified. Please change your temporary password to continue."
+        : `Signed in to ${resolved.user.department_name} Delivery Portal.`,
     });
     return setPortalCookies(response, data.session);
   } catch (err) {
@@ -138,7 +154,14 @@ export async function PATCH(request: Request) {
     if (error || !data.user || !data.session || !service) return NextResponse.json({ error: "Session expired. Please sign in again." }, { status: 401 });
     const resolved = await resolveDepartmentPortalUser(service, data.user);
     if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
-    return setPortalCookies(NextResponse.json({ authenticated: true, user: resolved.user }), data.session);
+    return setPortalCookies(
+      NextResponse.json({
+        authenticated: true,
+        must_change_password: Boolean(resolved.user.must_change_password),
+        user: resolved.user,
+      }),
+      data.session
+    );
   } catch {
     return NextResponse.json({ error: "Unable to renew the portal session." }, { status: 401 });
   }

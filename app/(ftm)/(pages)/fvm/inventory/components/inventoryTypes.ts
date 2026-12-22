@@ -1,10 +1,35 @@
 import { getFleetVehicleStatus, type FleetVehicleStatus } from "../../fleetData";
 
+export type VehicleCargoWorkload = {
+  assigned_count: number;
+  loaded_count: number;
+  delivered_count: number;
+  remaining_count: number;
+  failed_count: number;
+  returned_count: number;
+  recorded_load_kg: number | null;
+  utilization_pct: number | null;
+};
+
+export type ActiveVehicleMaintenance = {
+  id: string;
+  maintenance_type: string;
+  status: string;
+  scheduled_at: string | null;
+};
+
 export type InventoryRecord = Record<string, unknown> & {
   id?: string | number;
   active_trip?: InventoryRecord | null;
   driver?: string | null;
   driver_id?: string | number | null;
+  designated_driver_id?: string | null;
+  designated_driver_name?: string | null;
+  designated_barangays?: string[];
+  active_maintenance?: ActiveVehicleMaintenance | null;
+  cargo_workload?: VehicleCargoWorkload | null;
+  assignment_eligible?: boolean;
+  assignment_block_reason?: string | null;
   assignment_conflict?: boolean;
   assignment_status?: string | null;
   assignment_data_available?: boolean;

@@ -193,10 +193,13 @@ export async function updateRemoteParcelStatus(supabase: SupabaseClient, booking
 
 export async function notifyDriverTripAssigned(supabase: SupabaseClient, trip: TripRecord) {
   if (!trip?.driver_id) return;
+  const rawRef = String(trip.trip_number || trip.shipment_reference || trip.id || "").trim();
+  const isInternal = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawRef) || /^FRT-[0-9a-f-]{8,}$/i.test(rawRef);
+  const label = rawRef && !isInternal ? `Trip ${rawRef}` : "A new trip";
   const notification = {
     user_id: trip.driver_id,
     title: "New trip assignment",
-    message: `Trip ${trip.id} has been assigned to you: ${trip.from_location || "pickup"} to ${trip.to_location || "drop-off"}.`,
+    message: `${label} has been assigned to you: ${trip.from_location || "pickup"} to ${trip.to_location || "drop-off"}.`,
     is_read: false,
   };
   const { error } = await supabase.from("notifications").insert(notification);

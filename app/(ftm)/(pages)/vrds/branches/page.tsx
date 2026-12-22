@@ -27,6 +27,7 @@ import {
   type BranchStatus,
   type BranchWithLocations,
 } from "../../../lib/branchLocations";
+import { METRO_MANILA_CITIES } from "../../../lib/metroManilaGeo";
 import { getCurrentRole } from "../../../lib/roleAccess";
 
 type BranchFormState = {
@@ -340,8 +341,11 @@ export default function BranchManagementPage() {
               <Building2 className="h-3.5 w-3.5" />
               Centralized Directory
             </p>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight text-slate-950">
               Branch &amp; Location Management
+              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                Metro Manila (NCR) Only
+              </span>
             </h1>
             <p className="mt-0.5 text-xs text-slate-600">
               Manage official branches and their sub-locations (buildings, floors, rooms) used across FTM dropdowns, Route Planning, Driver App, and Supply Chain APIs.
@@ -776,14 +780,22 @@ export default function BranchManagementPage() {
                 />
               </label>
               <label className="font-semibold text-slate-700">
-                City / Municipality *
-                <input
+                City / Municipality (Metro Manila) *
+                <select
                   required
                   value={branchModal.city_municipality}
                   onChange={(e) => setBranchModal({ ...branchModal, city_municipality: e.target.value })}
-                  placeholder="e.g. Manila"
                   className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2.5"
-                />
+                >
+                  <option value="">Select Metro Manila city…</option>
+                  {!METRO_MANILA_CITIES.includes(branchModal.city_municipality as (typeof METRO_MANILA_CITIES)[number]) &&
+                    branchModal.city_municipality && (
+                      <option value={branchModal.city_municipality}>{branchModal.city_municipality} (outside NCR)</option>
+                    )}
+                  {METRO_MANILA_CITIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </label>
               <label className="font-semibold text-slate-700">
                 Barangay

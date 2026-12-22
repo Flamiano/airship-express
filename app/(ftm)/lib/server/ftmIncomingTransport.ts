@@ -8,6 +8,7 @@ import { validateBookingAssignment } from "./ftmBookings";
 import { notifyDriverTripAssigned, updateTripStatus } from "./ftmTrips";
 import { listBranches } from "./ftmBranchLocations";
 import { formatBranchLocationAddress } from "../branchLocations";
+import { isMetroManilaLocation } from "../metroManilaGeo";
 import {
   fetchApprovedSupplyChainRequests,
   fetchSupplyChainItemsCatalog,
@@ -2608,6 +2609,11 @@ export function assertDepartmentCanAccessRequest(
   portalUser: DepartmentPortalUser,
   req: IncomingTransportRequest
 ): boolean {
+  // FTM administrators and fleet managers monitor and manage requests across all departments.
+  if (portalUser.role === "admin" || portalUser.role === "fleet_manager") {
+    return true;
+  }
+
   const userDeptNorm = portalUser.department_name.trim().toLowerCase();
   const reqDeptNorm = String(req.requesting_department || "").trim().toLowerCase();
 
@@ -2861,6 +2867,30 @@ export async function createDepartmentPortalDeliveryRequest(
       recipient_contact_number: primaryContact,
       delivery_instructions: deliveryInstructions || undefined,
     });
+  }
+
+  // Airship Express FTM operates in Metro Manila (NCR) only.
+  const rawPayloadRecord = payload as unknown as Record<string, unknown>;
+  const pickupGeo = isMetroManilaLocation({
+    lat: rawPayloadRecord.pickup_lat,
+    lng: rawPayloadRecord.pickup_lng,
+    address: pickupCompleteAddress,
+  });
+  if (!pickupGeo.ok) {
+    throw makeError(`Pickup location: ${pickupGeo.reason} Airship Express operates in Metro Manila only.`, 400);
+  }
+  for (const dest of normalizedDestinations) {
+    const destGeo = isMetroManilaLocation({
+      lat: (dest as { latitude?: unknown }).latitude,
+      lng: (dest as { longitude?: unknown }).longitude,
+      address: dest.address,
+    });
+    if (!destGeo.ok) {
+      throw makeError(`Delivery destination "${dest.name}": ${destGeo.reason} Airship Express operates in Metro Manila only.`, 400);
+    }
+  }
+  if (primaryAddr && !isMetroManilaLocation({ address: primaryAddr }).ok) {
+    throw makeError("Primary delivery address is outside Metro Manila (NCR). Airship Express operates in Metro Manila only.", 400);
   }
 
   const canonicalize = (value: unknown): unknown => Array.isArray(value) ? value.map(canonicalize) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "idempotency_key").sort(([a], [b]) => a.localeCompare(b)).map(([key, entry]) => [key, canonicalize(entry)])) : value;

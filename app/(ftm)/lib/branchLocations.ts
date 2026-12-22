@@ -1,3 +1,7 @@
+import { isWithinMetroManila, normalizeMetroManilaCity, METRO_MANILA_CITIES } from "./metroManilaGeo";
+
+export { METRO_MANILA_CITIES };
+
 export type BranchStatus = "active" | "inactive";
 
 export interface BranchRecord {
@@ -125,7 +129,9 @@ export function normalizeBranchInput(
   if (!partial || raw.city_municipality !== undefined || raw.city !== undefined) {
     const city = cleanText(raw.city_municipality ?? raw.city, 120);
     if (!city) return { ok: false, error: "City/Municipality is required." };
-    out.city_municipality = city;
+    const ncrCity = normalizeMetroManilaCity(city);
+    if (!ncrCity) return { ok: false, error: "City/Municipality must be within Metro Manila (NCR)." };
+    out.city_municipality = ncrCity;
   }
 
   if (!partial || raw.barangay !== undefined) {
@@ -142,6 +148,10 @@ export function normalizeBranchInput(
     const lng = parseCoordinate(raw.longitude ?? raw.lng, -180, 180, "Longitude");
     if (!lng.ok) return lng;
     out.longitude = lng.value;
+  }
+
+  if (out.latitude != null && out.longitude != null && !isWithinMetroManila(out.latitude, out.longitude)) {
+    return { ok: false, error: "Branch coordinates must be within Metro Manila (NCR)." };
   }
 
   if (!partial || raw.status !== undefined) {
@@ -195,6 +205,10 @@ export function normalizeBranchLocationInput(
     const lng = parseCoordinate(raw.longitude ?? raw.lng, -180, 180, "Longitude");
     if (!lng.ok) return lng;
     out.longitude = lng.value;
+  }
+
+  if (out.latitude != null && out.longitude != null && !isWithinMetroManila(out.latitude, out.longitude)) {
+    return { ok: false, error: "Location coordinates must be within Metro Manila (NCR)." };
   }
 
   if (!partial || raw.status !== undefined) {

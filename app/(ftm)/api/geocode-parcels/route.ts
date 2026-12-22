@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
+import { isWithinMetroManila } from "../../lib/metroManilaGeo";
 
 export async function POST(request: Request) {
   try {
@@ -21,11 +22,13 @@ export async function POST(request: Request) {
     const parcels = (data || []).map((parcel) => {
       const hasCoordinates = parcel.dest_lat != null && parcel.dest_lng != null &&
         Number.isFinite(Number(parcel.dest_lat)) && Number.isFinite(Number(parcel.dest_lng));
+      const insideNcr = hasCoordinates && isWithinMetroManila(Number(parcel.dest_lat), Number(parcel.dest_lng));
       return {
         id: parcel.id,
         tracking_number: parcel.tracking_number,
         destination: parcel.destination,
-        coordinates: hasCoordinates ? { lat: Number(parcel.dest_lat), lng: Number(parcel.dest_lng) } : null,
+        coordinates: insideNcr ? { lat: Number(parcel.dest_lat), lng: Number(parcel.dest_lng) } : null,
+        outsideMetroManila: hasCoordinates && !insideNcr,
       };
     });
     return NextResponse.json({

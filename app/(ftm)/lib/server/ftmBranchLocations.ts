@@ -18,6 +18,7 @@ import {
   type BranchStatus,
   type BranchWithLocations,
 } from "../branchLocations";
+import { isMetroManilaLocation } from "../metroManilaGeo";
 
 const SETTINGS_CATEGORY = "branch_location_directory";
 
@@ -259,7 +260,23 @@ function attachBranchMeta(
   };
 }
 
+function isNcrBranch(b: BranchRecord | undefined): boolean {
+  if (!b) return false;
+  return isMetroManilaLocation({
+    lat: b.latitude,
+    lng: b.longitude,
+    city: b.city_municipality,
+    address: b.branch_address,
+  }).ok;
+}
+
+function isNcrLocation(l: BranchLocationRecord, branch: BranchRecord | undefined): boolean {
+  if (branch && !isNcrBranch(branch)) return false;
+  return isMetroManilaLocation({ lat: l.latitude, lng: l.longitude, address: l.specific_address }).ok;
+}
+
 function matchesBranchQuery(b: BranchRecord, q: string, city: string, status: string): boolean {
+  if (!isNcrBranch(b)) return false;
   if (status !== "all" && b.status !== status) return false;
   if (city && !b.city_municipality.toLowerCase().includes(city.toLowerCase())) return false;
   if (!q) return true;
@@ -274,6 +291,7 @@ function matchesLocationQuery(
   branch: BranchRecord | undefined,
   filters: { branchId?: string; branchCode?: string; city?: string; barangay?: string; status?: string; q?: string }
 ): boolean {
+  if (!isNcrLocation(l, branch)) return false;
   if (filters.status && filters.status !== "all" && l.status !== filters.status) return false;
   if (filters.branchId && l.branch_id !== filters.branchId) return false;
   if (filters.branchCode && (!branch || branch.branch_code.toLowerCase() !== filters.branchCode.toLowerCase())) {

@@ -93,8 +93,24 @@ export async function resolveDepartmentPortalUser(
     };
   }
 
+  const bannedUntil = (authUser as { banned_until?: string | null }).banned_until;
+  if (bannedUntil && new Date(bannedUntil).getTime() > Date.now()) {
+    return {
+      ok: false,
+      status: 403,
+      error: "This department account has been deactivated. Contact an FTM Administrator.",
+    };
+  }
+
   const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
   const appMeta = (authUser.app_metadata || {}) as Record<string, unknown>;
+  if (appMeta.portal_access_enabled === false) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Delivery Request Portal access has been disabled for this account.",
+    };
+  }
   const role = normalizeRole(profile?.role || appMeta.role);
   const isDepartmentRequester = role === "department_requester";
   const isAuthorizedRole = isDepartmentRequester || STAFF_PORTAL_ROLES.has(role);
@@ -166,11 +182,16 @@ export async function resolveDepartmentPortalUser(
           ? String(meta.job_position)
           : null,
       is_supply_chain_department: isSupplyChainDepartmentName(departmentName),
+      must_change_password: appMeta.must_change_password === true,
+      portal_access_enabled: appMeta.portal_access_enabled !== false,
     },
   };
 }
 
-export async function authenticateDepartmentPortalRequest(request: Request): Promise<
+export async function authenticateDepartmentPortalRequest(
+  request: Request,
+  options: { allowPasswordChangeRequired?: boolean } = {}
+): Promise<
   | {
       context: {
         serviceClient: NonNullable<ReturnType<typeof createFtmServiceClient>>;
@@ -214,6 +235,19 @@ export async function authenticateDepartmentPortalRequest(request: Request): Pro
     const resolved = await resolveDepartmentPortalUser(serviceClient, data.user);
     if (!resolved.ok) {
       return { response: NextResponse.json({ error: resolved.error }, { status: resolved.status }) };
+    }
+
+    if (!options.allowPasswordChangeRequired && resolved.user.must_change_password) {
+      return {
+        response: NextResponse.json(
+          {
+            error: "You must change your temporary password before accessing the Delivery Request Portal.",
+            code: "PASSWORD_CHANGE_REQUIRED",
+            must_change_password: true,
+          },
+          { status: 403 }
+        ),
+      };
     }
 
     // This RPC is created in the same transaction as the restrictive policies.

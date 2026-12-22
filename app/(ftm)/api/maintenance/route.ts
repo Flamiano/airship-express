@@ -154,31 +154,79 @@ async function canStartMaintenance(supabase: SupabaseClient, vehicleId: string, 
   return { error: null };
 }
 
-async function syncVehicleMaintenanceStatus(supabase: SupabaseClient, vehicleId: string, maintenanceStatus: string): Promise<string | null> {
-  const { data: vehicle, error: vehicleError } = await supabase.from("vehicles").select("id,status").eq("id", vehicleId).maybeSingle();
-  if (vehicleError || !vehicle) return vehicleError ? `Maintenance saved, but vehicle status could not be loaded: ${vehicleError.message}` : "Maintenance saved, but the linked vehicle was not found.";
+type SyncResult = { warning: string | null; restored: boolean; vehicleStatus: string | null };
+
+async function syncVehicleMaintenanceStatus(
+  supabase: SupabaseClient,
+  vehicleId: string,
+  maintenanceStatus: string,
+  options?: {
+    performedAt?: string | null;
+    odometerReading?: number | null;
+    inspectionResults?: Array<{ item: string; result: string }> | null;
+  }
+): Promise<SyncResult> {
+  const { data: vehicle, error: vehicleError } = await supabase.from("vehicles").select("id,status,mileage").eq("id", vehicleId).maybeSingle();
+  if (vehicleError || !vehicle) {
+    return {
+      warning: vehicleError ? `Maintenance saved, but vehicle status could not be loaded: ${vehicleError.message}` : "Maintenance saved, but the linked vehicle was not found.",
+      restored: false,
+      vehicleStatus: null,
+    };
+  }
 
   if (maintenanceStatus === "in_progress") {
     let update = await supabase.from("vehicles").update({ status: "Under Maintenance", availability: "under maintenance", assignment_status: "in_progress" }).eq("id", vehicleId);
     if (update.error && /assignment_status|column .* does not exist|schema cache/i.test(update.error.message)) {
       update = await supabase.from("vehicles").update({ status: "Under Maintenance", availability: "under maintenance" }).eq("id", vehicleId);
     }
-    return update.error ? `Maintenance started, but vehicle status could not be updated: ${update.error.message}` : null;
+    return {
+      warning: update.error ? `Maintenance started, but vehicle status could not be updated: ${update.error.message}` : null,
+      restored: false,
+      vehicleStatus: update.error ? String(vehicle.status || "") : "Under Maintenance",
+    };
   }
 
-  if (!/maintenance|service|repair|out.of.service/i.test(String(vehicle.status || ""))) return null;
+  // Only restore availability when currently Under Maintenance (never override Inactive)
+  if (!/maintenance|service|repair|out.of.service/i.test(String(vehicle.status || ""))) {
+    return { warning: null, restored: false, vehicleStatus: String(vehicle.status || "") };
+  }
   const { data: activeMaintenance, error: maintenanceError } = await supabase.from("maintenance_history").select("id").eq("vehicle_id", vehicleId).eq("status", "in_progress").limit(1);
-  if (maintenanceError) return `Work was saved, but remaining maintenance could not be checked: ${maintenanceError.message}`;
-  if (activeMaintenance?.length) return null;
+  if (maintenanceError) return { warning: `Work was saved, but remaining maintenance could not be checked: ${maintenanceError.message}`, restored: false, vehicleStatus: "Under Maintenance" };
+  if (activeMaintenance?.length) return { warning: "Another maintenance job is still in progress. Vehicle remains Under Maintenance.", restored: false, vehicleStatus: "Under Maintenance" };
   const { data: trips, error: tripError } = await supabase.from("trips").select("id,status").eq("vehicle_id", vehicleId);
-  if (tripError) return `Work was saved, but active trips could not be checked: ${tripError.message}`;
-  if ((trips || []).some((trip: Record<string, unknown>) => isOperationalTrip({ id: String(trip.id || ""), status: String(trip.status || "") }))) return null;
-
-  let update = await supabase.from("vehicles").update({ status: "Available", availability: "available", assignment_status: "available" }).eq("id", vehicleId);
-  if (update.error && /assignment_status|column .* does not exist|schema cache/i.test(update.error.message)) {
-    update = await supabase.from("vehicles").update({ status: "Available", availability: "available" }).eq("id", vehicleId);
+  if (tripError) return { warning: `Work was saved, but active trips could not be checked: ${tripError.message}`, restored: false, vehicleStatus: "Under Maintenance" };
+  if ((trips || []).some((trip: Record<string, unknown>) => isOperationalTrip({ id: String(trip.id || ""), status: String(trip.status || "") }))) {
+    return { warning: "Vehicle has an active trip and was not automatically changed to Available.", restored: false, vehicleStatus: "Under Maintenance" };
   }
-  return update.error ? `Work was saved, but the vehicle could not be released: ${update.error.message}` : null;
+  if (maintenanceStatus === "completed" && Array.isArray(options?.inspectionResults) && options.inspectionResults.some((item) => String(item?.result || "").toLowerCase() === "attention")) {
+    return {
+      warning: "Maintenance completed, but inspection flagged items needing attention. Vehicle remains Under Maintenance until resolved.",
+      restored: false,
+      vehicleStatus: "Under Maintenance",
+    };
+  }
+
+  const restorePayload: Record<string, unknown> = { status: "Available", availability: "available", assignment_status: "available" };
+  if (maintenanceStatus === "completed") {
+    restorePayload.last_service = options?.performedAt || new Date().toISOString();
+    const currentMileage = Number(vehicle.mileage ?? 0);
+    const nextMileage = Number(options?.odometerReading);
+    if (Number.isFinite(nextMileage) && nextMileage > currentMileage) {
+      restorePayload.mileage = nextMileage;
+    }
+  }
+  let update = await supabase.from("vehicles").update(restorePayload).eq("id", vehicleId);
+  if (update.error && /assignment_status|last_service|column .* does not exist|schema cache/i.test(update.error.message)) {
+    const fallbackPayload: Record<string, unknown> = { status: "Available", availability: "available" };
+    if (restorePayload.mileage != null) fallbackPayload.mileage = restorePayload.mileage;
+    update = await supabase.from("vehicles").update(fallbackPayload).eq("id", vehicleId);
+  }
+  return {
+    warning: update.error ? `Work was saved, but the vehicle could not be released: ${update.error.message}` : null,
+    restored: !update.error,
+    vehicleStatus: update.error ? "Under Maintenance" : "Available",
+  };
 }
 
 async function writeMaintenanceAudit(
@@ -281,10 +329,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Failed to create maintenance record" }, { status: 500 });
   }
   const auditError = await writeMaintenanceAudit(auth.context.serviceClient, data, auth.context.user.id, "manual_maintenance_schedule", null, Object.keys(body));
-  const vehicleStatusWarning = normalized.record.status === "in_progress"
+  const syncResult: SyncResult = normalized.record.status === "in_progress"
     ? await syncVehicleMaintenanceStatus(auth.context.serviceClient, normalized.record.vehicle_id, normalized.record.status)
-    : null;
-  return NextResponse.json({ ...data, ...(vehicleStatusWarning ? { vehicle_status_warning: vehicleStatusWarning } : {}), ...(auditError && /could not find the table|schema cache|relation .* does not exist/i.test(auditError.message) ? { audit_warning: "Apply the maintenance automation migration to enable the audit trail." } : {}) });
+    : { warning: null, restored: false, vehicleStatus: null };
+  return NextResponse.json({
+    ...data,
+    ...(syncResult.warning ? { vehicle_status_warning: syncResult.warning } : {}),
+    ...(syncResult.vehicleStatus ? { vehicle_status_after: syncResult.vehicleStatus } : {}),
+    vehicle_availability_restored: syncResult.restored,
+    ...(auditError && /could not find the table|schema cache|relation .* does not exist/i.test(auditError.message) ? { audit_warning: "Apply the maintenance automation migration to enable the audit trail." } : {}),
+  });
 }
 
 export async function PATCH(request: Request) {
@@ -413,9 +467,21 @@ export async function PATCH(request: Request) {
     }).eq("id", incidentId).is("resolved_at", null);
     if (incidentError) incidentWarning = `Maintenance was completed, but the linked incident could not be cleared: ${incidentError.message}`;
   }
-  const vehicleStatusWarning = ["in_progress", "completed"].includes(normalized.record.status)
-    ? await syncVehicleMaintenanceStatus(context.serviceClient, normalized.record.vehicle_id, normalized.record.status)
-    : null;
-  const warning = incidentWarning || vehicleStatusWarning;
-  return NextResponse.json(warning ? { ...data, vehicle_status_warning: warning } : data);
+  const shouldSyncVehicle =
+    ["in_progress", "completed"].includes(normalized.record.status) ||
+    (normalized.record.status === "cancelled" && String(existing.status || "").toLowerCase() === "in_progress");
+  const syncResult: SyncResult = shouldSyncVehicle
+    ? await syncVehicleMaintenanceStatus(context.serviceClient, normalized.record.vehicle_id, normalized.record.status, {
+        performedAt: data.performed_at ? String(data.performed_at) : null,
+        odometerReading: data.odometer_reading != null ? Number(data.odometer_reading) : null,
+        inspectionResults: Array.isArray(data.inspection_results) ? (data.inspection_results as Array<{ item: string; result: string }>) : null,
+      })
+    : { warning: null, restored: false, vehicleStatus: null };
+  const warning = incidentWarning || syncResult.warning;
+  return NextResponse.json({
+    ...data,
+    ...(warning ? { vehicle_status_warning: warning } : {}),
+    ...(syncResult.vehicleStatus ? { vehicle_status_after: syncResult.vehicleStatus } : {}),
+    vehicle_availability_restored: syncResult.restored,
+  });
 }

@@ -28,6 +28,7 @@ import {
   DEFAULT_MOTORCYCLE_VERY_HIGH_MAX,
   type MotorcycleWorkloadTier,
 } from "./transportationWorkflows";
+import { isMetroManilaLocation, isWithinMetroManila, normalizeMetroManilaCity } from "./metroManilaGeo";
 
 export type DriverDesignatedZone = {
   areaKey: string;
@@ -116,7 +117,8 @@ export type UnassignedReasonCode =
   | "no_matching_driver_zone"
   | "drivers_busy_active_trip"
   | "capacity_or_hours_exhausted"
-  | "missing_location";
+  | "missing_location"
+  | "outside_metro_manila";
 
 export type UnassignedParcelDecision = {
   parcelId: string;
@@ -305,6 +307,16 @@ export function normalizeDriverDesignatedZones(
     const barangay = String(item.barangay || parsed.barangay || rawLabel).trim();
     const city = String(rawCity || parsed.city || "Metro Manila").trim();
     const label = String(item.label || `${barangay}, ${city}`).trim();
+
+    if (lat !== null && lng !== null && !isWithinMetroManila(lat, lng)) {
+      return { valid: false, error: `"${rawLabel || areaKey}" coordinates are outside Metro Manila (NCR).` };
+    }
+    if (!normalizeMetroManilaCity(city, { allowRegionLabel: true })) {
+      return {
+        valid: false,
+        error: `"${rawLabel || city}" is outside Metro Manila (NCR). Designated barangays must be in Metro Manila only.`,
+      };
+    }
 
     normalized.push({ areaKey, barangay, city, label, lat, lng });
   }
@@ -557,6 +569,25 @@ export function planAutomaticParcelAssignments(
         priority: parcel.priority || "Normal",
         reasonCode: "missing_location",
         reason: "Missing destination address and coordinates — complete address details before assignment.",
+      });
+      continue;
+    }
+
+    const geoCheck = isMetroManilaLocation({
+      lat: parcel.lat,
+      lng: parcel.lng,
+      city: parcel.city,
+      address: parcel.destinationAddress,
+    });
+    if (!geoCheck.ok) {
+      unassigned.push({
+        parcelId: parcel.id,
+        trackingNumber: parcel.trackingNumber,
+        areaKey: area.areaKey,
+        areaLabel: area.label,
+        priority: parcel.priority || "Normal",
+        reasonCode: "outside_metro_manila",
+        reason: geoCheck.reason || "Destination is outside Metro Manila (NCR) — Airship Express operates in Metro Manila only.",
       });
       continue;
     }

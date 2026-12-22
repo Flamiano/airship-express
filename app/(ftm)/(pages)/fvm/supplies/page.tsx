@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
+  Boxes,
   CheckCircle2,
   CircleAlert,
   ClipboardList,
@@ -19,6 +21,7 @@ import GlobalNavbar from "../../../components/global/GlobalNavbar";
 import { useFtmProfile } from "../../../components/global/useFtmProfile";
 import { fetchJson } from "../../../lib/api";
 import { hasAppPermission } from "../../../lib/roleAccess";
+import FvmSubnavBar from "../components/FvmSubnavBar";
 import { RequestSuppliesModal } from "./components/RequestSuppliesModal";
 import { SupplyRequestDetailModal } from "./components/SupplyRequestDetailModal";
 import { SupplyRequestsPanel } from "./components/SupplyRequestsPanel";
@@ -180,100 +183,100 @@ export default function FvmSupplyManagementPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+    <div className="fvm-page-shell flex min-h-screen flex-col bg-[#fffafd] text-slate-900">
       <GlobalNavbar />
-      <main className="mx-auto w-full max-w-[1580px] flex-1 space-y-5 px-4 py-5 sm:px-6 lg:px-8">
-        <header className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end">
-          <div>
-            <p className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-rose-700">
-              <Package className="h-4 w-4" /> Fleet &amp; Vehicle Management
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-              Supply Management
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-              Request supplies from Supply Chain and track FTM&apos;s own requested items, approval status, and delivery progress.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void syncAll(true)}
-              disabled={syncing}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
-              <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
-            <button
-              type="button"
-              onClick={exportRequestedSuppliesCsv}
-              disabled={!filteredItems.length}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:text-rose-700 disabled:opacity-50"
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </button>
-            {canRequestSupplies && (
+      <main className="mx-auto w-full max-w-[1720px] flex-1 space-y-3 px-3 py-3.5 sm:px-5 lg:px-6">
+        <div className="flex flex-col gap-2.5">
+          <header className="flex flex-col justify-between gap-2.5 rounded-xl border border-pink-100 bg-white px-4 py-3 shadow-[0_6px_20px_rgba(236,72,153,0.05)] sm:flex-row sm:items-center">
+            <div>
+              <p className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-[#c2185b]">
+                <Package className="h-3.5 w-3.5" /> Fleet &amp; Vehicle Management
+              </p>
+              <h1 className="text-lg font-black tracking-tight text-slate-950">Supply Management</h1>
+              <p className="text-[11px] text-slate-500">
+                Request supplies from Supply Chain and track FTM&apos;s own requested items, approval status, and delivery progress.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Link
+                href="/fvm/cargo"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-pink-200 bg-pink-50/70 px-2.5 text-[11px] font-bold text-[#c2185b] hover:bg-pink-100"
+              >
+                <Boxes className="h-3.5 w-3.5" />
+                Cargo Monitoring
+              </Link>
               <button
                 type="button"
-                onClick={() => setRequestModalOpen(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2"
+                onClick={() => void syncAll(true)}
+                disabled={syncing}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-pink-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:bg-pink-50 disabled:opacity-60"
               >
-                <Send className="h-4 w-4" />
-                Request Supplies
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+                Refresh
               </button>
-            )}
-          </div>
-        </header>
-
-        <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-xs">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
-          <span>
-            Showing only supply items requested by FTM. Internal Supply Chain warehouse inventory, supplier directories, procurement purchase orders, and pricing remain restricted to Supply Chain.
-          </span>
+              <button
+                type="button"
+                onClick={exportRequestedSuppliesCsv}
+                disabled={!filteredItems.length}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-pink-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:border-pink-300 hover:text-[#c2185b] disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
+              {canRequestSupplies && (
+                <button
+                  type="button"
+                  onClick={() => setRequestModalOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#c2185b] px-3 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#a9134d]"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Request Supplies
+                </button>
+              )}
+            </div>
+          </header>
+          <FvmSubnavBar />
         </div>
 
-        <nav aria-label="Supply management views" className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("requests")}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
-              activeTab === "requests"
-                ? "border-rose-700 bg-rose-700 text-white shadow-xs"
-                : "border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:text-rose-700"
-            }`}
-          >
-            <ClipboardList className="h-4 w-4" />
-            Supply Chain Requests
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
-                activeTab === "requests" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2">
+          <p className="flex items-center gap-2 text-[10px] font-medium text-slate-600">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#c2185b]" />
+            <span>Showing only supply items requested by FTM. Internal Supply Chain warehouse data remains restricted.</span>
+          </p>
+
+          <nav aria-label="Supply management views" className="flex items-center gap-1 rounded-lg bg-pink-50/70 p-0.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("requests")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[10px] font-bold transition ${
+                activeTab === "requests"
+                  ? "bg-[#c2185b] text-white shadow-xs"
+                  : "text-slate-700 hover:text-[#c2185b]"
               }`}
             >
-              {supplyRequests.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("items")}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
-              activeTab === "items"
-                ? "border-rose-700 bg-rose-700 text-white shadow-xs"
-                : "border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:text-rose-700"
-            }`}
-          >
-            <Package className="h-4 w-4" />
-            Requested Supplies
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
-                activeTab === "items" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+              <ClipboardList className="h-3 w-3" />
+              Supply Chain Requests
+              <span className={`rounded-full px-1.5 py-0.5 text-[9px] tabular-nums ${activeTab === "requests" ? "bg-white/20 text-white" : "bg-white text-slate-600"}`}>
+                {supplyRequests.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("items")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[10px] font-bold transition ${
+                activeTab === "items"
+                  ? "bg-[#c2185b] text-white shadow-xs"
+                  : "text-slate-700 hover:text-[#c2185b]"
               }`}
             >
-              {requestedItems.length}
-            </span>
-          </button>
-        </nav>
+              <Package className="h-3 w-3" />
+              Requested Supplies
+              <span className={`rounded-full px-1.5 py-0.5 text-[9px] tabular-nums ${activeTab === "items" ? "bg-white/20 text-white" : "bg-white text-slate-600"}`}>
+                {requestedItems.length}
+              </span>
+            </button>
+          </nav>
+        </div>
 
         {activeTab === "requests" ? (
           <SupplyRequestsPanel
@@ -519,15 +522,17 @@ function ItemKpiCard({
   }[tone];
 
   return (
-    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${iconTone}`}>
+    <div className="flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-pink-100 bg-white px-3.5 py-2.5 shadow-xs">
+      <div className="min-w-0">
+        <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">{title}</span>
+        <span className="mt-0.5 block truncate text-xl font-black tracking-tight text-slate-950 tabular-nums">
+          {value}
+        </span>
+        <span className="block truncate text-[9px] text-slate-400">{hint}</span>
+      </div>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
         {icon}
       </span>
-      <span className="mt-3 block text-xs font-semibold text-slate-500">{title}</span>
-      <span className="mt-1 block truncate text-2xl font-bold tracking-tight text-slate-950 tabular-nums">
-        {value}
-      </span>
-      <span className="mt-1 block truncate text-[11px] text-slate-500">{hint}</span>
     </div>
   );
 }

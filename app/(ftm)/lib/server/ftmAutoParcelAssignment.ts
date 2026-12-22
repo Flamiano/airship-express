@@ -1060,9 +1060,11 @@ async function createRouteBookingTripAndAssign(
         auto_assigned: params.autoAssigned,
         auto_assignment_triggered_by: params.triggeredBy,
         designated_zones: params.designatedZones,
+        designated_barangays: params.designatedZones,
         matched_areas: areaLabels,
         included_parcel_ids: parcelIds,
         transport_purpose: "business_parcel",
+        priority: params.orderedParcels[0]?.priority || "Normal",
         zone_override_reason: params.zoneOverrideReason || null,
         origin: { name: HUB_LABEL, address: HUB_LABEL, lat: hub.lat, lng: hub.lng },
         stops,
@@ -1228,12 +1230,15 @@ async function createRouteBookingTripAndAssign(
   const actualTripId = tripRes.data?.id ? String(tripRes.data.id) : tripId;
 
   // Insert ordered trip_stops (pickup hub + OR-Tools ordered parcel deliveries)
-  const tripStopRows = [
+  const tripStopRowsExtended = [
     {
       trip_id: actualTripId,
       route_plan_id: routePlanId,
       sequence: 1,
       name: HUB_LABEL,
+      stop_type: "pickup",
+      address: HUB_LABEL,
+      parcel_ids: parcelIds,
       latitude: hub.lat,
       longitude: hub.lng,
       status: "pending",
@@ -1243,12 +1248,21 @@ async function createRouteBookingTripAndAssign(
       route_plan_id: routePlanId,
       sequence: idx + 2,
       name: `${s.trackingNumber} — ${s.address}`,
+      stop_type: "dropoff",
+      address: s.address,
+      parcel_ids: s.parcelId ? [s.parcelId] : [],
       latitude: s.lat,
       longitude: s.lng,
       status: "pending",
     })),
   ];
-  await supabase.from("trip_stops").upsert(tripStopRows, { onConflict: "trip_id,sequence" });
+  const stopUpsertRes = await supabase
+    .from("trip_stops")
+    .upsert(tripStopRowsExtended, { onConflict: "trip_id,sequence" });
+  if (stopUpsertRes.error && /column .* does not exist|schema cache/i.test(stopUpsertRes.error.message)) {
+    const tripStopRowsBase = tripStopRowsExtended.map(({ stop_type: _st, address: _ad, ...rest }) => rest);
+    await supabase.from("trip_stops").upsert(tripStopRowsBase, { onConflict: "trip_id,sequence" });
+  }
   await supabase.from("route_plans").update({ trip_id: actualTripId, updated_at: nowIso }).eq("id", routePlanId);
 
   await updateParcelsSafely(parcelDb, parcelIds, {

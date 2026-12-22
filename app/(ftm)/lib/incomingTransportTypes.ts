@@ -31,6 +31,8 @@ export interface DepartmentPortalUser {
   department_name: string;
   job_position: string | null;
   is_supply_chain_department: boolean;
+  must_change_password?: boolean;
+  portal_access_enabled?: boolean;
 }
 
 export type IncomingTransportStatus =

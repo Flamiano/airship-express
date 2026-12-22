@@ -10,6 +10,49 @@ import { belongsToAirshipCourier, getAirshipCouriers, isAirshipCourier } from ".
 
 export const dynamic = "force-dynamic";
 
+function parseTripNotesMetadata(notesText: unknown): {
+  vehicle_inspection: Record<string, unknown> | null;
+  cargo_acknowledgment: Record<string, unknown> | null;
+} {
+  const text = String(notesText || "");
+  let vehicle_inspection: Record<string, unknown> | null = null;
+  let cargo_acknowledgment: Record<string, unknown> | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    const inspMatch = /^\[VEHICLE_INSPECTION\s+([^\]]+)\]\s*(.*)$/.exec(trimmed);
+    if (inspMatch) {
+      const rest = inspMatch[2] || "";
+      const noteMatch = /\bnote=(.+)$/.exec(rest);
+      vehicle_inspection = {
+        inspected_at: inspMatch[1].trim(),
+        brakes_ok: /\bbrakes=OK\b/i.test(rest),
+        tires_ok: /\btires=OK\b/i.test(rest),
+        lights_ok: /\blights=OK\b/i.test(rest),
+        cargo_locks_ok: /\blocks=OK\b/i.test(rest),
+        fuel_checked: /\bfuel=OK\b/i.test(rest),
+        cargo_verified: /\bcargo=VERIFIED\b/i.test(rest),
+        remarks: noteMatch ? noteMatch[1].trim() : null,
+      };
+    }
+    const ackMatch = /^\[CARGO_ACK\s+([^\]]+)\]\s*(.*)$/.exec(trimmed);
+    if (ackMatch) {
+      const rest = ackMatch[2] || "";
+      const recMatch = /\brecipient=(.+?)(?=\s+(?:condition|qty|note)=|$)/.exec(rest);
+      const condMatch = /\bcondition=([^\s]+)/.exec(rest);
+      const qtyMatch = /\bqty=([0-9.]+)/.exec(rest);
+      const noteMatch = /\bnote=(.+)$/.exec(rest);
+      cargo_acknowledgment = {
+        acknowledged_at: ackMatch[1].trim(),
+        recipient_name: recMatch ? recMatch[1].trim() : null,
+        cargo_condition: condMatch ? condMatch[1].trim() : "good",
+        delivered_quantity: qtyMatch ? Number(qtyMatch[1]) : null,
+        remarks: noteMatch ? noteMatch[1].trim() : null,
+      };
+    }
+  }
+  return { vehicle_inspection, cargo_acknowledgment };
+}
+
 function isMissingRoutePlanLinkColumn(error: { message?: string; code?: string } | null) {
   return Boolean(error && (
     error.code === "PGRST204"
@@ -186,6 +229,18 @@ export async function GET(request: Request) {
     const tripStops = (stops.get(String(trip.id)) || []).sort((left, right) => left.sequence - right.sequence);
     const eventList = eventsByTrip.get(String(trip.id)) || [];
     const metaBySeq = new Map<number, Record<string, unknown>>();
+    const scannedCodeSet = new Set<string>();
+    const scannedParcels: Array<Record<string, unknown>> = [];
+    const parcelStatusHistory: Record<string, Array<Record<string, unknown>>> = {};
+
+    for (const s of tripStops) {
+      const rawCodes = Array.isArray(s.scanned_barcodes) ? s.scanned_barcodes : [];
+      for (const c of rawCodes) {
+        const clean = String(c || "").trim();
+        if (clean) scannedCodeSet.add(clean);
+      }
+    }
+
     for (const ev of eventList) {
       const match = String(ev.remarks || "").match(/\[stop_meta:(\{.*\})\]/i);
       if (!match) continue;
@@ -193,10 +248,45 @@ export async function GET(request: Request) {
         const parsed = JSON.parse(match[1]) as Record<string, unknown>;
         const seq = Number(parsed.stop_sequence);
         if (Number.isFinite(seq)) metaBySeq.set(seq, { ...(metaBySeq.get(seq) || {}), ...parsed });
+        const evStatus = String(ev.status || "").toLowerCase();
+        if (evStatus === "parcel scanned" || parsed.scanned_code) {
+          const code = String(parsed.scanned_code || "").trim();
+          if (code) {
+            scannedCodeSet.add(code);
+            scannedParcels.push({
+              parcel_id: parsed.parcel_id || null,
+              tracking_number: parsed.tracking_number || null,
+              scanned_code: code,
+              stop_sequence: Number.isFinite(seq) ? seq : null,
+              scanned_at: parsed.scanned_at || ev.created_at || null,
+            });
+          }
+        }
+        const historyIds = Array.isArray(parsed.parcel_ids)
+          ? parsed.parcel_ids
+          : Array.isArray(parsed.affected_parcel_ids)
+            ? parsed.affected_parcel_ids
+            : Array.isArray(parsed.returned_parcel_ids)
+              ? parsed.returned_parcel_ids
+              : [];
+        const hStatus = parsed.status || ev.status || null;
+        if (hStatus && historyIds.length > 0) {
+          for (const pid of historyIds) {
+            const key = String(pid || "").trim();
+            if (!key) continue;
+            if (!parcelStatusHistory[key]) parcelStatusHistory[key] = [];
+            parcelStatusHistory[key].push({
+              status: hStatus,
+              reason: parsed.failure_reason || parsed.reason || parsed.remarks || null,
+              at: parsed.completed_at || parsed.at || ev.created_at || null,
+            });
+          }
+        }
       } catch {
         // ignore malformed stop meta
       }
     }
+    const notesMeta = parseTripNotesMetadata(trip.notes);
     const enrichedTripStops = tripStops.map((s) => {
       const meta = metaBySeq.get(Number(s.sequence)) || {};
       return { ...s, ...meta };
@@ -276,6 +366,11 @@ export async function GET(request: Request) {
       has_active_returns: workflow.has_active_returns,
       current_stop: workflow.current_stop,
       events: eventList,
+      scanned_barcodes: Array.from(scannedCodeSet),
+      scanned_parcels: scannedParcels,
+      parcel_status_history: parcelStatusHistory,
+      vehicle_inspection: notesMeta.vehicle_inspection,
+      cargo_acknowledgment: notesMeta.cargo_acknowledgment,
       proof_of_delivery: proofByTrip.get(String(trip.id)) || null,
       proofOfDelivery: proofByTrip.get(String(trip.id)) || null,
     });

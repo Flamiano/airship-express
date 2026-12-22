@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "file": "app/(ftm)/api/admin/department-accounts/[id]/route.ts",
+    "line": 75,
+    "code": 2551,
+    "message": "Property 'catch' does not exist on type 'PostgrestFilterBuilder<any, any, any, null, \"users\", unknown, \"PATCH\", false>'. Did you mean 'match'?"
+  },
+  {
+    "file": "app/(ftm)/api/admin/department-accounts/route.ts",
+    "line": 299,
+    "code": 2551,
+    "message": "Property 'catch' does not exist on type 'PostgrestFilterBuilder<any, any, any, null, \"users\", unknown, \"DELETE\", false>'. Did you mean 'match'?"
+  }
+]

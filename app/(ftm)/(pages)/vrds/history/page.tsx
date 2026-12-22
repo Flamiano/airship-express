@@ -1,7 +1,7 @@
 "use client";
 
-import TripHistoryAuditWorkspace from "../../../components/history/TripHistoryAuditWorkspace";
+import VrdsHistoryWorkspace from "./components/VrdsHistoryWorkspace";
 
 export default function VrdsHistoryPage() {
-  return <TripHistoryAuditWorkspace />;
+  return <VrdsHistoryWorkspace />;
 }

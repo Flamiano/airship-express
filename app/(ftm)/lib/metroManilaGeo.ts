@@ -211,3 +211,228 @@ export function getRouteLocationCoordinates(value: unknown): LatLng | null {
   const lng = Number(rawLng);
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
+
+export const METRO_MANILA_ONLY_ERROR =
+  "Airship Express FTM operations are restricted to Metro Manila (NCR) only.";
+
+export const METRO_MANILA_CITIES = [
+  "Caloocan",
+  "Las Piñas",
+  "Makati",
+  "Malabon",
+  "Mandaluyong",
+  "Manila",
+  "Marikina",
+  "Muntinlupa",
+  "Navotas",
+  "Parañaque",
+  "Pasay",
+  "Pasig",
+  "Pateros",
+  "Quezon City",
+  "San Juan",
+  "Taguig",
+  "Valenzuela",
+] as const;
+
+export type MetroManilaCity = (typeof METRO_MANILA_CITIES)[number];
+
+const NCR_CITY_BY_KEY = new Map<string, MetroManilaCity>([
+  ["caloocan", "Caloocan"],
+  ["las pinas", "Las Piñas"],
+  ["makati", "Makati"],
+  ["malabon", "Malabon"],
+  ["mandaluyong", "Mandaluyong"],
+  ["manila", "Manila"],
+  ["marikina", "Marikina"],
+  ["muntinlupa", "Muntinlupa"],
+  ["navotas", "Navotas"],
+  ["paranaque", "Parañaque"],
+  ["pasay", "Pasay"],
+  ["pasig", "Pasig"],
+  ["pateros", "Pateros"],
+  ["quezon", "Quezon City"],
+  ["quezon city", "Quezon City"],
+  ["qc", "Quezon City"],
+  ["san juan", "San Juan"],
+  ["taguig", "Taguig"],
+  ["valenzuela", "Valenzuela"],
+]);
+
+const NCR_REGION_KEY_SET = new Set([
+  "metro manila",
+  "ncr",
+  "national capital region",
+  "metro manila ncr",
+  "metropolitan manila",
+]);
+
+function normalizeGeoKey(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[()]/g, " ")
+    .replace(/[^a-z0-9,\s.-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function normalizeMetroManilaCity(
+  value: unknown,
+  options: { allowRegionLabel?: boolean } = {}
+): string | null {
+  const raw = normalizeGeoKey(value);
+  if (!raw) return null;
+
+  // Reject known look-alike non-NCR cities explicitly
+  if (/\bsan\s+juan\s+del\s+monte\b|\bsan\s+juan\b.*\b(la\s+union|batangas|bulacan|abra|ilocos|southern\s+leyte)\b/.test(raw)) {
+    return null;
+  }
+  if (/\bdasmarinas\b/.test(raw) && !/\bdasmarinas\s+village\b/.test(raw)) {
+    return null;
+  }
+
+  const flat = raw.replace(/[,.]/g, " ").replace(/\s+/g, " ").trim();
+  if (NCR_REGION_KEY_SET.has(flat)) {
+    return options.allowRegionLabel ? "Metro Manila" : null;
+  }
+
+  // Any explicit provincial qualifier disqualifies the value
+  if (hasNonMetroManilaLocationText(raw)) return null;
+
+  const cleaned = raw
+    .replace(/\b(metro\s+manila|national\s+capital\s+region|ncr|philippines)\b/g, " ")
+    .replace(/[,.]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^city\s+of\s+/, "")
+    .replace(/^municipality\s+of\s+/, "")
+    .replace(/\s+(city|municipality)$/, "")
+    .trim();
+
+  return NCR_CITY_BY_KEY.get(cleaned) ?? null;
+}
+
+const NON_NCR_LOCATION_PATTERNS: RegExp[] = [
+  /\b(cebu|davao|iloilo|bacolod|baguio|cagayan\s+de\s+oro|\bcdo\b|zamboanga|pampanga|angeles|clark|tarlac|pangasinan|nueva\s+ecija|bataan|zambales|palawan|bohol|negros|leyte|samar|albay|bicol|ilocos|calabarzon|central\s+luzon|north\s+luzon|south\s+luzon|visayas|mindanao)\b/i,
+  /\b(bulacan|meycauayan|malolos|marilao|bocaue|san\s+jose\s+del\s+monte|sjdm|sta\.?\s*maria\s+bulacan|san\s+juan\s+del\s+monte|balagtas|guiguinto|plaridel|baliuag)\b/i,
+  /\b(cavite|bacoor|imus|tagaytay|kawit|general\s+trias|silang|trece\s+martires|naic|tanza|carmona)\b/i,
+  /\b(laguna|calamba|santa\s+rosa|sta\.?\s*rosa|binan|san\s+pedro|cabuyao|los\s+banos|san\s+pablo)\b/i,
+  /\b(rizal|antipolo|cainta|taytay|rodriguez|montalban|angono|binangonan|san\s+mateo|tanay|morong|teresa)\b/i,
+  /\b(batangas|lipa|tanauan|nasugbu|balayan|calatagan|santo\s+tomas)\b/i,
+  /\b(quezon\s+province|lucena|tayabas)\b/i,
+  /\b(la\s+union|benguet|dagupan|urdaneta\s+city|san\s+fernando\s+(pampanga|la\s+union)|mabalacat|olongapo|subic)\b/i,
+  /\b(puerto\s+princesa|tagbilaran|dumaguete|tacloban|ormoc|butuan|general\s+santos|gensan|koronadal|cotabato|iligan|pagadian|dipolog|legazpi\s+city|naga\s+city|roxas\s+city|kalibo|boracay)\b/i,
+];
+
+const NCR_ADDRESS_PATTERN =
+  /\b(metro\s+manila|national\s+capital\s+region|\bncr\b|metropolitan\s+manila|caloocan|las\s+pinas|makati|malabon|mandaluyong|manila|marikina|muntinlupa|navotas|paranaque|pasay|pasig|pateros|quezon\s+city|\bqc\b|san\s+juan|taguig|valenzuela|binondo|ermita|malate|intramuros|sampaloc|tondo|santa\s+cruz|sta\.?\s*cruz|quiapo|paco|bel-?\s?air|legazpi\s+village|salcedo\s+village|san\s+lorenzo|magallanes|bgc|fort\s+bonifacio|bonifacio\s+global\s+city|kapitolyo|ortigas|bagong\s+ilog|ugong|diliman|cubao|commonwealth|novaliches|eastwood|bagumbayan|kamuning|greenhills|wack-?\s?wack|alabang|bf\s+homes|baclaran|mall\s+of\s+asia|\bmoa\b|barangay\s+76|marikina\s+heights|san\s+roque|grace\s+park|monumento|bagong\s+silang)\b/i;
+
+export function hasNonMetroManilaLocationText(text: unknown): boolean {
+  const normalized = normalizeGeoKey(text);
+  if (!normalized) return false;
+
+  // Mask known Makati/NCR place names that resemble provincial names
+  const masked = normalized
+    .replace(/\bdasmarinas\s+village\b/g, " ")
+    .replace(/\blegazpi\s+village\b/g, " ")
+    .replace(/\bsan\s+lorenzo\b/g, " ")
+    .replace(/\bsan\s+antonio\b/g, " ")
+    .replace(/\burdaneta\s+village\b/g, " ")
+    // Street / landmark names that reuse provincial names (e.g. "Samar Ave", "Dasmarinas St", "Rizal Park")
+    .replace(
+      /\b[a-z]+(?:\s+[a-z]+)?\s+(st|street|ave|avenue|rd|road|blvd|boulevard|ext|extension|drive|dr|park|medical|memorial|highway|hwy|lane|ln)\b\.?/g,
+      " "
+    );
+
+  if (/\bdasmarinas\b/.test(masked)) {
+    return true;
+  }
+
+  // "Metro Manila" contains "manila", check explicit non-NCR patterns
+  return NON_NCR_LOCATION_PATTERNS.some((pattern) => pattern.test(masked));
+}
+
+export function isMetroManilaAddressText(text: unknown): boolean {
+  const normalized = normalizeGeoKey(text);
+  if (!normalized) return false;
+  if (hasNonMetroManilaLocationText(normalized)) return false;
+  return NCR_ADDRESS_PATTERN.test(normalized);
+}
+
+function parseFiniteNonZeroCoord(lat: unknown, lng: unknown): LatLng | null {
+  if (lat === null || lat === undefined || lng === null || lng === undefined || lat === "" || lng === "") {
+    return null;
+  }
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  if (!Number.isFinite(nLat) || !Number.isFinite(nLng) || (nLat === 0 && nLng === 0)) {
+    return null;
+  }
+  return { lat: nLat, lng: nLng };
+}
+
+export function isMetroManilaLocation(input: {
+  lat?: unknown;
+  lng?: unknown;
+  city?: unknown;
+  region?: unknown;
+  address?: unknown;
+  requireExplicitNcrMatch?: boolean;
+}): { ok: boolean; canonicalCity: string | null; reason?: string } {
+  const coords = parseFiniteNonZeroCoord(input.lat, input.lng);
+  if (coords && !isWithinMetroManila(coords.lat, coords.lng)) {
+    return {
+      ok: false,
+      canonicalCity: null,
+      reason: "Coordinates are outside Metro Manila (NCR).",
+    };
+  }
+
+  let canonicalCity: string | null = null;
+  const rawCity = String(input.city ?? "").trim();
+  if (rawCity) {
+    canonicalCity = normalizeMetroManilaCity(rawCity, { allowRegionLabel: true });
+    if (!canonicalCity) {
+      return {
+        ok: false,
+        canonicalCity: null,
+        reason: `City "${rawCity}" is outside Metro Manila (NCR).`,
+      };
+    }
+  }
+
+  const rawRegion = String(input.region ?? "").trim();
+  if (
+    rawRegion &&
+    hasNonMetroManilaLocationText(rawRegion) &&
+    !/metro\s*manila|\bncr\b|national\s+capital\s+region/i.test(rawRegion)
+  ) {
+    return {
+      ok: false,
+      canonicalCity: null,
+      reason: `Region "${rawRegion}" is outside Metro Manila (NCR).`,
+    };
+  }
+
+  const rawAddress = String(input.address ?? "").trim();
+  if (rawAddress && !coords) {
+    if (hasNonMetroManilaLocationText(rawAddress)) {
+      return {
+        ok: false,
+        canonicalCity: null,
+        reason: "Address is outside Metro Manila (NCR).",
+      };
+    }
+    if (input.requireExplicitNcrMatch && !canonicalCity && !isMetroManilaAddressText(rawAddress)) {
+      return {
+        ok: false,
+        canonicalCity: null,
+        reason: "Address must specify a Metro Manila (NCR) city or barangay.",
+      };
+    }
+  }
+
+  return { ok: true, canonicalCity };
+}

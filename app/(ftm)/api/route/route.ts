@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isWithinMetroManila } from "../../lib/metroManilaGeo";
 
 type LatLng = { lat: number; lng: number };
 type RouteDirection = { instruction: string; road: string; distanceMeters: number; durationSeconds: number };
@@ -138,6 +139,13 @@ export async function POST(request: NextRequest) {
 
     if (points.length < 2) {
       return NextResponse.json({ error: "Resolve at least two valid route points before calculating directions." }, { status: 400 });
+    }
+
+    const badIndex = points.findIndex((point) => !isWithinMetroManila(point.lat, point.lng));
+    if (badIndex >= 0) {
+      return NextResponse.json({
+        error: `Stop ${badIndex + 1} is outside Metro Manila. Routing is restricted to Metro Manila (NCR) only.`,
+      }, { status: 400 });
     }
 
     const deduped = points.filter((point, index) => {

@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AIRSHIP_COURIER_NAME, getAirshipCouriers } from "./ftmCourier";
 import { searchGeocode } from "./ftmGeocode";
 import { createFtmFreightClient, createFtmOwnedParcelClient, getFtmFreightConfig } from "./ftmSupabase";
-import { isWithinMetroManila, METRO_MANILA_MAP_CENTER } from "../metroManilaGeo";
+import { isMetroManilaLocation, isWithinMetroManila, METRO_MANILA_MAP_CENTER } from "../metroManilaGeo";
 import { SERVICE_AREA_CITIES, SERVICE_CITY_BOUNDS } from "../serviceAreas";
 
 export const FREIGHT_PARCEL_ID_PREFIX = "FRT-";
@@ -629,6 +629,19 @@ export function validateAndNormalizeFreightShipment(
     cleanOptionalText(merged.parcel_description ?? merged.description ?? merged.cargo_type, 300) ||
     "Freight Parcel";
   const city = inferCityName(deliveryAddress, destRec?.city_municipality ?? merged.city);
+  const geoCheck = isMetroManilaLocation({
+    lat: destLat,
+    lng: destLng,
+    city: destRec?.city_municipality ?? merged.city,
+    region: destRec?.province_or_region ?? merged.province_or_region ?? merged.region,
+    address: deliveryAddress,
+  });
+  if (!geoCheck.ok) {
+    return {
+      ok: false,
+      error: `Shipment ${trackingNumber}: ${geoCheck.reason || "Destination is outside Metro Manila (NCR)."} Airship Express FTM accepts Metro Manila deliveries only.`,
+    };
+  }
   const specialInstructions = cleanOptionalText(
     merged.special_instructions ?? merged.instructions ?? merged.notes ?? merged.handling_instructions,
     500,

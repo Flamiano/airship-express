@@ -6,6 +6,8 @@ import { buildVehiclePayload, getNextVehicleId, normalizeVehicle } from "../../l
 import { isOperationalTrip } from "../../lib/parcelTypes";
 import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
 import { getActiveDesignatedVehicles } from "../../lib/server/ftmDesignatedVehicles";
+import { classifyParcelCargoState, classifySupplyCargoState } from "../../lib/fvmCargoMonitoring";
+import { determineWorkflowForVehicle } from "../../lib/transportationWorkflows";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +63,8 @@ export async function GET(request: Request) {
     }
     return { data: rows, error: null };
   };
-  const [tripsResult, assignmentsResult, bookingAssignmentsResult, designatedVehicles] = await Promise.all([
+  const todayManila = new Date(Date.now() + 8 * 60 * 60_000).toISOString().slice(0, 10);
+  const [tripsResult, assignmentsResult, bookingAssignmentsResult, designatedVehicles, activeMaintResult, areaAssignResult] = await Promise.all([
     loadVehicleTrips(),
     vehicleIds.length
       ? context.serviceClient.from("driver_assignments").select("vehicle_id,driver_id").in("vehicle_id", vehicleIds).is("released_at", null)
@@ -74,7 +77,51 @@ export async function GET(request: Request) {
       byDriverId: new Map(),
       byVehicleId: new Map(),
     })),
+    vehicleIds.length
+      ? context.serviceClient.from("maintenance_history").select("*").in("vehicle_id", vehicleIds).eq("status", "in_progress")
+      : Promise.resolve({ data: [], error: null }),
+    context.serviceClient.from("ftm_motorcycle_area_assignments").select("*").eq("assignment_date", todayManila),
   ]);
+  const activeMaintByVehicle = new Map<string, { id: string; maintenance_type: string; status: string; scheduled_at: string | null }>();
+  if (!activeMaintResult.error) {
+    for (const m of ((activeMaintResult.data || []) as Array<Record<string, unknown>>)) {
+      const vid = String(m.vehicle_id || "").trim();
+      if (vid && !activeMaintByVehicle.has(vid)) {
+        activeMaintByVehicle.set(vid, {
+          id: String(m.id || ""),
+          maintenance_type: String(m.maintenance_type || "Maintenance"),
+          status: String(m.status || "in_progress"),
+          scheduled_at: m.scheduled_at ? String(m.scheduled_at) : null,
+        });
+      }
+    }
+  }
+  const barangaysByDriverId = new Map<string, string[]>();
+  if (!areaAssignResult.error) {
+    for (const row of ((areaAssignResult.data || []) as Array<Record<string, unknown>>)) {
+      const did = String(row.driver_id || "").trim();
+      if (!did) continue;
+      const found = new Set<string>(barangaysByDriverId.get(did) || []);
+      for (const k of ["assigned_areas", "designated_barangays", "assigned_barangays", "barangays", "coverage_areas"]) {
+        const arr = row[k];
+        if (Array.isArray(arr)) {
+          for (const item of arr) {
+            if (typeof item === "string" && item.trim()) found.add(item.trim());
+            else if (item && typeof item === "object") {
+              const obj = item as Record<string, unknown>;
+              const lbl = String(obj.barangay || obj.area || obj.name || obj.label || "").trim();
+              if (lbl) found.add(lbl);
+            }
+          }
+        }
+      }
+      for (const k of ["primary_barangay", "secondary_barangay"]) {
+        const val = String(row[k] || "").trim();
+        if (val) found.add(val);
+      }
+      if (found.size) barangaysByDriverId.set(did, [...found].slice(0, 2));
+    }
+  }
   const assignmentDriversByVehicle = new Map<string, Set<string>>();
   (assignmentsResult.data || []).forEach((assignment) => {
     if (!assignment.vehicle_id || !assignment.driver_id) return;
@@ -154,15 +201,37 @@ export async function GET(request: Request) {
     parcelIdsByTrip.set(vehicleId, getParcelIds(trip, booking, routePlan));
   }
   const allActiveParcelIds = [...new Set([...parcelIdsByTrip.values()].flat())];
-  const parcelSummaryById = new Map<string, { type: string; weightKg: number | null }>();
+  const parcelSummaryById = new Map<string, { type: string; weightKg: number | null; status: string }>();
   let parcelSummaryAvailable = false;
+  const supplyByTripId = new Map<string, Array<{ status: string; weightKg: number | null }>>();
+  if (activeTripIds.length) {
+    try {
+      const supplyRes = await context.serviceClient
+        .from("trip_supply_items")
+        .select("*")
+        .in("trip_id", activeTripIds);
+      if (!supplyRes.error) {
+        for (const s of ((supplyRes.data || []) as Array<Record<string, unknown>>)) {
+          const tid = String(s.trip_id || "");
+          if (!tid) continue;
+          const w = Number(s.weight_kg);
+          supplyByTripId.set(tid, [...(supplyByTripId.get(tid) || []), {
+            status: String(s.status || "pending"),
+            weightKg: Number.isFinite(w) && w > 0 ? w : null,
+          }]);
+        }
+      }
+    } catch {
+      // Optional table fallback
+    }
+  }
   if (allActiveParcelIds.length) {
     try {
       const parcelClient = createFtmOwnedParcelClient();
       if (parcelClient) {
         const { data: parcelRows, error: parcelError } = await parcelClient
           .from("parcels")
-          .select("id,parcel_type,weight_kg")
+          .select("id,parcel_type,weight_kg,status")
           .in("id", allActiveParcelIds);
         if (!parcelError) {
           parcelSummaryAvailable = true;
@@ -171,6 +240,7 @@ export async function GET(request: Request) {
             parcelSummaryById.set(String(parcel.id), {
               type: String(parcel.parcel_type || "Parcel"),
               weightKg: Number.isFinite(weight) && weight > 0 ? weight : null,
+              status: String(parcel.status || "pending"),
             });
           });
         }
@@ -207,12 +277,75 @@ export async function GET(request: Request) {
     const parcelTypeCounts = new Map<string, number>();
     let parcelWeightKg = 0;
     let knownParcelWeights = 0;
+    let loadedCount = 0;
+    let deliveredCount = 0;
+    let pendingCount = 0;
+    let failedCount = 0;
+    let returnedCount = 0;
+    let activeCargoWeightSum = 0;
+    let hasCargoWeight = false;
+    const isTripStarted = Boolean(activeTrip && /picked_up|in_transit|out_for_delivery|in_progress|returning/.test(String(activeTrip.status || "").toLowerCase().replace(/[\s-]+/g, "_")));
     activeParcelIds.forEach((id) => {
       const summary = parcelSummaryById.get(id);
       if (!summary) return;
       parcelTypeCounts.set(summary.type, (parcelTypeCounts.get(summary.type) || 0) + 1);
       if (summary.weightKg != null) { parcelWeightKg += summary.weightKg; knownParcelWeights += 1; }
+      const st = classifyParcelCargoState(summary.status, activeTrip?.status, isTripStarted, false);
+      if (st === "loaded") loadedCount += 1;
+      else if (st === "delivered") deliveredCount += 1;
+      else if (st === "failed") failedCount += 1;
+      else if (st === "returned") returnedCount += 1;
+      else pendingCount += 1;
+      if (summary.weightKg != null && (st === "loaded" || st === "pending")) {
+        activeCargoWeightSum += summary.weightKg;
+        hasCargoWeight = true;
+      }
     });
+    const tripSupplies = activeTrip ? (supplyByTripId.get(String(activeTrip.id)) || []) : [];
+    tripSupplies.forEach((sup) => {
+      const st = classifySupplyCargoState(sup.status, false);
+      if (st === "loaded") loadedCount += 1;
+      else if (st === "delivered") deliveredCount += 1;
+      else if (st === "failed") failedCount += 1;
+      else if (st === "returned") returnedCount += 1;
+      else pendingCount += 1;
+      if (sup.weightKg != null && (st === "loaded" || st === "pending")) {
+        activeCargoWeightSum += sup.weightKg;
+        hasCargoWeight = true;
+      }
+    });
+    const capNum = Number(normalized.capacity_kg ?? normalized.capacity);
+    const capacityKg = Number.isFinite(capNum) && capNum > 0 ? capNum : null;
+    const tripLoadFallback = Number(activeTrip?.load_kg ?? booking?.cargo_weight ?? routeDetails.cargo_weight_kg);
+    const recordedLoadKg = hasCargoWeight
+      ? Math.round(activeCargoWeightSum * 100) / 100
+      : Number.isFinite(tripLoadFallback) && tripLoadFallback > 0
+        ? Math.round(tripLoadFallback * 100) / 100
+        : null;
+    const utilizationPct = capacityKg != null && recordedLoadKg != null
+      ? Math.min(100, Math.round((recordedLoadKg / capacityKg) * 1000) / 10)
+      : null;
+    const activeMaintenance = activeMaintByVehicle.get(vehicleId) || null;
+    const rawVehStatus = `${String(normalized.status || "")} ${String(normalized.availability || "")}`.toLowerCase();
+    const isMotorcycle = determineWorkflowForVehicle(String(normalized.vehicle_type || normalized.type || "")) === "motorcycle_last_mile";
+    let assignmentEligible = true;
+    let assignmentBlockReason: string | null = null;
+    if (activeMaintenance) {
+      assignmentEligible = false;
+      assignmentBlockReason = "Under active maintenance";
+    } else if (/maintenance|service|repair|out[\s_-]?of[\s_-]?service/.test(rawVehStatus)) {
+      assignmentEligible = false;
+      assignmentBlockReason = "Vehicle under maintenance";
+    } else if (/inactive|offline|retired|unavailable|decommission/.test(rawVehStatus)) {
+      assignmentEligible = false;
+      assignmentBlockReason = "Vehicle inactive or unavailable";
+    } else if (activeTrip && !isMotorcycle) {
+      assignmentEligible = false;
+      assignmentBlockReason = "Currently on an active bulk trip";
+    }
+    const designatedDriverId = designatedVehicles.byVehicleId.get(vehicleId)?.driverId || null;
+    const effectiveDriverId = driverId || designatedDriverId;
+    const designatedBarangays = effectiveDriverId ? (barangaysByDriverId.get(effectiveDriverId) || []) : [];
     const manifest = routeDetails.supply_manifest ?? routeDetails.supplyManifest ?? booking?.supply_manifest ?? booking?.cargo_description ?? null;
     const purpose = String(routeDetails.transport_purpose || routeDetails.purpose || booking?.transport_purpose || "").toLowerCase();
     const stops = (activeTrip && tripStopsById.get(String(activeTrip.id))?.length
@@ -249,8 +382,22 @@ export async function GET(request: Request) {
       } : null,
       driver_id: driverId,
       driver: (driverId && driverNameById.get(driverId)) || activeTrip?.driver_name || null,
-      designated_driver_id: designatedVehicles.byVehicleId.get(vehicleId)?.driverId || null,
+      designated_driver_id: designatedDriverId,
       designated_driver_name: designatedVehicles.byVehicleId.get(vehicleId)?.driverName || null,
+      designated_barangays: designatedBarangays,
+      active_maintenance: activeMaintenance,
+      cargo_workload: {
+        assigned_count: loadedCount + pendingCount + deliveredCount + failedCount + returnedCount,
+        loaded_count: loadedCount,
+        delivered_count: deliveredCount,
+        remaining_count: loadedCount + pendingCount,
+        failed_count: failedCount,
+        returned_count: returnedCount,
+        recorded_load_kg: recordedLoadKg,
+        utilization_pct: utilizationPct,
+      },
+      assignment_eligible: assignmentEligible,
+      assignment_block_reason: assignmentBlockReason,
       assignment_conflict: assignmentConflict,
       trip_data_available: !tripsResult.error,
       assignment_data_available: !bookingAssignmentsResult.error || !assignmentsResult.error,

@@ -1,4 +1,5 @@
 import "server-only";
+import { METRO_MANILA_BOUNDS, isWithinMetroManila } from "../metroManilaGeo";
 
 const HEADERS = { "User-Agent": "AirshipExpressFleet/1.0 (contact: support@airship-express.com)", Accept: "application/json" };
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -43,10 +44,12 @@ export function isInPhilippines(lat: number, lng: number) {
 }
 
 export async function searchGeocode(query: string) {
-  const primary = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(`${query}, Philippines`)}&addressdetails=1&limit=6`;
+  const scopedQuery = /metro\s*manila|\bncr\b/i.test(query) ? `${query}, Philippines` : `${query}, Metro Manila, Philippines`;
+  const b = METRO_MANILA_BOUNDS;
+  const primary = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(scopedQuery)}&addressdetails=1&limit=6&viewbox=${b.minLng},${b.maxLat},${b.maxLng},${b.minLat}&bounded=1`;
   const fallbacks = [
-    `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6`,
-    `https://geocode.maps.co/search?q=${encodeURIComponent(query)}&limit=6`,
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&bbox=${b.minLng},${b.minLat},${b.maxLng},${b.maxLat}`,
+    `https://geocode.maps.co/search?q=${encodeURIComponent(scopedQuery)}&limit=6`,
   ];
   let response = await fetchGeocode(primary);
   if (!response.ok) {
@@ -65,11 +68,32 @@ export async function searchGeocode(query: string) {
   }
   if (!response.ok) return [];
   const payload = await response.json();
-  if (!Array.isArray(payload)) return payload || [];
-  return payload.filter((item) => isInPhilippines(Number(item.lat), Number(item.lon)));
+  if (!Array.isArray(payload)) {
+    // Photon returns GeoJSON FeatureCollection
+    const features = Array.isArray(payload?.features) ? payload.features : null;
+    if (!features) return payload || [];
+    return {
+      ...payload,
+      features: features.filter((f: { geometry?: { coordinates?: number[] } }) => {
+        const [lng, lat] = f?.geometry?.coordinates || [];
+        return isWithinMetroManila(Number(lat), Number(lng));
+      }),
+    };
+  }
+  // Airship Express FTM operates in Metro Manila (NCR) only.
+  return payload.filter((item) => isWithinMetroManila(Number(item.lat), Number(item.lon)));
+}
+
+export class MetroManilaScopeError extends Error {
+  status = 400;
 }
 
 export async function reverseGeocode(lat: string, lon: string) {
+  if (!isWithinMetroManila(Number(lat), Number(lon))) {
+    throw new MetroManilaScopeError(
+      "Coordinates are outside Metro Manila (NCR). Airship Express operates in Metro Manila only."
+    );
+  }
   const urls = [
     `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=18&addressdetails=1`,
     `https://photon.komoot.io/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,

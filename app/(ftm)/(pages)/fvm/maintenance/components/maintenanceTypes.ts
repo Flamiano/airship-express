@@ -41,6 +41,8 @@ export type MaintenanceRecord = {
   trigger_data?: Record<string, unknown> | null;
   created_at?: string | null;
   vehicle_status_warning?: string | null;
+  vehicle_availability_restored?: boolean;
+  vehicle_status_after?: string | null;
 };
 
 export type InspectionResult = {
@@ -91,6 +93,13 @@ export type MaintenanceVehicle = {
   maintenance_attention_reason?: string | null;
   maintenance_next_due_date?: string | null;
   maintenance_next_due_mileage?: number | null;
+  driver?: string | null;
+  designated_driver_name?: string | null;
+  active_trip?: Record<string, unknown> | null;
+  active_maintenance?: Record<string, unknown> | null;
+  assignment_eligible?: boolean;
+  assignment_block_reason?: string | null;
+  last_service?: string | null;
 };
 
 export type RecordStatus = "scheduled" | "in_progress" | "completed" | "overdue" | "cancelled";

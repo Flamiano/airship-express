@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Filter, Plus, RefreshCw, Search, ShieldAlert, Truck, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Filter, Plus, RefreshCw, Search, ShieldAlert, Truck, X } from "lucide-react";
 import GlobalFooter from "../../../../components/global/GlobalFooter";
 import GlobalNavbar from "../../../../components/global/GlobalNavbar";
 import RoleRestricted from "../../../../components/global/RoleRestricted";
 import { createVehicle, createVehicleDocument, fetchJson, getNextVehicleId, updateVehicle, uploadVehicleDocument } from "../../../../lib/api";
 import { getCurrentRole, hasAppPermission } from "../../../../lib/roleAccess";
 import { useAutoDismissNotice } from "../../../../lib/useAutoDismissNotice";
+import FvmSubnavBar from "../../components/FvmSubnavBar";
 import VehicleDetailsPanel from "./VehicleDetailsPanel";
 import VehicleFormDialog, { type VehicleDocumentDraft } from "./VehicleFormDialog";
 import VehicleInventoryTable from "./VehicleInventoryTable";
@@ -25,8 +26,11 @@ import {
   type VehicleSortField,
 } from "./inventoryTypes";
 import type { FleetVehicleStatus } from "../../fleetData";
+import { determineWorkflowForVehicle } from "../../../../lib/transportationWorkflows";
 
 type AssignmentFilter = "all" | "assigned" | "unassigned" | "unverified";
+type InventorySectionTab = "all" | "eligible" | "active" | "blocked" | "fixed_moto";
+type DriverOption = { id: string; full_name?: string | null; email?: string | null; is_active?: boolean | null };
 type ConfirmAction = "status" | "deactivate" | null;
 
 const PAGE_SIZE = 12;
@@ -84,8 +88,8 @@ function responseMessage(error: unknown) {
 }
 
 function Metric({ label, value, tone, onClick }: { label: string; value: number; tone: string; onClick?: () => void }) {
-  const content = <><p className="text-[9px] font-black uppercase tracking-[0.13em] text-slate-500">{label}</p><p className="mt-1 text-2xl font-black tabular-nums text-slate-900">{value}</p></>;
-  return onClick ? <button type="button" onClick={onClick} className={`rounded-xl border border-pink-100 bg-white p-3 text-left shadow-[0_8px_22px_rgba(15,23,42,0.03)] transition hover:-translate-y-0.5 hover:shadow-md ${tone}`}>{content}</button> : <article className={`rounded-xl border border-pink-100 bg-white p-3 shadow-[0_8px_22px_rgba(15,23,42,0.03)] ${tone}`}>{content}</article>;
+  const content = <div className="flex items-baseline justify-between gap-2"><p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-500">{label}</p><p className="text-lg font-black tabular-nums text-slate-900">{value}</p></div>;
+  return onClick ? <button type="button" onClick={onClick} className={`rounded-xl border border-pink-100 bg-white px-3 py-2 text-left shadow-[0_4px_14px_rgba(15,23,42,0.03)] transition hover:border-pink-300 ${tone}`}>{content}</button> : <article className={`rounded-xl border border-pink-100 bg-white px-3 py-2 shadow-[0_4px_14px_rgba(15,23,42,0.03)] ${tone}`}>{content}</article>;
 }
 
 export default function VehicleInventoryPage() {
@@ -99,6 +103,9 @@ export default function VehicleInventoryPage() {
   const [notice, setNotice] = useState("");
   useAutoDismissNotice(notice, setNotice, "");
   const [query, setQuery] = useState("");
+  const [sectionTab, setSectionTab] = useState<InventorySectionTab>("all");
+  const [drivers, setDrivers] = useState<DriverOption[]>([]);
+  const [updatingDesignated, setUpdatingDesignated] = useState(false);
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [assignmentFilter, setAssignmentFilter] = useState<AssignmentFilter>("all");
@@ -120,6 +127,7 @@ export default function VehicleInventoryPage() {
   const [confirming, setConfirming] = useState(false);
   const [bulkAvailableConfirmOpen, setBulkAvailableConfirmOpen] = useState(false);
   const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [complianceExpanded, setComplianceExpanded] = useState(false);
   const [resetAssignmentsOpen, setResetAssignmentsOpen] = useState(false);
   const [resetAssignmentsPhrase, setResetAssignmentsPhrase] = useState("");
   const [resettingAssignments, setResettingAssignments] = useState(false);
@@ -132,6 +140,39 @@ export default function VehicleInventoryPage() {
   const canCreate = hasAppPermission(role, "fvm", "create");
   const canUpdate = hasAppPermission(role, "fvm", "update");
   const canResetAssignments = role === "admin";
+  const canManageDesignated = role === "admin";
+
+  useEffect(() => {
+    if (!canManageDesignated) return;
+    let active = true;
+    void fetchJson("/api/drivers", { cache: "no-store" })
+      .then((res) => {
+        if (active && Array.isArray(res)) {
+          setDrivers((res as DriverOption[]).filter((d) => d.id && d.is_active !== false));
+        }
+      })
+      .catch(() => {
+        if (active) setDrivers([]);
+      });
+    return () => { active = false; };
+  }, [canManageDesignated]);
+
+  async function updateDesignatedDriver(driverId: string, vehicleId: string | null) {
+    setUpdatingDesignated(true);
+    setError("");
+    try {
+      await fetchJson("/api/drivers/designated-vehicle", {
+        method: "PUT",
+        body: JSON.stringify({ driverId, vehicleId }),
+      });
+      await loadData(true);
+      showNotice(vehicleId ? "Fixed designated driver updated and synchronized." : "Fixed designated vehicle link released.");
+    } catch (reason) {
+      setError(responseMessage(reason));
+    } finally {
+      setUpdatingDesignated(false);
+    }
+  }
 
   const loadData = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -229,9 +270,21 @@ export default function VehicleInventoryPage() {
   const vehicleTypes = useMemo(() => [...new Set(rows.map(({ vehicle }) => String(valueOf(vehicle, "vehicle_type", "type") || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows]);
   const statusOptions = useMemo(() => [...new Set(rows.map((row) => row.status))].sort((a, b) => VEHICLE_STATUSES.indexOf(a) - VEHICLE_STATUSES.indexOf(b)), [rows]);
 
+  const sectionCounts = useMemo(() => ({
+    all: rows.length,
+    eligible: rows.filter(({ vehicle, status }) => status === "Available" && vehicle.assignment_eligible !== false).length,
+    active: rows.filter(({ vehicle, status }) => status === "On Trip" || isVehicleAssigned(vehicle)).length,
+    blocked: rows.filter(({ vehicle, status }) => vehicle.assignment_eligible === false || status === "Under Maintenance" || status === "Inactive").length,
+    fixedMoto: rows.filter(({ vehicle }) => determineWorkflowForVehicle(String(valueOf(vehicle, "vehicle_type", "type") || "")) === "motorcycle_last_mile" && Boolean(vehicle.designated_driver_id)).length,
+  }), [rows]);
+
   const filteredRows = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const filtered = rows.filter(({ vehicle, status }) => {
+      if (sectionTab === "eligible" && !(status === "Available" && vehicle.assignment_eligible !== false)) return false;
+      if (sectionTab === "active" && !(status === "On Trip" || isVehicleAssigned(vehicle))) return false;
+      if (sectionTab === "blocked" && !(vehicle.assignment_eligible === false || status === "Under Maintenance" || status === "Inactive")) return false;
+      if (sectionTab === "fixed_moto" && !(determineWorkflowForVehicle(String(valueOf(vehicle, "vehicle_type", "type") || "")) === "motorcycle_last_mile" && Boolean(vehicle.designated_driver_id))) return false;
       const vehicleType = String(valueOf(vehicle, "vehicle_type", "type") || "");
       if (typeFilter !== "all" && vehicleType !== typeFilter) return false;
       if (statusFilter !== "all" && status !== statusFilter) return false;
@@ -248,6 +301,8 @@ export default function VehicleInventoryPage() {
           vehicle.fuel_type,
           vehicle.driver,
           vehicle.driver_id,
+          vehicle.designated_driver_name,
+          ...(Array.isArray(vehicle.designated_barangays) ? vehicle.designated_barangays : []),
           trip?.id,
           trip?.to_location,
           status,
@@ -275,7 +330,7 @@ export default function VehicleInventoryPage() {
       return comparison * (sortDirection === "asc" ? 1 : -1);
     });
     return filtered;
-  }, [rows, query, typeFilter, statusFilter, assignmentFilter, sortField, sortDirection]);
+  }, [rows, sectionTab, query, typeFilter, statusFilter, assignmentFilter, sortField, sortDirection]);
 
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -519,22 +574,25 @@ export default function VehicleInventoryPage() {
     <RoleRestricted permission={{ module: "fvm", action: "view" }} hideWhenRestricted>
       <div className="fvm-page-shell flex min-h-screen flex-col bg-[#fffafd] text-slate-800">
         <GlobalNavbar />
-        <main className="mx-auto flex w-full max-w-[1720px] flex-1 flex-col gap-4 px-4 py-5 sm:px-6 lg:px-8">
-          <header className="rounded-2xl border border-pink-100 bg-white p-4 shadow-[0_12px_36px_rgba(236,72,153,0.07)] sm:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-pink-700">Fleet & Vehicle Management</p>
-                <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900">Vehicle inventory</h1>
-                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">Vehicle records, specifications, compliance documents, and current assignment context.</p>
+        <main className="mx-auto flex w-full max-w-[1720px] flex-1 flex-col gap-3 px-3 py-3.5 sm:px-5 lg:px-6">
+          <div className="flex flex-col gap-2.5">
+            <header className="rounded-xl border border-pink-100 bg-white px-4 py-3 shadow-[0_6px_20px_rgba(236,72,153,0.05)]">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#c2185b]">Fleet &amp; Vehicle Management</p>
+                  <h1 className="text-lg font-black tracking-tight text-slate-900">Vehicle Inventory</h1>
+                  <p className="text-[11px] text-slate-500">Specs, fixed driver links, workflow classification, compliance docs, and active assignment context.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
+                  <button type="button" onClick={() => void loadData(true)} disabled={refreshing} aria-label="Refresh vehicle inventory" title="Refresh inventory" className="grid h-8 w-8 place-items-center rounded-lg border border-pink-200 bg-white text-slate-600 transition hover:bg-pink-50 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /></button>
+                  {canUpdate && <button type="button" onClick={() => { setError(""); setBulkAvailableConfirmOpen(true); }} disabled={loading || refreshing || bulkUpdating || !relationshipsReady || eligibleForAvailable.length === 0} title={!relationshipsReady ? "Trip and maintenance status must be verified first" : "Mark eligible inactive vehicles as Available"} className="h-8 rounded-lg border border-emerald-200 bg-white px-2.5 text-[11px] font-bold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">{bulkUpdating ? "Updating…" : `Set Available (${eligibleForAvailable.length})`}</button>}
+                  {canResetAssignments && <button type="button" onClick={() => { setResetAssignmentsPhrase(""); setResetAssignmentsOpen(true); setError(""); }} disabled={loading || refreshing || resettingAssignments} className="h-8 rounded-lg border border-rose-200 bg-white px-2.5 text-[11px] font-bold text-rose-800 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50">Reset Assignments</button>}
+                  {canCreate && <button type="button" onClick={openCreate} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#c2185b] px-3 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#a9134d]"><Plus className="h-3.5 w-3.5" />Register Vehicle</button>}
+                </div>
               </div>
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                <button type="button" onClick={() => void loadData(true)} disabled={refreshing} aria-label="Refresh vehicle inventory" title="Refresh inventory" className="rounded-lg border border-pink-200 bg-white p-2.5 text-slate-600 transition hover:bg-pink-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /></button>
-                {canUpdate && <button type="button" onClick={() => { setError(""); setBulkAvailableConfirmOpen(true); }} disabled={loading || refreshing || bulkUpdating || !relationshipsReady || eligibleForAvailable.length === 0} title={!relationshipsReady ? "Trip and maintenance status must be verified first" : "Mark eligible inactive vehicles as Available"} className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">{bulkUpdating ? "Updating…" : `Set eligible Available (${eligibleForAvailable.length})`}</button>}
-                {canResetAssignments && <button type="button" onClick={() => { setResetAssignmentsPhrase(""); setResetAssignmentsOpen(true); setError(""); }} disabled={loading || refreshing || resettingAssignments} className="rounded-lg border border-rose-200 bg-white px-3 py-2.5 text-xs font-bold text-rose-800 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50">Reset all assignments</button>}
-                {canCreate && <button type="button" onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg bg-pink-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-pink-700"><Plus className="h-4 w-4" />Register vehicle</button>}
-              </div>
-            </div>
-          </header>
+            </header>
+            <FvmSubnavBar />
+          </div>
 
           {!loading && <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             <Metric label="Registered vehicles" value={counts.total} tone="" />
@@ -549,29 +607,56 @@ export default function VehicleInventoryPage() {
             {error && <button type="button" onClick={() => void loadData()} className="ml-auto shrink-0 font-bold underline">Retry</button>}
           </div>}
 
-          {!loading && vehicles.length > 0 && (complianceWarnings.registrations > 0 || complianceWarnings.insurance > 0 || complianceWarnings.incomplete > 0 || complianceWarnings.unavailable > 0) && <section className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" /><div><p className="text-xs font-bold text-amber-900">Record and document checks</p><p className="mt-0.5 text-[10px] text-amber-800">Warnings reflect missing fields or document dates within 30 days / past expiry.</p></div></div>
-            <div className="flex flex-wrap gap-2 text-[9px] font-bold text-amber-900">
-              {complianceWarnings.registrations > 0 && <span className="rounded-full border border-amber-200 bg-white px-2.5 py-1">Registration: {complianceWarnings.registrations}</span>}
-              {complianceWarnings.insurance > 0 && <span className="rounded-full border border-amber-200 bg-white px-2.5 py-1">Insurance: {complianceWarnings.insurance}</span>}
-              {complianceWarnings.incomplete > 0 && <span className="rounded-full border border-amber-200 bg-white px-2.5 py-1">Incomplete records: {complianceWarnings.incomplete}</span>}
-              {complianceWarnings.unavailable > 0 && <span className="rounded-full border border-amber-200 bg-white px-2.5 py-1">Unavailable: {complianceWarnings.unavailable}</span>}
-            </div>
+          {!loading && vehicles.length > 0 && (complianceWarnings.registrations > 0 || complianceWarnings.insurance > 0 || complianceWarnings.incomplete > 0 || complianceWarnings.unavailable > 0) && <section className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2">
+            <button type="button" onClick={() => setComplianceExpanded((prev) => !prev)} className="flex w-full flex-wrap items-center justify-between gap-2 text-left">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                <span className="text-[11px] font-bold text-amber-900">Record &amp; Document Checks</span>
+                <div className="flex flex-wrap gap-1.5 text-[9px] font-bold text-amber-900">
+                  {complianceWarnings.registrations > 0 && <span className="rounded-full border border-amber-200 bg-white px-2 py-0.5">Reg: {complianceWarnings.registrations}</span>}
+                  {complianceWarnings.insurance > 0 && <span className="rounded-full border border-amber-200 bg-white px-2 py-0.5">Ins: {complianceWarnings.insurance}</span>}
+                  {complianceWarnings.incomplete > 0 && <span className="rounded-full border border-amber-200 bg-white px-2 py-0.5">Incomplete: {complianceWarnings.incomplete}</span>}
+                  {complianceWarnings.unavailable > 0 && <span className="rounded-full border border-amber-200 bg-white px-2 py-0.5">Unavailable: {complianceWarnings.unavailable}</span>}
+                </div>
+              </div>
+              <ChevronDown className={`h-3.5 w-3.5 text-amber-700 transition-transform ${complianceExpanded ? "rotate-180" : ""}`} />
+            </button>
+            {complianceExpanded && <p className="mt-1.5 border-t border-amber-200/70 pt-1.5 text-[10px] text-amber-800">Warnings reflect missing fields (plate, type, brand, model, capacity, fuel type) or registration/insurance expiry dates within 30 days or past due.</p>}
           </section>}
 
-          <section className="rounded-2xl border border-pink-100 bg-white p-3 shadow-[0_10px_28px_rgba(15,23,42,0.03)] sm:p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div><h2 className="text-sm font-black text-slate-900">Vehicle records</h2><p className="mt-0.5 text-[10px] text-slate-500">{filteredRows.length} shown · {vehicles.length} total</p></div>
-              {(query || typeFilter !== "all" || statusFilter !== "all" || assignmentFilter !== "all") && <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-bold text-pink-700 hover:bg-pink-50"><X className="h-3 w-3" />Clear filters</button>}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.6fr)_repeat(3,minmax(140px,1fr))]">
+          <div role="tablist" aria-label="Vehicle inventory views" className="flex flex-wrap items-center gap-1 rounded-xl border border-pink-100 bg-white p-1 shadow-[0_4px_12px_rgba(15,23,42,0.03)]">
+            {[
+              { id: "all", label: `All Vehicles (${sectionCounts.all})` },
+              { id: "eligible", label: `Available & Eligible (${sectionCounts.eligible})` },
+              { id: "active", label: `Assigned / On Trip (${sectionCounts.active})` },
+              { id: "blocked", label: `Unavailable / Blocked (${sectionCounts.blocked})` },
+              { id: "fixed_moto", label: `Fixed Motorcycle Links (${sectionCounts.fixedMoto})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={sectionTab === tab.id}
+                onClick={() => { setSectionTab(tab.id as InventorySectionTab); setPage(1); }}
+                className={`rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition whitespace-nowrap ${
+                  sectionTab === tab.id ? "bg-[#c2185b] text-white shadow-xs" : "text-slate-600 hover:bg-pink-50 hover:text-[#c2185b]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <section className="rounded-xl border border-pink-100 bg-white p-2.5 shadow-[0_6px_18px_rgba(15,23,42,0.03)]">
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.6fr)_repeat(3,minmax(140px,1fr))_auto] xl:items-center">
               <label className="relative block">
-                <span className="sr-only">Search vehicles</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search plate, ID, make, trip…" className="w-full rounded-lg border border-pink-200 bg-white py-2.5 pl-9 pr-3 text-xs outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-100" />
+                <span className="sr-only">Search vehicles</span><Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search plate, ID, make, driver, trip…" className="h-8 w-full rounded-lg border border-pink-200 bg-white pl-8 pr-2 text-[11px] outline-none focus:border-[#c2185b] focus:ring-2 focus:ring-pink-100" />
               </label>
-              <label className="flex items-center gap-2 rounded-lg border border-pink-200 bg-white px-3 py-2 text-[10px] font-bold text-slate-500"><Truck className="h-3.5 w-3.5 text-pink-600" /><span className="sr-only">Filter vehicle type</span><select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none"><option value="all">All vehicle types</option>{vehicleTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
-              <label className="flex items-center gap-2 rounded-lg border border-pink-200 bg-white px-3 py-2 text-[10px] font-bold text-slate-500"><Filter className="h-3.5 w-3.5 text-pink-600" /><span className="sr-only">Filter vehicle status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none"><option value="all">All statuses</option>{statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}</select></label>
-              <label className="flex items-center gap-2 rounded-lg border border-pink-200 bg-white px-3 py-2 text-[10px] font-bold text-slate-500"><span className="sr-only">Filter assignment state</span><select value={assignmentFilter} onChange={(event) => { setAssignmentFilter(event.target.value as AssignmentFilter); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none"><option value="all">All assignment states</option><option value="assigned">Assigned</option><option value="unassigned">Unassigned</option><option value="unverified">Assignment unverified</option></select></label>
+              <label className="flex h-8 items-center gap-1.5 rounded-lg border border-pink-200 bg-white px-2.5 text-[10px] font-bold text-slate-500"><Truck className="h-3.5 w-3.5 text-[#c2185b]" /><span className="sr-only">Filter vehicle type</span><select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-[11px] text-slate-700 outline-none"><option value="all">All vehicle types</option>{vehicleTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
+              <label className="flex h-8 items-center gap-1.5 rounded-lg border border-pink-200 bg-white px-2.5 text-[10px] font-bold text-slate-500"><Filter className="h-3.5 w-3.5 text-[#c2185b]" /><span className="sr-only">Filter vehicle status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-[11px] text-slate-700 outline-none"><option value="all">All statuses</option>{statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}</select></label>
+              <label className="flex h-8 items-center gap-1.5 rounded-lg border border-pink-200 bg-white px-2.5 text-[10px] font-bold text-slate-500"><span className="sr-only">Filter assignment state</span><select value={assignmentFilter} onChange={(event) => { setAssignmentFilter(event.target.value as AssignmentFilter); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-[11px] text-slate-700 outline-none"><option value="all">All assignments</option><option value="assigned">Assigned</option><option value="unassigned">Unassigned</option><option value="unverified">Unverified</option></select></label>
+              {(query || typeFilter !== "all" || statusFilter !== "all" || assignmentFilter !== "all") ? <button type="button" onClick={clearFilters} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[10px] font-bold text-[#c2185b] hover:bg-pink-50"><X className="h-3 w-3" />Clear</button> : <span className="text-[10px] font-semibold text-slate-400">{filteredRows.length}/{vehicles.length}</span>}
             </div>
           </section>
 
@@ -613,6 +698,10 @@ export default function VehicleInventoryPage() {
           documentsError={documentsError}
           canCreate={canCreate}
           canUpdate={canUpdate}
+          canManageDesignated={canManageDesignated}
+          drivers={drivers}
+          updatingDesignated={updatingDesignated}
+          onUpdateDesignatedDriver={updateDesignatedDriver}
           onClose={() => { setSelectedVehicleId(null); setConfirmAction(null); }}
           onEdit={() => openEdit(selectedVehicle)}
           onChangeStatus={startStatusChange}

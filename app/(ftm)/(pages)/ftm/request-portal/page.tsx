@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Clock,
   Eye,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -38,6 +39,7 @@ import styles from "./portal.module.css";
 import { DeliveryRequestForm } from "./components/DeliveryRequestForm";
 import { PortalRequestDetailModal } from "./components/PortalRequestDetailModal";
 import IncomingRequestsWorkspace from "../../vrds/incoming-requests/IncomingRequestsWorkspace";
+import { evaluatePasswordStrength } from "../../../lib/departmentAccounts";
 
 interface PortalSummary {
   total: number;
@@ -81,6 +83,12 @@ export default function FtmDepartmentRequestPortalPage() {
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState<"all" | DeliveryRequestType>("all");
   const [selected, setSelected] = useState<IncomingTransportRequest | null>(null);
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [curPw, setCurPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState("");
 
   const loadPortal = useCallback(
     async (quiet = false) => {
@@ -91,6 +99,11 @@ export default function FtmDepartmentRequestPortalPage() {
       try {
         const res = await fetch("/api/delivery-portal/requests", { cache: "no-store" });
         if (res.status === 401 || res.status === 403) {
+          const errBody = (await res.json().catch(() => ({}))) as { code?: string; must_change_password?: boolean };
+          if (errBody.code === "PASSWORD_CHANGE_REQUIRED" || errBody.must_change_password) {
+            router.replace("/ftm/request-login?mode=change-password");
+            return;
+          }
           router.replace("/ftm/request-login");
           return;
         }
@@ -103,6 +116,10 @@ export default function FtmDepartmentRequestPortalPage() {
           synced_at?: string;
           error?: string;
         };
+        if (data.user?.must_change_password) {
+          router.replace("/ftm/request-login?mode=change-password");
+          return;
+        }
         if (!res.ok) {
           setError(data.error || "Unable to load department delivery portal.");
           return;
@@ -202,6 +219,20 @@ export default function FtmDepartmentRequestPortalPage() {
       <span className={styles.profileText}><strong>{user?.full_name || "Department"}</strong><small>{user?.department_name}</small></span>
     </div>
     <ThemeToggle />
+    <button
+      type="button"
+      onClick={() => {
+        setPwError("");
+        setCurPw("");
+        setNewPw("");
+        setConfirmPw("");
+        setPwModalOpen(true);
+      }}
+      className={styles.secondary}
+      aria-label="Change password"
+    >
+      <KeyRound /> Password
+    </button>
     <button type="button" onClick={() => void handleSignOut()} aria-label="Sign out of delivery portal" className={`${styles.secondary} ${styles.primary}`}><LogOut /> Sign Out</button>
   </>;
 
@@ -553,6 +584,79 @@ export default function FtmDepartmentRequestPortalPage() {
           setSelected((prev) => (prev?.id === updated.id ? updated : prev));
         }}
       />}
+
+      {pwModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setPwModalOpen(false); }}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setPwError("");
+              if (!evaluatePasswordStrength(newPw).valid) {
+                setPwError("Use 10+ characters with uppercase, lowercase, number, and symbol.");
+                return;
+              }
+              if (newPw !== confirmPw) {
+                setPwError("New password and confirmation do not match.");
+                return;
+              }
+              setPwBusy(true);
+              try {
+                const res = await fetch("/api/delivery-portal/change-password", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ current_password: curPw, new_password: newPw }),
+                });
+                const body = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string; message?: string };
+                if (!res.ok || !body.success) {
+                  setPwError(body.error || "Unable to update password.");
+                  return;
+                }
+                setPwModalOpen(false);
+                setNotice(body.message || "Your password has been updated.");
+              } catch (err) {
+                setPwError(err instanceof Error ? err.message : "Network error updating password.");
+              } finally {
+                setPwBusy(false);
+              }
+            }}
+            className="w-full max-w-md space-y-3 rounded-2xl border border-pink-100 bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-pink-100 pb-2.5">
+              <div>
+                <h3 className="text-sm font-black text-slate-900">Change Portal Password</h3>
+                <p className="text-[11px] text-slate-500">{user?.email}</p>
+              </div>
+              <button type="button" onClick={() => setPwModalOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5 text-xs">
+              <label className="block font-bold text-slate-700">
+                Current Password
+                <input type="password" required value={curPw} onChange={(e) => setCurPw(e.target.value)} className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3" />
+              </label>
+              <label className="block font-bold text-slate-700">
+                New Password (10+ chars, upper/lower/number/symbol)
+                <input type="password" required value={newPw} onChange={(e) => setNewPw(e.target.value)} className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3" />
+              </label>
+              <label className="block font-bold text-slate-700">
+                Confirm New Password
+                <input type="password" required value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3" />
+              </label>
+              {pwError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-700">{pwError}</p>}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-pink-100 pt-3">
+              <button type="button" onClick={() => setPwModalOpen(false)} className="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-600">Cancel</button>
+              <button type="submit" disabled={pwBusy} className="rounded-xl bg-[#b80049] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#9b003c] disabled:opacity-60">
+                {pwBusy ? "Updating…" : "Update Password"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { getOtpExpirationPolicy, recordPasskeyUserOnDevice, updateOtpExpirationP
 import { useFtmProfileAvatar } from "../../../components/providers/FtmProfileAvatarProvider";
 import FtmProfileAvatar from "../../../components/global/FtmProfileAvatar";
 import ManageUsersPage from "../../users/ManageUsersPanel";
+import DepartmentAccountManagementPanel from "./components/DepartmentAccountManagementPanel";
 import { exportSystemBackup, fetchJson } from "../../../lib/api";
 import type { SecurityPolicyKey } from "../../../lib/securityPolicy";
 import { PERMISSIONS, type PermissionModule } from "../../../lib/permissions";
@@ -30,6 +31,7 @@ import * as XLSX from "xlsx";
 type TabKey =
   | "overview"
   | "userManagement"
+  | "departmentAccounts"
   | "general"
   | "rolePermissions"
   | "organization"
@@ -56,6 +58,7 @@ type SettingsDirectoryItem = {
 const SETTINGS_DIRECTORY: SettingsDirectoryItem[] = [
   { title: "General Settings", description: "Regional defaults and application-wide preferences.", icon: "tune", tab: "general", adminOnly: true },
   { title: "Account & User Management", description: "Administer FTM accounts, access, and role assignments.", icon: "group", tab: "userManagement", adminOnly: true },
+  { title: "Department Account Management", description: "Register department Gmail accounts, assign portal access, issue temp passwords, and view audit logs.", icon: "domain_add", tab: "departmentAccounts", adminOnly: true },
   { title: "Roles & Permissions", description: "Review module access rules for each supported FTM role.", icon: "verified_user", tab: "rolePermissions", adminOnly: true },
   { title: "Organization Information", description: "Maintain organization details, departments, and account assignments.", icon: "apartment", tab: "organization", adminOnly: true },
   { title: "Security & Access Policies", description: "Manage sign-in protections, passkeys, and access controls.", icon: "lock", tab: "security", adminOnly: true },
@@ -226,7 +229,7 @@ export default function ProfilePage() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const supportedTabs: TabKey[] = ["overview", "userManagement", "general", "rolePermissions", "organization", "appearance", "security", "notifications", "integrations", "data", "auditLogs", "systemMonitoring"];
+  const supportedTabs: TabKey[] = ["overview", "userManagement", "departmentAccounts", "general", "rolePermissions", "organization", "appearance", "security", "notifications", "integrations", "data", "auditLogs", "systemMonitoring"];
   const requestedTab = searchParams.get("tab") as TabKey | null;
   const activeTab = requestedTab && supportedTabs.includes(requestedTab) ? requestedTab : "overview";
   const [role, setRole] = useState<string>("User");
@@ -999,6 +1002,7 @@ export default function ProfilePage() {
 
         {/* ---------------- User Management Tab ---------------- */}
         {activeTab === "userManagement" && isAdmin && <ManageUsersPage embedded />}
+        {activeTab === "departmentAccounts" && isAdmin && <DepartmentAccountManagementPanel />}
 
         {activeTab === "rolePermissions" && isAdmin && (
           <section className={`${INFLATED_CARD} !p-4 sm:!p-5`}>

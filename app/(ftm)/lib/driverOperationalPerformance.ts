@@ -430,10 +430,13 @@ export function buildPodVerificationSets(proofs: OperationalPodInput[]): {
   return { verifiedTripIds, verifiedParcelIds };
 }
 
+export type ParcelEventOutcome = "returned" | "failed" | "cancelled";
+
 export function classifyParcelOperationalBucket(
   parcel: OperationalParcelInput,
   verifiedTripIds: Set<string>,
-  verifiedParcelIds: Set<string>
+  verifiedParcelIds: Set<string>,
+  parcelOutcomeById?: Map<string, ParcelEventOutcome>
 ): { bucket: ParcelOperationalBucket; podVerified: boolean } {
   const status = normalizeParcelStatusToken(parcel.status);
   const id = String(parcel.id || "");
@@ -444,6 +447,7 @@ export function classifyParcelOperationalBucket(
       String(parcel.delivery_photo_url || "").trim()
   );
   const podVerified = hasInlinePod || verifiedParcelIds.has(id) || (tripId ? verifiedTripIds.has(tripId) : false);
+  const eventOutcome = parcelOutcomeById?.get(id) || null;
 
   if (/^(cancelled|canceled|void)$/.test(status)) {
     return { bucket: "cancelled", podVerified: false };
@@ -460,6 +464,17 @@ export function classifyParcelOperationalBucket(
       podVerified,
     };
   }
+  // If parcels.status fell back to 'delayed' (or remains non-terminal) while trip_stops/trip_events
+  // recorded an authoritative failure, return, or cancellation, honor the event outcome.
+  if (eventOutcome === "cancelled") {
+    return { bucket: "cancelled", podVerified: false };
+  }
+  if (eventOutcome === "returned") {
+    return { bucket: "returned", podVerified: false };
+  }
+  if (eventOutcome === "failed") {
+    return { bucket: "failed", podVerified: false };
+  }
   if (/^(in_transit|out_for_delivery|en_route|delivering|active|moving|delayed)$/.test(status)) {
     return { bucket: "in_transit", podVerified: false };
   }
@@ -471,7 +486,8 @@ export function computePeriodMetrics(
   trips: OperationalTripInput[],
   verifiedTripIds: Set<string>,
   verifiedParcelIds: Set<string>,
-  deadlineByRoutePlanId: Map<string, string>
+  deadlineByRoutePlanId: Map<string, string>,
+  parcelOutcomeById?: Map<string, ParcelEventOutcome>
 ): PeriodPerformanceMetrics {
   const seenParcels = new Set<string>();
   let duplicateParcelsExcluded = 0;
@@ -493,7 +509,12 @@ export function computePeriodMetrics(
     }
     seenParcels.add(pid);
 
-    const { bucket } = classifyParcelOperationalBucket(parcel, verifiedTripIds, verifiedParcelIds);
+    const { bucket } = classifyParcelOperationalBucket(
+      parcel,
+      verifiedTripIds,
+      verifiedParcelIds,
+      parcelOutcomeById
+    );
     switch (bucket) {
       case "verified_completed":
         verifiedCompletedDeliveries += 1;
@@ -614,10 +635,18 @@ function buildTrendSeries(
   buckets: Array<{ key: string; label: string; parcels: OperationalParcelInput[]; trips: OperationalTripInput[] }>,
   verifiedTripIds: Set<string>,
   verifiedParcelIds: Set<string>,
-  deadlineByRoutePlanId: Map<string, string>
+  deadlineByRoutePlanId: Map<string, string>,
+  parcelOutcomeById?: Map<string, ParcelEventOutcome>
 ): OperationalTrendPoint[] {
   return buckets.map((b) => {
-    const m = computePeriodMetrics(b.parcels, b.trips, verifiedTripIds, verifiedParcelIds, deadlineByRoutePlanId);
+    const m = computePeriodMetrics(
+      b.parcels,
+      b.trips,
+      verifiedTripIds,
+      verifiedParcelIds,
+      deadlineByRoutePlanId,
+      parcelOutcomeById
+    );
     return {
       key: b.key,
       label: b.label,
@@ -655,6 +684,8 @@ export function evaluateFleetOperationalPerformance(input: {
   motorcycleDailyTarget?: number;
   motorcycleSuggestedLimit?: number;
   supplyQuantitiesByTripId?: Map<string, number>;
+  verifiedParcelIds?: Set<string>;
+  parcelOutcomeById?: Map<string, ParcelEventOutcome>;
 }): DriverOperationalPerformanceSnapshot {
   const {
     anchorDate,
@@ -671,9 +702,16 @@ export function evaluateFleetOperationalPerformance(input: {
     motorcycleDailyTarget = DEFAULT_MOTORCYCLE_DAILY_TARGET,
     motorcycleSuggestedLimit = DEFAULT_MOTORCYCLE_SUGGESTED_LIMIT,
     supplyQuantitiesByTripId = new Map<string, number>(),
+    verifiedParcelIds: extraVerifiedParcelIds,
+    parcelOutcomeById,
   } = input;
 
   const { verifiedTripIds, verifiedParcelIds } = buildPodVerificationSets(proofsOfDelivery);
+  if (extraVerifiedParcelIds) {
+    for (const pid of extraVerifiedParcelIds) {
+      if (pid) verifiedParcelIds.add(String(pid));
+    }
+  }
 
   const dailyStart = endDate;
   const weeklyStart = shiftDateKey(endDate, -6);
@@ -691,28 +729,32 @@ export function evaluateFleetOperationalPerformance(input: {
       rangeTrips,
       verifiedTripIds,
       verifiedParcelIds,
-      deadlineByRoutePlanId
+      deadlineByRoutePlanId,
+      parcelOutcomeById
     );
     const dailyMetrics = computePeriodMetrics(
       filterByDateRange(allDriverParcels, getParcelDateKey, dailyStart, endDate),
       filterByDateRange(allDriverTrips, getTripDateKey, dailyStart, endDate),
       verifiedTripIds,
       verifiedParcelIds,
-      deadlineByRoutePlanId
+      deadlineByRoutePlanId,
+      parcelOutcomeById
     );
     const weeklyMetrics = computePeriodMetrics(
       filterByDateRange(allDriverParcels, getParcelDateKey, weeklyStart, endDate),
       filterByDateRange(allDriverTrips, getTripDateKey, weeklyStart, endDate),
       verifiedTripIds,
       verifiedParcelIds,
-      deadlineByRoutePlanId
+      deadlineByRoutePlanId,
+      parcelOutcomeById
     );
     const monthlyMetrics = computePeriodMetrics(
       filterByDateRange(allDriverParcels, getParcelDateKey, monthlyStart, endDate),
       filterByDateRange(allDriverTrips, getTripDateKey, monthlyStart, endDate),
       verifiedTripIds,
       verifiedParcelIds,
-      deadlineByRoutePlanId
+      deadlineByRoutePlanId,
+      parcelOutcomeById
     );
 
     const seenParcelIds = new Set<string>();
@@ -724,7 +766,12 @@ export function evaluateFleetOperationalPerformance(input: {
       const pid = String(p.id || "").trim();
       if (!pid || seenParcelIds.has(pid)) continue;
       seenParcelIds.add(pid);
-      const { bucket, podVerified } = classifyParcelOperationalBucket(p, verifiedTripIds, verifiedParcelIds);
+      const { bucket, podVerified } = classifyParcelOperationalBucket(
+        p,
+        verifiedTripIds,
+        verifiedParcelIds,
+        parcelOutcomeById
+      );
       const weightKg = getParcelWeightKg(p);
       if (bucket === "pending" || bucket === "in_transit") activeWeightKg += weightKg;
       if (bucket === "verified_completed") completedWeightKg += weightKg;
@@ -930,28 +977,32 @@ export function evaluateFleetOperationalPerformance(input: {
     filterByDateRange(scopedAllTrips, getTripDateKey, startDate, endDate),
     verifiedTripIds,
     verifiedParcelIds,
-    deadlineByRoutePlanId
+    deadlineByRoutePlanId,
+    parcelOutcomeById
   );
   const fleetDaily = computePeriodMetrics(
     filterByDateRange(scopedAllParcels, getParcelDateKey, dailyStart, endDate),
     filterByDateRange(scopedAllTrips, getTripDateKey, dailyStart, endDate),
     verifiedTripIds,
     verifiedParcelIds,
-    deadlineByRoutePlanId
+    deadlineByRoutePlanId,
+    parcelOutcomeById
   );
   const fleetWeekly = computePeriodMetrics(
     filterByDateRange(scopedAllParcels, getParcelDateKey, weeklyStart, endDate),
     filterByDateRange(scopedAllTrips, getTripDateKey, weeklyStart, endDate),
     verifiedTripIds,
     verifiedParcelIds,
-    deadlineByRoutePlanId
+    deadlineByRoutePlanId,
+    parcelOutcomeById
   );
   const fleetMonthly = computePeriodMetrics(
     filterByDateRange(scopedAllParcels, getParcelDateKey, monthlyStart, endDate),
     filterByDateRange(scopedAllTrips, getTripDateKey, monthlyStart, endDate),
     verifiedTripIds,
     verifiedParcelIds,
-    deadlineByRoutePlanId
+    deadlineByRoutePlanId,
+    parcelOutcomeById
   );
 
   // Build daily, weekly (4 weeks), and monthly (6 months) trend charts

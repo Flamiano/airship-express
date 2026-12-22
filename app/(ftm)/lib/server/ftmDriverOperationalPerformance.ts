@@ -9,6 +9,7 @@ import {
   type OperationalPerformanceStatus,
   type OperationalPodInput,
   type OperationalTripInput,
+  type ParcelEventOutcome,
 } from "../driverOperationalPerformance";
 import { loadAutoParcelAssignmentSettings } from "./ftmAutoParcelAssignment";
 import { getActiveDesignatedVehicles } from "./ftmDesignatedVehicles";
@@ -168,29 +169,121 @@ export async function buildDriverOperationalPerformanceSnapshot(
     }
   }
 
-  // Optional fallback linkage from trip_stops.parcel_ids
+  // Optional linkage, intermediate POD evidence, and authoritative stop/event outcomes
+  // from trip_stops + trip_events so Driver App completions, failures, and returns sync accurately.
   const parcelToTripFromStops = new Map<string, string>();
+  const verifiedParcelIds = new Set<string>();
+  const parcelOutcomeById = new Map<string, ParcelEventOutcome>();
+  const stopParcelIdsByTripSeq = new Map<string, string[]>();
+
   if (tripIds.length > 0) {
     const stopChunks: Array<PromiseLike<{ data: unknown[] | null; error: unknown }>> = [];
+    const eventChunks: Array<PromiseLike<{ data: unknown[] | null; error: unknown }>> = [];
     for (let i = 0; i < Math.min(tripIds.length, 600); i += CHUNK_SIZE) {
       const slice = tripIds.slice(i, i + CHUNK_SIZE);
       stopChunks.push(
         supabase
           .from("trip_stops")
-          .select("trip_id, parcel_ids")
+          .select("trip_id, sequence, parcel_ids, status, proof_url, signature_url, receiver_name, completed_at")
           .in("trip_id", slice)
       );
+      eventChunks.push(
+        supabase
+          .from("trip_events")
+          .select("trip_id, status, remarks, created_at")
+          .in("trip_id", slice)
+          .order("created_at", { ascending: true })
+      );
     }
-    const stopResults = await Promise.all(stopChunks);
-    for (const res of stopResults) {
+    const [stopResults, eventResults] = await Promise.all([
+      Promise.all(stopChunks),
+      Promise.all(eventChunks),
+    ]);
+
+    const applyOutcome = (pid: string, rawStatus: unknown) => {
+      const s = String(rawStatus || "").trim().toLowerCase();
+      if (!pid || !s) return;
+      if (/cancel/.test(s)) parcelOutcomeById.set(pid, "cancelled");
+      else if (/return|returning|rto|rts/.test(s)) parcelOutcomeById.set(pid, "returned");
+      else if (/fail|missing|reject|undeliver/.test(s)) parcelOutcomeById.set(pid, "failed");
+    };
+
+    for (let idx = 0; idx < stopResults.length; idx += 1) {
+      let res = stopResults[idx];
+      if (res.error && /column .* does not exist|schema cache/i.test(String((res.error as { message?: string }).message || ""))) {
+        const slice = tripIds.slice(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE);
+        res = await supabase
+          .from("trip_stops")
+          .select("trip_id, parcel_ids, status")
+          .in("trip_id", slice);
+      }
       if (res.error || !Array.isArray(res.data)) continue;
       for (const row of res.data as Array<Record<string, unknown>>) {
         const tid = row.trip_id ? String(row.trip_id) : "";
-        if (!tid || !Array.isArray(row.parcel_ids)) continue;
-        for (const pid of row.parcel_ids) {
-          if (pid && !parcelToTripFromStops.has(String(pid))) {
-            parcelToTripFromStops.set(String(pid), tid);
+        const seq = Number(row.sequence);
+        const ids = Array.isArray(row.parcel_ids) ? row.parcel_ids.map(String).filter(Boolean) : [];
+        if (tid && Number.isFinite(seq) && ids.length > 0) {
+          stopParcelIdsByTripSeq.set(`${tid}:${seq}`, ids);
+        }
+        const stopStatus = String(row.status || "").trim().toLowerCase();
+        const hasStopProof = Boolean(
+          String(row.proof_url || "").trim() ||
+            String(row.signature_url || "").trim() ||
+            String(row.receiver_name || "").trim()
+        );
+        for (const pid of ids) {
+          if (tid && !parcelToTripFromStops.has(pid)) {
+            parcelToTripFromStops.set(pid, tid);
           }
+          if (stopStatus === "completed" && hasStopProof) {
+            verifiedParcelIds.add(pid);
+          }
+          applyOutcome(pid, stopStatus);
+        }
+      }
+    }
+
+    for (const res of eventResults) {
+      if (res.error || !Array.isArray(res.data)) continue;
+      for (const ev of res.data as Array<Record<string, unknown>>) {
+        const tid = ev.trip_id ? String(ev.trip_id) : "";
+        const rawRemarks = String(ev.remarks || "");
+        const match = rawRemarks.match(/\[stop_meta:(\{.*?\})\]/i);
+        if (!match?.[1]) continue;
+        let meta: Record<string, unknown> | null = null;
+        try {
+          meta = JSON.parse(match[1]) as Record<string, unknown>;
+        } catch {
+          meta = null;
+        }
+        if (!meta) continue;
+        const seq = Number(meta.stop_sequence);
+        const stopIds = Number.isFinite(seq) && tid ? stopParcelIdsByTripSeq.get(`${tid}:${seq}`) || [] : [];
+        const metaIds = Array.isArray(meta.parcel_ids) ? meta.parcel_ids.map(String).filter(Boolean) : stopIds;
+        const hasMetaProof = Boolean(
+          String(meta.proof_url || "").trim() || String(meta.signature_url || "").trim()
+        );
+        if (String(meta.status || "").toLowerCase() === "completed" && hasMetaProof) {
+          for (const pid of metaIds) verifiedParcelIds.add(pid);
+        }
+        const affected = Array.isArray(meta.affected_parcel_ids)
+          ? meta.affected_parcel_ids.map(String).filter(Boolean)
+          : [];
+        const missing = Array.isArray(meta.missing_parcel_ids)
+          ? meta.missing_parcel_ids.map(String).filter(Boolean)
+          : [];
+        const returned = Array.isArray(meta.returned_parcel_ids)
+          ? meta.returned_parcel_ids.map(String).filter(Boolean)
+          : [];
+        const targetStatus = meta.return_state || meta.status || ev.status;
+        if (missing.length > 0) {
+          for (const pid of missing) parcelOutcomeById.set(pid, "failed");
+        }
+        if (returned.length > 0) {
+          for (const pid of returned) parcelOutcomeById.set(pid, "returned");
+        }
+        for (const pid of affected.length > 0 ? affected : metaIds) {
+          applyOutcome(pid, targetStatus);
         }
       }
     }
@@ -426,5 +519,7 @@ export async function buildDriverOperationalPerformanceSnapshot(
     motorcycleDailyTarget: autoAssignConfig.settings?.dailyParcelTarget ?? 80,
     motorcycleSuggestedLimit: autoAssignConfig.settings?.suggestedDailyParcelLimit ?? 100,
     supplyQuantitiesByTripId,
+    verifiedParcelIds,
+    parcelOutcomeById,
   });
 }

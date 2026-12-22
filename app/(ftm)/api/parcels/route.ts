@@ -6,6 +6,17 @@ import { createFtmOwnedParcelClient } from "../../lib/server/ftmSupabase";
 import { AIRSHIP_COURIER_NAME, getAirshipCouriers } from "../../lib/server/ftmCourier";
 import { syncEligibleFreightShipments } from "../../lib/server/ftmFreightIntegration";
 import { FTM_PARCELS_SCHEMA_SETUP, isParcelAvailableForRoutePlanning, isParcelTableError, normalizeParcelResponse } from "../../lib/server/ftmParcels";
+import { isMetroManilaLocation } from "../../lib/metroManilaGeo";
+
+function isMetroManilaParcel(p: Record<string, unknown>): boolean {
+  return isMetroManilaLocation({
+    lat: p.dest_lat ?? p.lat,
+    lng: p.dest_lng ?? p.lng,
+    city: p.city,
+    region: p.region,
+    address: p.delivery_address ?? p.dropoff_location ?? p.destination ?? p.address,
+  }).ok;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -125,7 +136,13 @@ export async function GET(request: Request) {
   const rows = Array.isArray(data) ? data : [];
   // FTM owns this parcel database; read its records directly. Requiring a
   // matching row in a separate courier directory hid valid FTM parcels.
-  return NextResponse.json(rows.filter((parcel) => historyMode || isParcelAvailableForRoutePlanning(parcel)).map(normalizeParcelResponse));
+  return NextResponse.json(
+    rows
+      .filter((parcel) => historyMode || isParcelAvailableForRoutePlanning(parcel))
+      // Airship Express FTM operates in Metro Manila (NCR) only.
+      .filter((parcel) => isMetroManilaParcel(parcel as Record<string, unknown>))
+      .map(normalizeParcelResponse)
+  );
 }
 
 export async function POST(request: Request) {
@@ -164,6 +181,27 @@ export async function POST(request: Request) {
 
   if (!senderName || !recipientName || !deliveryAddress || !Number.isFinite(weightKg) || weightKg <= 0) {
     return NextResponse.json({ error: "Sender, recipient, delivery address, and a positive parcel weight are required." }, { status: 400 });
+  }
+
+  const destCheck = isMetroManilaLocation({
+    lat: Number.isFinite(destLat) ? destLat : null,
+    lng: Number.isFinite(destLng) ? destLng : null,
+    city: body.city,
+    region: body.region,
+    address: deliveryAddress,
+  });
+  if (!destCheck.ok) {
+    return NextResponse.json({ error: `Delivery destination: ${destCheck.reason} Airship Express operates in Metro Manila only.` }, { status: 400 });
+  }
+  if (pickupAddress || (Number.isFinite(pickupLat) && Number.isFinite(pickupLng))) {
+    const pickupCheck = isMetroManilaLocation({
+      lat: Number.isFinite(pickupLat) ? pickupLat : null,
+      lng: Number.isFinite(pickupLng) ? pickupLng : null,
+      address: pickupAddress,
+    });
+    if (!pickupCheck.ok) {
+      return NextResponse.json({ error: `Pickup location: ${pickupCheck.reason} Airship Express operates in Metro Manila only.` }, { status: 400 });
+    }
   }
 
   const id = `PAR-${randomUUID()}`;

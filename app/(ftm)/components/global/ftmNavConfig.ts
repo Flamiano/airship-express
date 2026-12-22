@@ -61,6 +61,7 @@ export const FTM_NAV_GROUPS: FtmNavGroup[] = [
         icon: "directions_car",
         children: [
           { label: "Fleet Overview", path: "/fvm", description: "View fleet status." },
+          { label: "Cargo Monitoring", path: "/fvm/cargo", description: "Inspect recorded vehicle cargo loads, manifests, and delivery progress." },
           { label: "Inventory", path: "/fvm/inventory", description: "Browse vehicles and assets." },
           { label: "Analytics", path: "/fvm/analytics", description: "Inspect fleet analytics." },
           { label: "Maintenance", path: "/fvm/maintenance", description: "Manage service schedules." },

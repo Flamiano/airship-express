@@ -94,7 +94,6 @@ export default function DashboardLayout({
           </Link>
           <button
             type="button"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             onClick={() => setCollapsed((v) => !v)}
             className="hidden rounded-lg p-1.5 text-[#6b6b76] hover:bg-black/[0.04] hover:text-[#1c1b1f] lg:inline-flex"
           >
@@ -116,10 +115,10 @@ export default function DashboardLayout({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                title={collapsed ? item.label : undefined}
+                title={collapsed ? item.label : undefined}            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+
                 className={`flex items-center rounded-lg px-2.5 py-2 text-[13px] transition ${collapsed ? "justify-center" : ""} ${active ? "bg-[#e5167e] font-semibold text-white shadow-sm shadow-[#e5167e]/25" : "font-medium text-[#6b6b76] hover:bg-black/[0.04] hover:text-[#1c1b1f]"}`}
-              >
-                <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
+              >span>
                 {collapsed && <span className="text-xs font-semibold">{item.label.slice(0, 2)}</span>}
               </Link>
             );
@@ -177,10 +176,11 @@ export default function DashboardLayout({
             <button
               type="button"
               aria-label="Open navigation"
+                <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</
               onClick={() => setMobileOpen(true)}
               className="inline-flex rounded-lg p-2 text-[#6b6b76] hover:bg-black/[0.04] hover:text-[#1c1b1f] lg:hidden"
             >
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3./2000/svg">
                 <path d="M3 5H17M3 10H17M3 15H17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
             </button>
@@ -204,7 +204,7 @@ export default function DashboardLayout({
               href="/recruitment-core-hub-dashboard/dashboard"
               className="hidden rounded-lg border border-[#eaeaea] bg-white px-3 py-2 text-xs font-semibold text-[#1c1b1f] shadow-sm transition hover:border-[#e5167e] hover:text-[#e5167e] sm:inline-flex"
             >
-              ← Dashboard
+              ← Dashboardorg
             </Link>
             <div className="hidden text-right sm:block">
               <p className="text-sm font-semibold text-[#1c1b1f]">Super Admin</p>

@@ -1,6 +1,8 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Eye, Pencil, Truck } from "lucide-react";
+import Link from "next/link";
+import { ArrowDown, ArrowUp, Boxes, Eye, Pencil, Truck } from "lucide-react";
+import { determineWorkflowForVehicle } from "../../../../lib/transportationWorkflows";
 import {
   documentExpiry,
   formatDate,
@@ -89,37 +91,68 @@ export default function VehicleInventoryTable({
               const insurance = valueOf(vehicle, "insurance_expiry", "insuranceExpiry");
               return (
                 <tr key={String(vehicle.id)} className="transition-colors hover:bg-pink-50/40">
-                  <td className="px-4 py-3">
-                    <div className="font-mono font-black text-pink-700">{textValue(vehicle.plate_number)}</div>
-                    <div className="mt-1 text-[10px] text-slate-500">ID {textValue(vehicle.id)}</div>
+                  <td className="px-3 py-2">
+                    <div className="font-mono font-black text-[#c2185b]">{textValue(vehicle.plate_number)}</div>
+                    <div className="mt-0.5 text-[9px] text-slate-500">ID {textValue(vehicle.id)}</div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     <div className="font-semibold text-slate-800">{[vehicle.manufacturer, vehicle.model].filter(Boolean).map(String).join(" ") || "Not recorded"}</div>
-                    {vehicle.year ? <div className="mt-1 text-[10px] text-slate-500">Model year {String(vehicle.year)}</div> : null}
+                    {vehicle.year ? <div className="mt-0.5 text-[9px] text-slate-500">Model year {String(vehicle.year)}</div> : null}
                   </td>
-                  <td className="px-4 py-3">{textValue(valueOf(vehicle, "vehicle_type", "type"))}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
+                    <div>{textValue(valueOf(vehicle, "vehicle_type", "type"))}</div>
+                    <span className={`mt-0.5 inline-flex rounded px-1.5 py-0.5 text-[8px] font-bold ${determineWorkflowForVehicle(String(valueOf(vehicle, "vehicle_type", "type") || "")) === "motorcycle_last_mile" ? "bg-pink-50 text-[#c2185b]" : "bg-slate-100 text-slate-600"}`}>
+                      {determineWorkflowForVehicle(String(valueOf(vehicle, "vehicle_type", "type") || "")) === "motorcycle_last_mile" ? "Last-Mile" : "Bulk"}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2">
                     <div>{vehicle.capacity_kg == null ? "Not recorded" : `${String(vehicle.capacity_kg)} kg`}</div>
-                    <div className="mt-1 text-[10px] text-slate-500">{textValue(valueOf(vehicle, "fuel_type", "fuelType"))}</div>
+                    <div className="mt-0.5 text-[9px] text-slate-500">{textValue(valueOf(vehicle, "fuel_type", "fuelType"))}</div>
+                    {vehicle.cargo_workload && vehicle.cargo_workload.assigned_count > 0 && (
+                      <div className="mt-1">
+                        <div className="text-[9px] font-bold text-[#c2185b]">
+                          {vehicle.cargo_workload.assigned_count}A · {vehicle.cargo_workload.delivered_count}D · {vehicle.cargo_workload.remaining_count}R
+                        </div>
+                        {vehicle.cargo_workload.utilization_pct != null && (
+                          <div className="mt-0.5 h-1 w-20 overflow-hidden rounded-full bg-pink-50">
+                            <div className="h-full rounded-full bg-[#c2185b]" style={{ width: `${vehicle.cargo_workload.utilization_pct}%` }} />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </td>
-                  <td className="px-4 py-3">{vehicle.mileage == null ? "Not recorded" : `${Number(vehicle.mileage).toLocaleString()} km`}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">{vehicle.mileage == null ? "Not recorded" : `${Number(vehicle.mileage).toLocaleString()} km`}</td>
+                  <td className="px-3 py-2">
                     <div className={`font-semibold ${isVehicleAssigned(vehicle) ? "text-slate-800" : "text-slate-500"}`}>{getAssignmentLabel(vehicle)}</div>
-                    {vehicle.active_trip?.to_location ? <div className="mt-1 max-w-36 truncate text-[10px] text-slate-500">To {String(vehicle.active_trip.to_location)}</div> : null}
+                    {Boolean(vehicle.designated_driver_name) && <div className="mt-0.5 text-[9px] font-bold text-emerald-700">Fixed: {String(vehicle.designated_driver_name)}</div>}
+                    {Array.isArray(vehicle.designated_barangays) && vehicle.designated_barangays.length > 0 && (
+                      <div className="mt-0.5 truncate max-w-40 text-[9px] font-semibold text-[#c2185b]">
+                        Area: {vehicle.designated_barangays.join(", ")}
+                      </div>
+                    )}
+                    {vehicle.active_trip?.to_location ? <div className="mt-0.5 max-w-36 truncate text-[9px] text-slate-500">To {String(vehicle.active_trip.to_location)}</div> : null}
                   </td>
-                  <td className="px-4 py-3">
-                    <div>{formatDate(registration)}</div>
-                    <div className="mt-1"><ExpiryLabel value={registration} /></div>
+                  <td className="px-3 py-2">
+                    <div className="text-[10px]">{formatDate(registration)}</div>
+                    <div className="mt-0.5"><ExpiryLabel value={registration} /></div>
                   </td>
-                  <td className="px-4 py-3">
-                    <div>{formatDate(insurance)}</div>
-                    <div className="mt-1"><ExpiryLabel value={insurance} /></div>
+                  <td className="px-3 py-2">
+                    <div className="text-[10px]">{formatDate(insurance)}</div>
+                    <div className="mt-0.5"><ExpiryLabel value={insurance} /></div>
                   </td>
-                  <td className="px-4 py-3"><span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold ${STATUS_TONE[status] || STATUS_TONE.Unverified}`}>{status}</span></td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
+                    <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold ${STATUS_TONE[status] || STATUS_TONE.Unverified}`}>{status}</span>
+                    {vehicle.assignment_eligible === false && (
+                      <div className="mt-1 inline-flex rounded bg-rose-50 px-1.5 py-0.5 text-[8px] font-bold text-rose-700" title={vehicle.assignment_block_reason || "Unavailable for assignment"}>
+                        Blocked
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
-                      <button type="button" onClick={() => onView({ vehicle, status })} aria-label={`View ${textValue(vehicle.plate_number)}`} title="View details" className="rounded-lg border border-pink-100 p-2 text-slate-600 transition hover:bg-pink-50 hover:text-pink-700"><Eye className="h-3.5 w-3.5" /></button>
-                      {canUpdate && <button type="button" onClick={() => onEdit({ vehicle, status })} aria-label={`Edit ${textValue(vehicle.plate_number)}`} title="Edit vehicle" className="rounded-lg border border-pink-100 p-2 text-slate-600 transition hover:bg-pink-50 hover:text-pink-700"><Pencil className="h-3.5 w-3.5" /></button>}
+                      <Link href={`/fvm/cargo?vehicleId=${encodeURIComponent(String(vehicle.id))}`} title="Inspect recorded cargo" className="rounded-lg border border-pink-100 bg-pink-50/50 p-1.5 text-[#c2185b] transition hover:bg-pink-100"><Boxes className="h-3.5 w-3.5" /></Link>
+                      <button type="button" onClick={() => onView({ vehicle, status })} aria-label={`View ${textValue(vehicle.plate_number)}`} title="View details" className="rounded-lg border border-pink-100 p-1.5 text-slate-600 transition hover:bg-pink-50 hover:text-pink-700"><Eye className="h-3.5 w-3.5" /></button>
+                      {canUpdate && <button type="button" onClick={() => onEdit({ vehicle, status })} aria-label={`Edit ${textValue(vehicle.plate_number)}`} title="Edit vehicle" className="rounded-lg border border-pink-100 p-1.5 text-slate-600 transition hover:bg-pink-50 hover:text-pink-700"><Pencil className="h-3.5 w-3.5" /></button>}
                     </div>
                   </td>
                 </tr>

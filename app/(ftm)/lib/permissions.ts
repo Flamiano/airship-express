@@ -147,7 +147,7 @@ export function getAllowedNavPaths(role?: string | null) {
   const paths = [
     "/dashboard", "/alerts", "/cost", "/driver/overview", "/driver/performance", "/driver/safety", "/driver/leaderboard",
     "/fuel", "/fuel/consumption", "/fuel/efficiency", "/fuel/refueling-log", "/fuel/receipts", "/fuel/photo-log", "/fuel/proof-pickup", "/fuel/destination-gallery", "/fuel/parcel-history",
-    "/fvm", "/fvm/inventory", "/fvm/analytics", "/fvm/maintenance", "/fvm/supplies", "/vrds/dashboard", "/vrds/parcels", "/vrds/missions", "/vrds/route-planning", "/vrds/branches", "/vrds/history", "/vrds/supply-operations", "/vrds/incoming-requests", "/users",
+    "/fvm", "/fvm/cargo", "/fvm/inventory", "/fvm/analytics", "/fvm/maintenance", "/fvm/supplies", "/vrds/dashboard", "/vrds/parcels", "/vrds/missions", "/vrds/route-planning", "/vrds/branches", "/vrds/history", "/vrds/supply-operations", "/vrds/incoming-requests", "/users",
   ];
   return paths.filter((path) => canAccessPath(role, path));
 }

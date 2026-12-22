@@ -390,18 +390,20 @@ function SummaryCard({
     <button
       type="button"
       onClick={onClick}
-      className={`min-w-0 rounded-xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-rose-200 hover:shadow-md ${
-        selected ? "border-rose-300 ring-2 ring-rose-100" : "border-slate-200"
+      className={`flex min-w-0 items-center justify-between gap-2.5 rounded-xl border bg-white px-3.5 py-2.5 text-left shadow-xs transition hover:border-pink-300 ${
+        selected ? "border-[#c2185b] ring-2 ring-pink-100" : "border-pink-100"
       }`}
     >
-      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${iconTone}`}>
+      <div className="min-w-0">
+        <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">{title}</span>
+        <span className="mt-0.5 block truncate text-xl font-black tracking-tight text-slate-950 tabular-nums">
+          {value}
+        </span>
+        <span className="block truncate text-[9px] text-slate-400">{hint}</span>
+      </div>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
         {icon}
       </span>
-      <span className="mt-3 block text-xs font-semibold text-slate-500">{title}</span>
-      <span className="mt-1 block truncate text-2xl font-bold tracking-tight text-slate-950 tabular-nums">
-        {value}
-      </span>
-      <span className="mt-1 block truncate text-[11px] text-slate-500">{hint}</span>
     </button>
   );
 }

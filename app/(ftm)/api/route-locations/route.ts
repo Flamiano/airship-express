@@ -3,6 +3,7 @@ import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { listBranches } from "../../lib/server/ftmBranchLocations";
 import { formatBranchLocationAddress, resolveBranchLocationCoords } from "../../lib/branchLocations";
+import { isMetroManilaLocation } from "../../lib/metroManilaGeo";
 
 export const dynamic = "force-dynamic";
 
@@ -88,5 +89,10 @@ export async function GET(request: Request) {
     // Non-blocking: preserve legacy locations even if branch directory fails
   }
 
-  return NextResponse.json(combined);
+  // Airship Express FTM operates in Metro Manila (NCR) only.
+  return NextResponse.json(
+    combined.filter((loc) =>
+      isMetroManilaLocation({ lat: loc.latitude, lng: loc.longitude, address: loc.address }).ok
+    )
+  );
 }

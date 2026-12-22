@@ -418,6 +418,9 @@ export async function runAutomaticBulkTruckAssignment(
             included_parcel_ids: oversizedParcelIds,
             included_transport_request_ids: transportReqIds,
             transport_purpose: transportReqIds.length > 0 ? "company_supply" : "business_parcel",
+            cargo_weight_kg: plan.totalWeightKg,
+            priority: plan.requests[0]?.priority || "Normal",
+            supply_manifest: orderedReqs.map((r) => r.reference).join(", "),
             origin: { name: plan.requests[0]?.pickupLocation || "Warehouse", lat: origin.lat, lng: origin.lng },
             stops,
           },
@@ -521,21 +524,41 @@ export async function runAutomaticBulkTruckAssignment(
         { onConflict: "id" }
       );
 
-      await supabase.from("trip_stops").upsert(
-        [
-          { trip_id: tripId, route_plan_id: routePlanId, sequence: 1, name: plan.requests[0]?.pickupLocation || "Warehouse", latitude: origin.lat, longitude: origin.lng, status: "pending" },
-          ...stops.map((s, idx) => ({
-            trip_id: tripId,
-            route_plan_id: routePlanId,
-            sequence: idx + 2,
-            name: `${s.reference} — ${s.address}`,
-            latitude: s.lat,
-            longitude: s.lng,
-            status: "pending",
-          })),
-        ],
-        { onConflict: "trip_id,sequence" }
-      );
+      const bulkStopRowsExtended = [
+        {
+          trip_id: tripId,
+          route_plan_id: routePlanId,
+          sequence: 1,
+          name: plan.requests[0]?.pickupLocation || "Warehouse",
+          stop_type: "pickup",
+          address: plan.requests[0]?.pickupLocation || "Warehouse",
+          parcel_ids: oversizedParcelIds,
+          latitude: origin.lat,
+          longitude: origin.lng,
+          status: "pending",
+        },
+        ...stops.map((s, idx) => ({
+          trip_id: tripId,
+          route_plan_id: routePlanId,
+          sequence: idx + 2,
+          name: `${s.reference} — ${s.address}`,
+          stop_type: "dropoff",
+          address: s.address,
+          parcel_ids: oversizedParcelIds.length > 0 && orderedReqs[idx]?.sourceType === "oversized_parcel"
+            ? orderedReqs[idx]?.parcelIds || [orderedReqs[idx]!.id]
+            : [],
+          latitude: s.lat,
+          longitude: s.lng,
+          status: "pending",
+        })),
+      ];
+      const bulkStopsRes = await supabase
+        .from("trip_stops")
+        .upsert(bulkStopRowsExtended, { onConflict: "trip_id,sequence" });
+      if (bulkStopsRes.error && /column .* does not exist|schema cache/i.test(bulkStopsRes.error.message)) {
+        const bulkStopRowsBase = bulkStopRowsExtended.map(({ stop_type: _st, address: _ad, ...rest }) => rest);
+        await supabase.from("trip_stops").upsert(bulkStopRowsBase, { onConflict: "trip_id,sequence" });
+      }
 
       await supabase.from("route_plans").update({ trip_id: tripId, updated_at: nowIso }).eq("id", routePlanId);
 

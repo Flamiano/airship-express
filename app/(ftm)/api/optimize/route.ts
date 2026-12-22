@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hasPermission } from "../../lib/permissions";
 import { authenticateFtmRequest } from "../../lib/server/ftmRequestAuth";
 import { runFtmRouteOptimizer } from "../../lib/server/ftmRoutePlans";
+import { isWithinMetroManila } from "../../lib/metroManilaGeo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,12 @@ export async function POST(request: Request) {
   if (!depot || !Array.isArray(body.stops)) return NextResponse.json({ error: "Invalid optimization payload" }, { status: 400 });
   const stops = body.stops.map(normalizePoint).filter((stop): stop is Point => stop !== null);
   if (!stops.length) return NextResponse.json({ error: "At least one stop with coordinates is required" }, { status: 400 });
+  const outside = [depot, ...stops].find((p) => !isWithinMetroManila(p.lat, p.lng));
+  if (outside) {
+    return NextResponse.json({
+      error: `"${outside.name || "Location"}" is outside Metro Manila. Optimization is restricted to Metro Manila (NCR) only.`,
+    }, { status: 400 });
+  }
 
   let result;
   try {
