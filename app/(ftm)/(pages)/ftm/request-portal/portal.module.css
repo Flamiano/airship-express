@@ -173,7 +173,10 @@
   position: relative;
   width: 100%;
   overflow: visible;
+  container-type: inline-size;
 }
+.flyoutDesktop { display: block; }
+.flyoutMobile { display: none; }
 .flyoutPanel {
   border-radius: 14px;
   padding: 6px;
@@ -392,7 +395,7 @@
 .pagination button:disabled { opacity: .4; cursor: not-allowed; }
 .pagination strong { color: var(--portal-ink); font-size: 9px; }
 .formShell { grid-template-columns: minmax(0, 1.35fr) minmax(310px, .85fr); align-items: stretch; gap: 12px; }
-.formSections { min-height: 0; max-height: calc(100dvh - 96px); overflow: auto; gap: 10px; padding: 1px 4px 2px 1px; scrollbar-width: thin; }
+.formSections { min-height: 0; max-height: calc(100dvh - 96px); overflow: auto; gap: 10px; padding: 1px 4px 2px 1px; scrollbar-width: thin; container-type: inline-size; }
 .formSections > section, .formSections > div > section { border-radius: 16px; padding: 12px !important; }
 .formSections h2 { font-size: 13px; }
 .formSections label { font-size: 10px; }
@@ -448,6 +451,74 @@
 .stopSave { border-color: #db2777; background: #db2777; color: #fff; }
 .destinationStep { min-height: 0; max-height: calc(100dvh - 230px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .pickupStopsGrid { align-items: start; }
+.cargoReviewGrid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(285px, .88fr); align-items: start; gap: 9px; }
+.cargoPanel, .reviewSection { min-width: 0; max-height: calc(100dvh - 165px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.cargoPanel { display: flex; flex-direction: column; gap: 8px; }
+.cargoPanel > section { flex: 0 0 auto; }
+.cargoTableWrap { max-height: 300px; overflow: auto; border: 1px solid var(--portal-line); border-radius: 10px; }
+.cargoTable { width: 100%; border-collapse: collapse; text-align: left; font-size: 9px; }
+.cargoTable th { position: sticky; top: 0; z-index: 1; background: var(--portal-inset); padding: 6px; color: var(--portal-muted); font-size: 8px; text-transform: uppercase; }
+.cargoTable td { padding: 5px 6px; border-top: 1px solid var(--portal-line); color: var(--portal-ink); vertical-align: middle; }
+.cargoTable td:first-child { min-width: 115px; max-width: 180px; }
+.cargoTable td:first-child strong, .cargoTable td:first-child small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cargoTable td:first-child strong { font-size: 9px; }
+.cargoTable td:first-child small { margin-top: 2px; color: var(--portal-muted); font-size: 7px; }
+.cargoTable td input { width: 54px; min-height: 26px !important; padding: 2px 5px !important; border-radius: 6px !important; font-size: 9px !important; }
+.cargoType { display: inline-block; max-width: 92px; overflow: hidden; border-radius: 6px; background: var(--portal-inset); padding: 3px 5px; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.cargoHandling { display: block; max-width: 100px; overflow: hidden; color: var(--portal-muted); text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.cargoActions { display: flex; gap: 3px; }
+.cargoActions button { display: grid; width: 23px; height: 23px; place-items: center; border: 1px solid var(--portal-line); border-radius: 6px; background: var(--portal-panel); color: #be185d; }
+.cargoPagination { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-top: 1px solid var(--portal-line); padding: 6px; color: var(--portal-muted); font-size: 8px; }
+.cargoPagination > div { display: flex; align-items: center; gap: 5px; }
+.cargoPagination button { border: 1px solid var(--portal-line); border-radius: 6px; background: var(--portal-panel); padding: 3px 6px; color: var(--portal-ink); font-size: 8px; }
+.cargoPagination button:disabled { opacity: .4; }
+.optionalCargoDetails { border: 1px solid var(--portal-line); border-radius: 11px; background: var(--portal-panel); }
+.optionalCargoDetails > summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; padding: 8px 10px; color: var(--portal-ink); font-size: 9px; font-weight: 800; }
+.optionalCargoDetails > summary span { color: var(--portal-muted); font-weight: 500; }
+.optionalCargoDetails[open] > section { margin: 0 6px 6px; padding: 9px !important; }
+.reviewSection { border: 1px solid var(--portal-line); border-radius: 14px; background: var(--portal-panel); padding: 10px; }
+.reviewHeader { display: flex; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.reviewHeader h2 { margin: 0; color: var(--portal-ink); font-size: 13px; font-weight: 800; }
+.reviewHeader p { margin: 2px 0 0; color: var(--portal-muted); font-size: 8px; }
+.reviewHeader > span { border-radius: 8px; background: var(--portal-inset); padding: 5px 6px; color: var(--portal-muted); font-size: 8px; }
+.reviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.reviewCard { min-width: 0; border: 1px solid var(--portal-line); border-radius: 9px; background: var(--portal-inset); padding: 7px; }
+.reviewCard header { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 4px; }
+.reviewCard h3 { color: var(--portal-ink); font-size: 9px; font-weight: 800; }
+.reviewCargoCard header > span { flex: 0 1 auto; max-width: 58%; overflow: hidden; color: var(--portal-muted); font-size: 8px; font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.reviewCard header button { color: #be185d; font-size: 8px; font-weight: 800; }
+.reviewCard p, .reviewCard small { display: block; overflow: hidden; margin-top: 2px; color: var(--portal-muted); font-size: 8px; line-height: 1.35; text-overflow: ellipsis; }
+.reviewCard p strong { color: var(--portal-ink); }
+.reviewStopList, .reviewCargoList { max-height: 115px; overflow: auto; }
+.reviewStopList p, .reviewCargoList p { border-top: 1px solid var(--portal-line); padding-top: 4px; }
+.reviewStopList strong, .reviewStopList span, .reviewCargoList strong, .reviewCargoList span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reviewCargoList strong { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.reviewCargoList strong button { flex: 0 0 auto; color: #be185d; font-size: 8px; font-weight: 800; }
+.reviewCargoCard { grid-column: 1 / -1; }
+@container (max-width: 820px) {
+  .cargoReviewGrid { grid-template-columns: minmax(0, 1fr); }
+  .cargoPanel, .reviewSection { max-height: none; overflow: visible; }
+}
+@container (max-width: 700px) {
+  .flyoutDesktop { display: none; }
+  .flyoutMobile { display: block; }
+}
+.cargoModalBackdrop { position: fixed; inset: 0; z-index: 2100; display: grid; place-items: center; background: rgba(15, 23, 42, .58); padding: 12px; backdrop-filter: blur(3px); }
+.cargoModal { width: min(620px, 100%); max-height: min(86dvh, 720px); overflow: auto; border: 1px solid var(--portal-line); border-radius: 16px; background: var(--portal-panel); padding: 12px; box-shadow: 0 22px 60px rgba(15,23,42,.25); }
+.cargoModal > header, .cargoModal > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cargoModal > header { border-bottom: 1px solid var(--portal-line); padding-bottom: 8px; }
+.cargoModal > header h2 { color: var(--portal-ink); font-size: 14px; font-weight: 800; }
+.cargoModal > header button { color: var(--portal-muted); }
+.cargoModalFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 0; }
+.cargoModalFields label { display: grid; gap: 3px; color: var(--portal-muted); font-size: 9px; font-weight: 700; }
+.cargoModalFields input, .cargoModalFields select { width: 100%; min-height: 32px !important; padding: 5px 8px !important; border-radius: 8px !important; font-size: 10px !important; }
+.cargoDimensions { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cargoHandlingField { grid-column: 1 / -1; border: 1px solid var(--portal-line); border-radius: 9px; padding: 7px; }
+.cargoHandlingField legend { color: var(--portal-muted); font-size: 9px; font-weight: 800; }
+.cargoHandlingField > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.cargoHandlingField button { border: 1px solid var(--portal-line); border-radius: 99px; padding: 4px 7px; color: var(--portal-muted); font-size: 8px; }
+.cargoHandlingField button.cargoHandlingSelected { border-color: #db2777; background: #db2777; color: white; }
+.cargoModal > footer { justify-content: flex-end; border-top: 1px solid var(--portal-line); padding-top: 8px; }
 @media (max-width: 1279px) {
   .dashboardMain { height: auto; min-height: 0; overflow: visible; }
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -470,6 +541,10 @@
   .filters > div { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 5px; }
   .filters select { min-width: 0; width: 100%; }
   .formStepper button { flex-direction: column; gap: 3px; font-size: 8px; }
+  .cargoReviewGrid { grid-template-columns: minmax(0, 1fr); }
+  .cargoPanel, .reviewSection { max-height: none; overflow: visible; }
+  .cargoModalFields { grid-template-columns: minmax(0, 1fr); }
+  .cargoDimensions, .cargoHandlingField { grid-column: auto; }
   .calendarDate { min-height: 40px; }
   .formSummary { order: -1; }
   .historyMobile { max-height: none; }

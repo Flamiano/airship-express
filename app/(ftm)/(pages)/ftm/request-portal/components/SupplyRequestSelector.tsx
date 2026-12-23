@@ -433,7 +433,7 @@ export function SupplyRequestSelector({
           className={styles.flyoutAnchor}
         >
           {/* Desktop Floating Cascading Menu */}
-          <div className="hidden md:block">
+          <div className={styles.flyoutDesktop}>
             {/* Level 1: Floating Department Menu */}
             <section
               role="dialog"
@@ -640,7 +640,7 @@ export function SupplyRequestSelector({
           </div>
 
           {/* Mobile & Tablet Click-to-Expand Floating Menu */}
-          <div className={`${styles.flyoutPanel} mt-1.5 w-full md:hidden`}>
+          <div className={`${styles.flyoutPanel} ${styles.flyoutMobile} mt-1.5 w-full`}>
             <div className={styles.flyoutHeader}>
               <div className="flex items-center justify-between gap-2">
                 <span className={styles.flyoutTitle}>Department &rarr; Approved Requests</span>

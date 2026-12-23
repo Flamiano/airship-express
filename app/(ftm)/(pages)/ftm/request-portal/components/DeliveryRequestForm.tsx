@@ -19,7 +19,6 @@ import {
   Loader2,
   MapPin,
   Pencil,
-  Package,
   Paperclip,
   Plus,
   Send,
@@ -345,6 +344,9 @@ export function DeliveryRequestForm({
 
   // Items
   const [items, setItems] = useState<DraftItem[]>([]);
+  const [editingItemKey, setEditingItemKey] = useState<string | null>(null);
+  const [cargoPage, setCargoPage] = useState(1);
+  const CARGO_PAGE_SIZE = 6;
   const [totalPackagesOverride, setTotalPackagesOverride] = useState("");
   const [supplyRequests, setSupplyRequests] = useState<ApprovedSupplyChainRequest[]>([]);
   const [supplyRequestDepartments, setSupplyRequestDepartments] = useState<Array<{ id?: string; name: string }>>([]);
@@ -474,12 +476,14 @@ export function DeliveryRequestForm({
     }));
     const merged = [...nextRows, ...addedRows];
     setItems(merged);
+    setCargoPage(Math.max(1, Math.ceil(merged.length / CARGO_PAGE_SIZE)));
     setTotalPackagesOverride(String(merged.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0)));
   };
   const addCustomItem = () => {
     if (!allowCustomItems || items.length >= 50) return;
     setSelectedSupplyRequest(null);
     setItems((previous) => [...previous, { ...makeBlankItem(), is_custom: true }]);
+    setCargoPage(Math.max(1, Math.ceil((items.length + 1) / CARGO_PAGE_SIZE)));
   };
   const updateItemQuantity = (key: string, value: string) => {
     const next = items.map((item) => item.key === key ? { ...item, quantity: value } : item);
@@ -887,6 +891,9 @@ export function DeliveryRequestForm({
       <p className={styles.selectedSchedule}><CalendarClock size={13} /> {requestedDeliveryDate} {preferredDeliveryTime ? `· ${preferredDeliveryTime.replace("-", " – ")}` : "· Choose a time"}</p>
     </section>
   );
+  const editingItem = items.find((item) => item.key === editingItemKey) || null;
+  const cargoPageCount = Math.max(1, Math.ceil(items.length / CARGO_PAGE_SIZE));
+  const cargoPageItems = items.slice((cargoPage - 1) * CARGO_PAGE_SIZE, cargoPage * CARGO_PAGE_SIZE);
 
   return (
     <form onSubmit={handleSubmit} className={styles.formShell} noValidate>
@@ -1365,6 +1372,8 @@ export function DeliveryRequestForm({
 
       </>}
       {formStep === 2 && <>
+      <div className={styles.cargoReviewGrid}>
+      <div className={styles.cargoPanel}>
       {/* 5. Cargo / Item Details */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -1441,221 +1450,31 @@ export function DeliveryRequestForm({
           )}
         </div>
 
-        {items.length > 0 ? <div className="space-y-3">
-          {items.map((item, idx) => (
-            <div key={item.key} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                    <Package className="h-3.5 w-3.5 text-[#b80049]" />
-                    Item #{idx + 1}
-                  </span>
-                  {item.department && (
-                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-[#b80049]">
-                      Dept: {item.department}
-                    </span>
-                  )}
-                  {item.sc_request_number && (
-                    <span className="rounded-full bg-sky-50 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-800">
-                      PR: {item.sc_request_number}
-                    </span>
-                  )}
-                </div>
-                {(
-                  <button
-                    type="button"
-                    onClick={() => setItems((prev) => prev.filter((i) => i.key !== item.key))}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Remove Item
-                  </button>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-                <div className="lg:col-span-2">
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">Supply / Item *</label>
-                  {item.is_custom ? <p className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800">Custom item / business parcel</p> : <p className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800">{item.item_name || "Select a supply above"}{item.item_code ? ` (${item.item_code})` : ""}</p>}
-                  {item.sc_item_id && (
-                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">
-                        SC ID: {item.sc_item_id}
-                      </span>
-                      {item.requested_qty !== null && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
-                          Req: {item.requested_qty}
-                        </span>
-                      )}
-                      {item.approved_qty !== null && (
-                        <span className="rounded bg-sky-50 px-1.5 py-0.5 font-semibold text-sky-800">
-                          Appr: {item.approved_qty}
-                        </span>
-                      )}
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-800">
-                        Avail: {item.selectable_qty ?? item.available_to_issue ?? "—"} {item.unit_of_measurement}
-                      </span>
-                      {item.already_committed_qty > 0 && (
-                        <span className="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
-                          Queued: {item.already_committed_qty}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {allowCustomItems && item.is_custom && <input id={"portal-field-17-" + item.key} aria-label={`Custom item name ${idx + 1}`} value={item.item_name} onChange={(event) => setItems((previous) => previous.map((row) => row.key === item.key ? { ...row, item_name: event.target.value } : row))} placeholder="Item / parcel name" required className={`${fieldClass} mt-2`} />}
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700" htmlFor={"portal-field-18-" + item.key}>Category</label>
-                  <input id={"portal-field-18-" + item.key}
-                    readOnly={Boolean(item.catalog_item_id || item.sc_item_id)}
-                    value={item.item_category}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((x) => (x.key === item.key ? { ...x, item_category: e.target.value } : x))
-                      )
-                    }
-                    aria-label="Supplies / Equipment" placeholder="Supplies / Equipment"
-                    className={fieldClass}
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700" htmlFor={"portal-field-19-" + item.key}>Transport Qty *</label>
-                  <input id={"portal-field-19-" + item.key}
-                    type="number"
-                    min="1"
-                    max={item.sc_item_id ? (item.selectable_qty ?? item.available_to_issue ?? undefined) : undefined}
-                    step={item.sc_item_id ? "1" : "any"}
-                    value={item.quantity}
-                    onChange={(e) => updateItemQuantity(item.key, e.target.value)}
-                    required
-                    className={fieldClass}
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700" htmlFor={"portal-field-20-" + item.key}>Unit *</label>
-                  <select id={"portal-field-20-" + item.key}
-                    disabled={Boolean(item.catalog_item_id || item.sc_item_id)}
-                    value={item.unit_of_measurement}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((x) =>
-                          x.key === item.key ? { ...x, unit_of_measurement: e.target.value } : x
-                        )
-                      )
-                    }
-                    className={fieldClass}
-                  >
-                    {[...new Set([item.unit_of_measurement, ...UNIT_OPTIONS])].filter(Boolean).map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700" htmlFor={"portal-field-21-" + item.key}>
-                    Est. Weight (kg)
-                  </label>
-                  <input id={"portal-field-21-" + item.key}
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value={item.total_weight_kg}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((x) => (x.key === item.key ? { ...x, total_weight_kg: e.target.value } : x))
-                      )
-                    }
-                    aria-label="0.0" placeholder="0.0"
-                    className={fieldClass}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <div className="lg:col-span-2">
-                  <input
-                    value={item.item_description}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((x) => (x.key === item.key ? { ...x, item_description: e.target.value } : x))
-                      )
-                    }
-                    aria-label="Cargo / parcel description or contents..." placeholder="Cargo / parcel description or contents..."
-                    className={fieldClass}
-                  />
-                </div>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={item.length_cm}
-                  onChange={(e) =>
-                    setItems((prev) =>
-                      prev.map((x) => (x.key === item.key ? { ...x, length_cm: e.target.value } : x))
-                    )
-                  }
-                  aria-label="Length (cm)" placeholder="Length (cm)"
-                  className={fieldClass}
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={item.width_cm}
-                  onChange={(e) =>
-                    setItems((prev) =>
-                      prev.map((x) => (x.key === item.key ? { ...x, width_cm: e.target.value } : x))
-                    )
-                  }
-                  aria-label="Width (cm)" placeholder="Width (cm)"
-                  className={fieldClass}
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={item.height_cm}
-                  onChange={(e) =>
-                    setItems((prev) =>
-                      prev.map((x) => (x.key === item.key ? { ...x, height_cm: e.target.value } : x))
-                    )
-                  }
-                  aria-label="Height (cm)" placeholder="Height (cm)"
-                  className={fieldClass}
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] font-semibold text-slate-600">Handling:</span>
-                {HANDLING_REQUIREMENT_OPTIONS.map((tag) => {
-                  const selected = item.handling_requirements.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleItemHandling(item.key, tag)}
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
-                        selected
-                          ? "border-[#b80049] bg-[#b80049] text-white"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-rose-200"
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div> : <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">Choose a supply above to add it to this delivery request.</p>}
+        {items.length > 0 ? (
+          <div className={styles.cargoTableWrap}>
+            <table className={styles.cargoTable}>
+              <thead><tr><th>Cargo</th><th>Quantity</th><th>Unit</th><th>Type</th><th>Handling</th><th aria-label="Actions" /></tr></thead>
+              <tbody>
+                {cargoPageItems.map((item, idx) => (
+                  <tr key={item.key}>
+                    <td><strong>{item.item_name || `Cargo item ${idx + 1}`}</strong><small>{item.department || item.sc_request_number ? [item.department, item.sc_request_number].filter(Boolean).join(" ? ") : item.item_description || "No extra details"}</small></td>
+                    <td><input aria-label={`Quantity for ${item.item_name || `item ${idx + 1}`}`} type="number" min="1" max={item.sc_item_id ? (item.selectable_qty ?? item.available_to_issue ?? undefined) : undefined} step={item.sc_item_id ? "1" : "any"} value={item.quantity} onChange={(event) => updateItemQuantity(item.key, event.target.value)} /></td>
+                    <td><span>{item.unit_of_measurement || "?"}</span></td>
+                    <td><span className={styles.cargoType}>{item.item_category || (item.is_custom ? "Custom parcel" : "Supply")}</span></td>
+                    <td><span className={styles.cargoHandling}>{item.handling_requirements.length ? item.handling_requirements.join(", ") : "Standard"}</span></td>
+                    <td><div className={styles.cargoActions}><button type="button" onClick={() => setEditingItemKey(item.key)} aria-label={`Edit details for ${item.item_name || `item ${idx + 1}`}`} title="Edit cargo details"><Pencil size={13} /></button><button type="button" onClick={() => { setItems((prev) => prev.filter((row) => row.key !== item.key)); setCargoPage((page) => Math.min(page, Math.max(1, Math.ceil((items.length - 1) / CARGO_PAGE_SIZE)))); }} aria-label={`Remove ${item.item_name || `item ${idx + 1}`}`} title="Remove cargo"><Trash2 size={13} /></button></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {cargoPageCount > 1 && <div className={styles.cargoPagination}><span>{items.length} cargo items</span><div><button type="button" disabled={cargoPage === 1} onClick={() => setCargoPage((page) => Math.max(1, page - 1))}>Previous</button><strong>{cargoPage} / {cargoPageCount}</strong><button type="button" disabled={cargoPage === cargoPageCount} onClick={() => setCargoPage((page) => Math.min(cargoPageCount, page + 1))}>Next</button></div></div>}
+          </div>
+        ) : <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">Choose an approved supply or add a custom parcel to build the cargo list.</p>}
       </section>
 
       {/* 6. Supporting Information */}
+      <details className={styles.optionalCargoDetails}>
+      <summary>Transport preferences, notes &amp; attachments <span>Optional</span></summary>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
@@ -1805,13 +1624,29 @@ export function DeliveryRequestForm({
           </div>
         </div>
       </section>
+      </details>
+      </div>
 
+      <section className={styles.reviewSection} aria-label="Review delivery request">
+        <header className={styles.reviewHeader}><div><p className={styles.eyebrow}>Final step</p><h2>Review your request</h2><p>Check the details before sending to FTM for review.</p></div><span>{items.length} cargo lines · {destinations.length} delivery stops</span></header>
+        <div className={styles.reviewGrid}>
+          <article className={styles.reviewCard}><header><h3>Department &amp; requester</h3><button type="button" onClick={() => setFormStep(0)}>Edit</button></header><p><strong>{user.department_name}</strong></p><p>{requesterName || "Requester name not set"} · {requesterContact || "Contact not set"}</p>{selectedOriginDepartments.length > 0 && <small>Supply origin: {selectedOriginDepartments.join(", ")}</small>}</article>
+          <article className={styles.reviewCard}><header><h3>Selected schedule</h3><button type="button" onClick={() => setFormStep(0)}>Edit</button></header><p><strong>{requestedDeliveryDate}</strong></p><p>{preferredDeliveryTime.replace("-", " – ") || "Time slot not selected"} · {requestPriority} priority</p></article>
+          <article className={styles.reviewCard}><header><h3>Pickup</h3><button type="button" onClick={() => setFormStep(1)}>Edit</button></header><p><strong>{pickupLocationName || "Pickup location not set"}</strong></p><p>{pickupAddress || "Pickup address not set"}</p><small>{pickupContactPerson} · {pickupContactNumber}</small></article>
+          <article className={styles.reviewCard}><header><h3>Delivery stops</h3><button type="button" onClick={() => setFormStep(1)}>Edit</button></header><div className={styles.reviewStopList}>{destinations.map((destination, index) => <p key={destination.key}><strong>{index + 1}. {destination.name || "Unnamed stop"}</strong><span>{destination.address || "Address not set"}</span></p>)}</div></article>
+          <article className={`${styles.reviewCard} ${styles.reviewCargoCard}`}>
+            <header><h3>Cargo manifest</h3><span>{items.length} lines · {totalWeightKg.toFixed(1)} kg</span></header>
+            {items.length ? <div className={styles.reviewCargoList}>{items.map((item) => <p key={item.key}><strong>{item.item_name}<button type="button" aria-label={`Edit ${item.item_name}`} onClick={() => setEditingItemKey(item.key)}>Edit</button></strong><span>{item.quantity} {item.unit_of_measurement} · {item.item_category || "Cargo"}{item.handling_requirements.length ? ` · ${item.handling_requirements.join(", ")}` : ""}</span></p>)}</div> : <p>No cargo items selected.</p>}
+          </article>
+        </div>
+      </section>
+      </div>
       </>}
       <div className={styles.formStepActions}>
         <button type="button" disabled={submitting} onClick={onCancel} className={styles.stepCancel}>Cancel</button>
         <div className="flex flex-wrap gap-2">
           {formStep > 0 && <button type="button" disabled={submitting} onClick={() => setFormStep((step) => Math.max(0, step - 1))} className={styles.stepBack}>Back</button>}
-          {formStep < formSteps.length - 1 ? <button type="button" onClick={() => setFormStep((step) => Math.min(formSteps.length - 1, step + 1))} className={styles.stepNext}>Continue <ChevronRight size={14} /></button> : <button type="submit" disabled={submitting} className={styles.stepNext}>{submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send size={14} />}{submitting ? "Submitting…" : "Review & Submit Request"}</button>}
+          {formStep < formSteps.length - 1 ? <button type="button" onClick={() => setFormStep((step) => Math.min(formSteps.length - 1, step + 1))} className={styles.stepNext}>Continue <ChevronRight size={14} /></button> : <button type="submit" disabled={submitting} className={styles.stepNext}>{submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send size={14} />}{submitting ? "Submitting…" : "Submit Request"}</button>}
         </div>
       </div>
       </div>
@@ -1825,6 +1660,23 @@ export function DeliveryRequestForm({
         </div>
         <p className={styles.summaryNote}>After submission, FTM will review the request and confirm dispatch details. Track updates in My Dept Requests.</p>
       </aside>
+
+      {editingItem && <div className={styles.cargoModalBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingItemKey(null); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="cargo-details-title" className={styles.cargoModal}>
+          <header><div><p className={styles.eyebrow}>Cargo details</p><h2 id="cargo-details-title">{editingItem.item_name || "Edit cargo item"}</h2></div><button type="button" aria-label="Close cargo details" onClick={() => setEditingItemKey(null)}><X size={16} /></button></header>
+          <div className={styles.cargoModalFields}>
+            <label>Cargo name<input value={editingItem.item_name} disabled={!editingItem.is_custom} onChange={(event) => setItems((previous) => previous.map((item) => item.key === editingItem.key ? { ...item, item_name: event.target.value } : item))} /></label>
+            <label>Type / category<input value={editingItem.item_category} readOnly={Boolean(editingItem.catalog_item_id || editingItem.sc_item_id)} onChange={(event) => setItems((previous) => previous.map((item) => item.key === editingItem.key ? { ...item, item_category: event.target.value } : item))} /></label>
+            <label>Quantity<input type="number" min="1" value={editingItem.quantity} onChange={(event) => updateItemQuantity(editingItem.key, event.target.value)} /></label>
+            <label>Unit<select disabled={Boolean(editingItem.catalog_item_id || editingItem.sc_item_id)} value={editingItem.unit_of_measurement} onChange={(event) => setItems((previous) => previous.map((item) => item.key === editingItem.key ? { ...item, unit_of_measurement: event.target.value } : item))}>{[...new Set([editingItem.unit_of_measurement, ...UNIT_OPTIONS])].filter(Boolean).map((unit) => <option key={unit}>{unit}</option>)}</select></label>
+            <label>Estimated weight (kg)<input type="number" min="0" step="0.1" value={editingItem.total_weight_kg} onChange={(event) => setItems((previous) => previous.map((item) => item.key === editingItem.key ? { ...item, total_weight_kg: event.target.value } : item))} /></label>
+            <label>Contents / description<input value={editingItem.item_description} onChange={(event) => setItems((previous) => previous.map((item) => item.key === editingItem.key ? { ...item, item_description: event.target.value } : item))} /></label>
+            <div className={styles.cargoDimensions}>{(["length_cm", "width_cm", "height_cm"] as const).map((dimension) => <label key={dimension}>{dimension.replace("_cm", " (cm)").replace(/^./, (letter) => letter.toUpperCase())}<input type="number" min="0" step="0.1" value={editingItem[dimension]} onChange={(event) => setItems((previous) => previous.map((item) => item.key === editingItem.key ? { ...item, [dimension]: event.target.value } : item))} /></label>)}</div>
+            <fieldset className={styles.cargoHandlingField}><legend>Handling requirements</legend><div>{HANDLING_REQUIREMENT_OPTIONS.map((tag) => <button key={tag} type="button" aria-pressed={editingItem.handling_requirements.includes(tag)} onClick={() => toggleItemHandling(editingItem.key, tag)} className={editingItem.handling_requirements.includes(tag) ? styles.cargoHandlingSelected : ""}>{tag}</button>)}</div></fieldset>
+          </div>
+          <footer><button type="button" onClick={() => setEditingItemKey(null)} className={styles.stepNext}>Save details</button></footer>
+        </section>
+      </div>}
 
       {/* Pre-Submission Confirmation Summary Modal */}
       {showConfirmModal && (
