@@ -17,8 +17,8 @@ const topModules = [
 ]
 
 const crmSubModules = [
-    // { href: "/crbc/customers", label: "Customer Management", permission: "crm.view" as StaffPermission },
-    // { href: "/crbc/customers/interactions", label: "Interaction History", permission: "crm.view" as StaffPermission },
+    { href: "/crbc/customers", label: "Customer Management", permission: "crm.view" as StaffPermission },
+    { href: "/crbc/customers/interactions", label: "Interaction History", permission: "crm.view" as StaffPermission },
     { href: "/crbc/customers/customercommunication", label: "Customer Communication", permission: "crm.view" as StaffPermission },
     { href: "/crbc/customers/feedbackmanagement", label: "Feedback Management", permission: "crm.view" as StaffPermission },
     { href: "/crbc/complaints&concern", label: "Complaints & Concerns", permission: "crm.view" as StaffPermission }
@@ -69,7 +69,7 @@ export default function CrbcSidebar({ collapsed, setCollapsed, role }: { collaps
     const pathname = usePathname()
     const isDocActive = pathname.startsWith("/crbc/documents") || pathname.startsWith("/crbc/compliance")
     const isContractActive = pathname.startsWith("/crbc/contracts") || pathname.startsWith("/crbc/delivery-policies") || pathname.startsWith("/crbc/sla-monitoring")
-    const isCrmActive = pathname.startsWith("/crbc/customers")
+    const isCrmActive = pathname.startsWith("/crbc/customers") || pathname.startsWith("/crbc/complaints&concern")
     const isAdminActive = pathname.startsWith("/crbc/user-management") || pathname.startsWith("/crbc/audit-trail")
     const isInsightActive = pathname.startsWith("/crbc/analytics")
     const [docOpen, setDocOpen] = useState(isDocActive)

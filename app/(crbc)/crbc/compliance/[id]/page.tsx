@@ -33,7 +33,7 @@ function CheckItem({
           />
         )}
 
-        <span className="text-xs primary-foreground">
+        <span className="text-xs text-foreground">
           {label}
         </span>
       </div>
@@ -128,31 +128,31 @@ export default async function ComplianceDetailsPage({
 
           <div>
             <div>
-              <span className="font-mono text-xs primary-foreground">
+              <span className="font-mono text-xs text-foreground">
                 Compliance ID:
               </span>
 
-              <span className="font-mono text-xs primary-foreground ml-1">
+              <span className="font-mono text-xs text-foreground ml-1">
                 {compliance.compliance_id}
               </span>
             </div>
 
             <div className="flex items-baseline gap-x-1 mt-1">
-              <span className="primary-foreground text-xs">
+              <span className="text-foreground text-xs">
                 Shipment ID:
               </span>
 
-              <span className="primary-foreground text-xs font-medium">
+              <span className="text-foreground text-xs font-medium">
                 {compliance.shipment_id}
               </span>
             </div>
 
             <div className="flex items-baseline gap-x-1 mt-1">
-              <span className="primary-foreground text-xs">
+              <span className="text-foreground text-xs">
                 Customer:
               </span>
 
-              <span className="primary-foreground text-xs">
+              <span className="text-foreground text-xs">
                 {customer?.full_name ??
                   compliance.customer_id}
               </span>
@@ -173,7 +173,7 @@ export default async function ComplianceDetailsPage({
         <div className="mt-4 pt-4 border-t border-zinc-50 grid grid-cols-2 gap-3 text-xs">
           <div>
 
-            <p className="primary-foreground mt-0.5">
+            <p className="text-foreground mt-0.5">
               {formatDate(compliance.reviewed_at)}
             </p>
           </div>
@@ -189,11 +189,11 @@ export default async function ComplianceDetailsPage({
             key={label}
             className="bg-background border border-zinc-100 rounded-xl p-4"
           >
-            <p className="primary-foreground text-xs">
+            <p className="text-foreground text-xs">
               {label}
             </p>
 
-            <p className="primary-foreground text-lg font-semibold mt-2">
+            <p className="text-foreground text-lg font-semibold mt-2">
               {value}
             </p>
           </div>
@@ -205,7 +205,7 @@ export default async function ComplianceDetailsPage({
       <div className="bg-background border border-zinc-100 rounded-xl">
 
         <div className="px-5 py-4 border-b border-zinc-100">
-          <h2 className="primary-foreground text-sm font-medium">
+          <h2 className="text-foreground text-sm font-medium">
             Compliance Checks
           </h2>
         </div>
@@ -238,7 +238,7 @@ export default async function ComplianceDetailsPage({
       <div className="bg-background border border-zinc-100 rounded-xl">
 
         <div className="px-5 py-4 border-b border-zinc-100">
-          <h2 className="primary-foreground text-sm font-medium">
+          <h2 className="text-foreground text-sm font-medium">
             Review Remarks
           </h2>
         </div>
@@ -250,7 +250,7 @@ export default async function ComplianceDetailsPage({
               {compliance.remarks}
             </p>
           ) : (
-            <p className="text-xs primary-foreground">
+            <p className="text-xs text-foreground">
               No remarks recorded.
             </p>
           )}

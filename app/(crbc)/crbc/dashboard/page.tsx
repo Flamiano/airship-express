@@ -51,6 +51,8 @@ export default async function CrbcDashboard() {
   const [
     { count: totalCustomers },
     { count: newCustomersThisMonth },
+    { count: openConcernsCount },
+    { count: highPriorityConcernsCount },
     { data: concerns },
     { data: recentFeedback },
     { data: recentChatMessages },
@@ -59,6 +61,11 @@ export default async function CrbcDashboard() {
     supabase.from("customers").select("*", { count: "exact", head: true }),
     supabase.from("customers").select("*", { count: "exact", head: true })
       .gte("created_at", startOfMonth.toISOString()),
+    supabase.from("concerns").select("*", { count: "exact", head: true })
+      .in("status", ["open", "in_progress"]),
+    supabase.from("concerns").select("*", { count: "exact", head: true })
+      .eq("priority", "high")
+      .not("status", "in", "(resolved,closed)"),
     supabase.from("concerns").select("id, concern_number, subject, status, priority, created_at, customers:customer_id(full_name)")
       .order("created_at", { ascending: false })
       .limit(LIMIT),
@@ -92,8 +99,8 @@ export default async function CrbcDashboard() {
   }).slice(0, LIMIT)
 
   // ── Derived values ────────────────────────────────────────────────────────
-  const openConcerns = concerns?.filter(c => ["open", "in_progress"].includes(c.status)).length ?? 0
-  const highPriorityConcerns = concerns?.filter(c => c.priority === "high" && c.status !== "resolved" && c.status !== "closed").length ?? 0
+  const openConcerns = openConcernsCount ?? 0
+  const highPriorityConcerns = highPriorityConcernsCount ?? 0
 
   const allFeedback = await supabase.from("shipment_feedback").select("rating")
   const ratings = allFeedback.data?.map(f => f.rating) ?? []

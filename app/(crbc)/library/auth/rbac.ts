@@ -28,8 +28,6 @@ export type StaffPermission =
   | "dashboard.view"
   | "crm.view"
   | "crm.manage"
-  | "bookings.view"
-  | "bookings.manage"
   | "documents.view"
   | "compliance.view"
   | "sla.view"
@@ -44,8 +42,6 @@ const STAFF_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
     "dashboard.view",
     "crm.view",
     "crm.manage",
-    "bookings.view",
-    "bookings.manage",
     "documents.view",
     "compliance.view",
     "sla.view",
@@ -59,8 +55,6 @@ const STAFF_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
     "dashboard.view",
     "crm.view",
     "crm.manage",
-    "bookings.view",
-    "bookings.manage",
     "documents.view",
     "compliance.view",
     "sla.view",
@@ -73,8 +67,6 @@ const STAFF_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
     "dashboard.view",
     "crm.view",
     "crm.manage",
-    "bookings.view",
-    "bookings.manage",
     "documents.view",
     "compliance.view",
     "sla.view",

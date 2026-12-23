@@ -4,11 +4,10 @@ import { createClient } from "../../library/supabase/server";
 import { adminCreateClient } from "../../library/supabase/admin";
 import { isServiceCall } from "../../library/auth/service-call";
 import {
-  createBookingRequestForStaff,
   createBookingRequestForPortal,
   getBookingRequests,
 } from "../../services/booking-request.service";
-import { validateDraft, validatePortalDraft } from "../../library/validation/booking-request.validate";
+import { validatePortalDraft } from "../../library/validation/booking-request.validate";
 import {corsOptionsResponse, getCorsHeaders, CORS_METHODS} from "../../library/utils/cors";
 
 export async function OPTIONS() {
@@ -124,15 +123,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if user is staff (CRM) or customer
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const isStaff = !profileError && isAnyStaff(profile?.role);
-
     // Check if user has a customer profile
     const { data: customer, error: customerError } = await supabase
       .from("customers")
@@ -142,9 +132,9 @@ export async function POST(request: NextRequest) {
 
     const isCustomer = !customerError && !!customer;
 
-    if (!isStaff && !isCustomer) {
+    if (!isCustomer) {
       return NextResponse.json(
-        { success: false, error: "Forbidden: No valid role" },
+        { success: false, error: "Forbidden: Only customers can create shipment requests" },
         { status: 403 }
       );
     }
@@ -161,35 +151,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let result;
+    const { ...portalDraft } = body;
 
-    if (isStaff) {
-      // CRM Staff flow: can specify customer_id (UUID) or new_customer
-      const validationError = validateDraft(body);
-      if (validationError) {
-        return NextResponse.json(
-          { success: false, error: validationError },
-          { status: 400 }
-        );
-      }
-
-      result = await createBookingRequestForStaff(body);
-    } else {
-      const {...portalDraft } = body;
-
-      const validationError = validatePortalDraft({
-        ...portalDraft,
-        request_channel: "PORTAL",
-      });
-      if (validationError) {
-        return NextResponse.json(
-          { success: false, error: validationError },
-          { status: 400 }
-        );
-      }
-
-      result = await createBookingRequestForPortal(portalDraft, user.id);
+    const validationError = validatePortalDraft({
+      ...portalDraft,
+      request_channel: "PORTAL",
+    });
+    if (validationError) {
+      return NextResponse.json(
+        { success: false, error: validationError },
+        { status: 400 }
+      );
     }
+
+    const result = await createBookingRequestForPortal(portalDraft, user.id);
 
     if (!result.success) {
       return NextResponse.json(

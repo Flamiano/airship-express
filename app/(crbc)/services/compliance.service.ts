@@ -82,7 +82,8 @@ export async function getComplianceRecords(): Promise<ComplianceRecord[]> {
   const reviewer = await currentReviewer();
 
   return (bookings ?? []).map((booking) => {
-    const customer = booking.customers?.[0] as unknown as BookingCustomer | null;
+    const rawCustomer = booking.customers as unknown as BookingCustomer | BookingCustomer[] | null;
+    const customer = Array.isArray(rawCustomer) ? (rawCustomer[0] ?? null) : rawCustomer;
 
     const customerAddressParts = [
       customer?.full_address,

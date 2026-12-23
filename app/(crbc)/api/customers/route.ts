@@ -49,7 +49,10 @@ export async function POST(request: NextRequest) {
     const {
       full_name,
       phone,
-      address,
+      province,
+      city,
+      barangay,
+      full_address,
       email,
       source = "walk_in",
     } = body;
@@ -67,7 +70,10 @@ export async function POST(request: NextRequest) {
       .insert({
         full_name: full_name.trim(),
         phone: phone?.trim() || null,
-        address: address?.trim() || null,
+        province: province?.trim() || null,
+        city: city?.trim() || null,
+        barangay: barangay?.trim() || null,
+        full_address: full_address?.trim() || null,
         email: email?.trim() || null,
         source,
       })
@@ -91,7 +97,10 @@ export async function POST(request: NextRequest) {
           customer_id: customer.customer_id,
           full_name: customer.full_name,
           phone: customer.phone,
-          address: customer.address,
+          province: customer.province,
+          city: customer.city,
+          barangay: customer.barangay,
+          full_address: customer.full_address,
           email: customer.email,
           source: customer.source,
           created_at: customer.created_at,

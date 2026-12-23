@@ -3,7 +3,6 @@
 import React, { useMemo, useState, useCallback } from "react";
 import {
   Search,
-  Plus,
   Eye,
   ChevronLeft,
   ChevronRight,
@@ -14,7 +13,6 @@ import Link from "next/link";
 import type { Customers } from "../../types/customer";
 import { formatPhoneNumber } from "../../library/utils/formatPhoneNumber";
 import IconBtn from "../ui/IconBtn";
-import NewBookingRequestWizard from "./NewBookingRequestWizard";
 
 const PAGE_SIZE = 10;
 
@@ -28,7 +26,6 @@ export default function CustomerManagement({
   const [query, setQuery] = useState("");
   const [searchBy, setSearchBy] = useState<"all" | "customer_id" | "phone" | "name">("all");
   const [page, setPage] = useState(1);
-  const [wizardOpen, setWizardOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,23 +99,7 @@ export default function CustomerManagement({
             {filtered.length} total customers in the system
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setWizardOpen(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-primary hover:bg-foreground/90 text-primary-foreground text-sm transition-colors cursor-pointer"
-          >
-            <Plus size={15} />
-            Add Customer
-          </button>
-        </div>
       </div>
-
-      <NewBookingRequestWizard
-        open={wizardOpen}
-        onClose={() => setWizardOpen(false)}
-      />
 
       {/* Search & Filter Bar */}
       <div className="bg-background border border-line rounded-xl p-4 space-y-3">
