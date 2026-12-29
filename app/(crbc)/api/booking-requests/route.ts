@@ -6,6 +6,7 @@ import { isServiceCall } from "../../library/auth/service-call";
 import {
   createBookingRequestForPortal,
   getBookingRequests,
+  toBookingRequestApiDto,
 } from "../../services/booking-request.service";
 import { validatePortalDraft } from "../../library/validation/booking-request.validate";
 import {corsOptionsResponse, getCorsHeaders, CORS_METHODS} from "../../library/utils/cors";
@@ -77,23 +78,43 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams;
     const status = searchParams.get("status");
-    const limit = parseInt(searchParams.get("limit") || "50");
-    const offset = parseInt(searchParams.get("offset") || "0");
+    const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "50", 10) || 50, 1), 100);
+    const offset = Math.max(parseInt(searchParams.get("offset") || "0", 10) || 0, 0);
 
-    const requests = await getBookingRequests({
-      customerUuid,
-      status: status || undefined,
-      limit,
-      offset,
-      supabaseClient: supabase, // Pass admin client when service call, normal client otherwise
-    });
+    let countQuery = supabase
+      .from("booking_requests")
+      .select("*", { count: "exact", head: true });
+    if (customerUuid) countQuery = countQuery.eq("customer_id", customerUuid);
+    if (status) countQuery = countQuery.eq("status", status);
 
-    return NextResponse.json({
-      success: true,
-      data: requests,
-    },{
-      headers: getCorsHeaders(CORS_METHODS.GET),
-    });
+    const [requests, { count: total }] = await Promise.all([
+      getBookingRequests({
+        customerUuid,
+        status: status || undefined,
+        limit,
+        offset,
+        supabaseClient: supabase, // Pass admin client when service call, normal client otherwise
+      }),
+      countQuery,
+    ]);
+
+    const data = requests.map(toBookingRequestApiDto);
+
+    return NextResponse.json(
+      {
+        success: true,
+        data,
+        meta: {
+          limit,
+          offset,
+          count: data.length,
+          total: total ?? data.length,
+        },
+      },
+      {
+        headers: getCorsHeaders(CORS_METHODS.GET),
+      }
+    );
   } catch (error) {
     console.error("GET /api/crbc/booking-requests error:", error);
     return NextResponse.json(

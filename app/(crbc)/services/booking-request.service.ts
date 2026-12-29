@@ -260,10 +260,19 @@ export async function getBookingRequests(
   }
 
   const { data, error } = await query;
-  console.log(data)
   if (error) {
     console.error("Fetch booking requests error:", error);
     throw new Error("Failed to fetch booking requests");
+  }
+
+  interface BookingCustomerJoin {
+    customer_id: string;
+    full_name: string;
+    phone: string | null;
+    province: string | null;
+    city: string | null;
+    barangay: string | null;
+    full_address: string | null;
   }
 
   interface BookingRequestRow {
@@ -288,69 +297,68 @@ export async function getBookingRequests(
     status: string;
     created_at: string;
     updated_at: string;
-    customers: {
-      customer_id: string;
-      full_name: string;
-      phone: string | null;
-      province: string | null;
-      city: string | null;
-      barangay: string | null;
-      full_address: string | null;
-    }[] | null;
+    customers: BookingCustomerJoin | BookingCustomerJoin[] | null;
   }
 
-  return (data ?? []).map((row: BookingRequestRow) => ({
-    id: row.id,
-    request_id: row.request_id,
-    customer_id: row.customer_id,
-    customer_uuid: row.customer_id,
-    request_channel: row.request_channel,
-    receiver_name: row.receiver_name,
-    receiver_contact: row.receiver_contact,
-    receiver_province: row.receiver_province,
-    receiver_city: row.receiver_city,
-    receiver_barangay: row.receiver_barangay,
-    receiver_full_address: row.receiver_full_address,
-    package_quantity: row.package_quantity,
-    package_type: row.package_type,
-    item_category: row.item_category,
-    weight: row.weight,
-    dimensions: row.dimensions,
-    declared_value: row.declared_value,
-    airship_packaging_requested: row.airship_packaging_requested,
-    remarks: row.remarks,
-    status: row.status,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    sender: {
-      customer_id: row.customers?.[0]?.customer_id ?? "",
-      name: row.customers?.[0]?.full_name ?? "",
-      phone: row.customers?.[0]?.phone ?? null,
-      address: {
-        province: row.customers?.[0]?.province ?? null,
-        city: row.customers?.[0]?.city ?? null,
-        barangay: row.customers?.[0]?.barangay ?? null,
-        full_address: row.customers?.[0]?.full_address ?? null,
-      },
-    },
-    receiver: {
-      name: row.receiver_name,
-      contact: row.receiver_contact,
-      address: {
-        province: row.receiver_province,
-        city: row.receiver_city,
-        barangay: row.receiver_barangay,
-        full_address: row.receiver_full_address,
-      },
-    },
-    package: {
-      quantity: row.package_quantity,
-      type: row.package_type,
-      category: row.item_category,
+  const unwrapCustomer = (
+    raw: BookingCustomerJoin | BookingCustomerJoin[] | null
+  ): BookingCustomerJoin | null => (Array.isArray(raw) ? (raw[0] ?? null) : raw);
+
+  return (data ?? []).map((row: BookingRequestRow) => {
+    const customer = unwrapCustomer(row.customers);
+    return {
+      id: row.id,
+      request_id: row.request_id,
+      customer_id: row.customer_id,
+      customer_uuid: row.customer_id,
+      request_channel: row.request_channel,
+      receiver_name: row.receiver_name,
+      receiver_contact: row.receiver_contact,
+      receiver_province: row.receiver_province,
+      receiver_city: row.receiver_city,
+      receiver_barangay: row.receiver_barangay,
+      receiver_full_address: row.receiver_full_address,
+      package_quantity: row.package_quantity,
+      package_type: row.package_type,
+      item_category: row.item_category,
       weight: row.weight,
       dimensions: row.dimensions,
-    },
-  }));
+      declared_value: row.declared_value,
+      airship_packaging_requested: row.airship_packaging_requested,
+      remarks: row.remarks,
+      status: row.status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      sender: {
+        customer_id: customer?.customer_id ?? "",
+        name: customer?.full_name ?? "",
+        phone: customer?.phone ?? null,
+        address: {
+          province: customer?.province ?? null,
+          city: customer?.city ?? null,
+          barangay: customer?.barangay ?? null,
+          full_address: customer?.full_address ?? null,
+        },
+      },
+      receiver: {
+        name: row.receiver_name,
+        contact: row.receiver_contact,
+        address: {
+          province: row.receiver_province,
+          city: row.receiver_city,
+          barangay: row.receiver_barangay,
+          full_address: row.receiver_full_address,
+        },
+      },
+      package: {
+        quantity: row.package_quantity,
+        type: row.package_type,
+        category: row.item_category,
+        weight: row.weight,
+        dimensions: row.dimensions,
+      },
+    };
+  });
 }
 
 
@@ -404,6 +412,28 @@ export async function getBookingRequestById(
 
   if (!data) return null;
 
+  const rawCustomer = data.customers as unknown as
+    | {
+        customer_id: string;
+        full_name: string;
+        phone: string | null;
+        province: string | null;
+        city: string | null;
+        barangay: string | null;
+        full_address: string | null;
+      }
+    | {
+        customer_id: string;
+        full_name: string;
+        phone: string | null;
+        province: string | null;
+        city: string | null;
+        barangay: string | null;
+        full_address: string | null;
+      }[]
+    | null;
+  const customer = Array.isArray(rawCustomer) ? (rawCustomer[0] ?? null) : rawCustomer;
+
   return {
     id: data.id,
     request_id: data.request_id,
@@ -428,14 +458,14 @@ export async function getBookingRequestById(
     created_at: data.created_at,
     updated_at: data.updated_at,
     sender: {
-      customer_id: data.customers?.[0]?.customer_id ?? "",
-      name: data.customers?.[0]?.full_name ?? "",
-      phone: data.customers?.[0]?.phone ?? null,
+      customer_id: customer?.customer_id ?? "",
+      name: customer?.full_name ?? "",
+      phone: customer?.phone ?? null,
       address: {
-        province: data.customers?.[0]?.province ?? null,
-        city: data.customers?.[0]?.city ?? null,
-        barangay: data.customers?.[0]?.barangay ?? null,
-        full_address: data.customers?.[0]?.full_address ?? null,
+        province: customer?.province ?? null,
+        city: customer?.city ?? null,
+        barangay: customer?.barangay ?? null,
+        full_address: customer?.full_address ?? null,
       },
     },
     receiver: {
@@ -455,6 +485,102 @@ export async function getBookingRequestById(
       weight: data.weight,
       dimensions: data.dimensions,
     },
+  };
+}
+
+/**
+ * Clean, non-duplicated JSON payload exposed by CRBC's API routes
+ * for external consumers such as Freight Operations.
+ */
+export interface BookingRequestApiDto {
+  request_id: string;
+  status: string;
+  channel: string;
+  sender: {
+    customer_id: string;
+    name: string;
+    phone: string | null;
+    address: {
+      province: string | null;
+      city: string | null;
+      barangay: string | null;
+      street: string | null;
+    };
+  };
+  receiver: {
+    name: string;
+    contact: string | null;
+    address: {
+      province: string | null;
+      city: string | null;
+      barangay: string | null;
+      street: string | null;
+    };
+  };
+  package: {
+    quantity: number;
+    type: PackageType;
+    category: string | null;
+    weight_kg: number | null;
+    dimensions_cm: {
+      length: number;
+      width: number;
+      height: number;
+    } | null;
+    declared_value: number | null;
+    airship_packaging_requested: boolean;
+  };
+  remarks: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function toBookingRequestApiDto(
+  req: BookingRequest
+): BookingRequestApiDto {
+  return {
+    request_id: req.request_id,
+    status: req.status,
+    channel: req.request_channel,
+    sender: {
+      customer_id: req.sender.customer_id,
+      name: req.sender.name,
+      phone: req.sender.phone,
+      address: {
+        province: req.sender.address.province,
+        city: req.sender.address.city,
+        barangay: req.sender.address.barangay,
+        street: req.sender.address.full_address,
+      },
+    },
+    receiver: {
+      name: req.receiver.name,
+      contact: req.receiver.contact,
+      address: {
+        province: req.receiver.address.province,
+        city: req.receiver.address.city,
+        barangay: req.receiver.address.barangay,
+        street: req.receiver.address.full_address,
+      },
+    },
+    package: {
+      quantity: req.package.quantity,
+      type: req.package.type,
+      category: req.package.category,
+      weight_kg: req.package.weight,
+      dimensions_cm: req.package.dimensions
+        ? {
+            length: req.package.dimensions.length_cm,
+            width: req.package.dimensions.width_cm,
+            height: req.package.dimensions.height_cm,
+          }
+        : null,
+      declared_value: req.declared_value,
+      airship_packaging_requested: req.airship_packaging_requested,
+    },
+    remarks: req.remarks,
+    created_at: req.created_at,
+    updated_at: req.updated_at,
   };
 }
 
