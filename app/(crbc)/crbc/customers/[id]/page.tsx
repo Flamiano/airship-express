@@ -1,3 +1,4 @@
+import { requirePermission } from "@/app/(crbc)/library/auth/rbac.server"
 import {
   getCustomerById,
   getInteractionsByCustomerId,
@@ -18,6 +19,7 @@ export default async function CustomerProfilePage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requirePermission("crm.view")
   const { id } = await params
   const [customer, interactions, requests, slaPolicies] = await Promise.all([
     getCustomerById(id),

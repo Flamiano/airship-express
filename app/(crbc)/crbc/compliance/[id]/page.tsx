@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
 import { notFound } from "next/navigation";
+import { requirePermission } from "@/app/(crbc)/library/auth/rbac.server";
 import { getComplianceById } from "@/app/(crbc)/services/compliance.service";
 import { getAllCustomers } from "@/app/(crbc)/services/crm.service";
 import { formatDate } from "@/app/(crbc)/library/utils/formattedate";
@@ -56,6 +57,7 @@ export default async function ComplianceDetailsPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requirePermission("compliance.view");
   const { id } = await params;
 
   const [compliance, customers] = await Promise.all([

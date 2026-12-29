@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { requirePermission } from "../../library/auth/rbac.server"
 import { createClient } from "../../library/supabase/server"
 import { getSlaOverviewData } from "../../services/sla.service"
 import {
@@ -38,6 +39,7 @@ const CONCERN_PRIORITY_DOT: Record<string, string> = {
 }
 
 export default async function CrbcDashboard() {
+  await requirePermission("dashboard.view")
   const supabase = await createClient()
 
   // ── Parallel data fetching ────────────────────────────────────────────────

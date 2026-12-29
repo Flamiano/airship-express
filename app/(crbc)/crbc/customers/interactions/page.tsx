@@ -1,3 +1,4 @@
+import { requirePermission } from "@/app/(crbc)/library/auth/rbac.server";
 import {
   DATE_PRESETS,
   DEFAULT_PAGE_SIZE,
@@ -13,6 +14,7 @@ export default async function CustomerInteractionsPage({
 }: {
   searchParams: Promise<{ type?: string; range?: string; page?: string; pageSize?: string }>;
 }) {
+  await requirePermission("crm.view");
   const sp = await searchParams;
 
   // Validate everything that comes from the URL

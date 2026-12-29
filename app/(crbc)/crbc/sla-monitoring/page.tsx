@@ -1,3 +1,4 @@
+import { requirePermission } from "../../library/auth/rbac.server"
 import { getSlaOverviewData } from "../../services/sla.service"
 import { CheckCircle, AlertTriangle, Clock, HelpCircle, Truck } from "lucide-react"
 import SlaTableClient from "../../components/sla/SlaTableClient"
@@ -9,6 +10,7 @@ export default async function SLAPage({
 }: {
   searchParams: Promise<{ page?: string; pageSize?: string; search?: string; status?: string }>
 }) {
+  await requirePermission("sla.view")
   const sp = await searchParams
   const { records, summary } = await getSlaOverviewData()
 
